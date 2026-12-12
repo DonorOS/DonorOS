@@ -1,5 +1,5 @@
 @import '../../../../vendor/filament/filament/resources/css/theme.css';
-@import '@fontsource-variable/plus-jakarta-sans/wght.css';
+@import '@fontsource-variable/bricolage-grotesque/opsz.css';
 @import '@fontsource-variable/jetbrains-mono/wght.css';
 
 @source '../../../../app/Filament/**/*';
@@ -48,6 +48,11 @@
 /*
  * Expose the tokens as utilities: bg-canvas, bg-rail, border-hairline,
  * text-ink, text-ink-soft, text-ink-muted, font-display, font-mono.
+ *
+ * There are three faces. Inter, set by Filament, is the interface: body
+ * text, labels, and every figure. Bricolage Grotesque, the face of the
+ * logo, is for headings alone. JetBrains Mono is for codes and numbers
+ * that are read character by character.
  */
 @theme inline {
     --color-canvas: var(--canvas);
@@ -57,9 +62,9 @@
     --color-ink-soft: var(--ink-soft);
     --color-ink-muted: var(--ink-muted);
 
-    /* Headings and KPI figures. Body text stays Inter, set by Filament. */
+    /* Headings. Its optical size follows the size it is set at. */
     --font-display:
-        'Plus Jakarta Sans Variable', var(--font-family), ui-sans-serif,
+        'Bricolage Grotesque Variable', var(--font-family), ui-sans-serif,
         system-ui, sans-serif;
 
     /* Receipt numbers, GL codes, check and reference numbers. */
@@ -125,9 +130,12 @@
 .fi-section-header-heading,
 .fi-modal-heading,
 .fi-simple-header-heading,
-.fi-wi-stats-overview-stat-value,
 .fi-empty-state-heading {
     @apply font-display text-ink;
+}
+
+.fi-wi-stats-overview-stat-value {
+    @apply text-ink;
 }
 
 .fi-header-heading {
@@ -167,7 +175,7 @@
 }
 
 @utility dos-figure {
-    @apply font-display text-ink font-semibold tracking-tight tabular-nums;
+    @apply text-ink font-semibold tracking-tight tabular-nums;
 }
 
 @utility dos-code {

@@ -81,7 +81,7 @@ Use the services in `App\Services\Giving` and `App\Services\Receipts`. They foll
 - **Shared forms.** A form used in more than one place is a schema class beside its resource, with a state class that maps it to the action's data, as `GiftForm` and `GiftFormState` do for Quick Gift, draft editing, and adjustment.
 - **Pinned views.** A view under Views & Reports extends `OperationalView`, takes its query from `OperationalViewService`, and exports CSV through `CsvExportService`.
 - Surface and text tokens (`canvas`, `rail`, `hairline`, `ink`, `ink-soft`, `ink-muted`) and the `dos-*` utilities are defined in `resources/css/filament/app/theme.css`. The color roles (`primary`, `gray`, `success`, `info`, `warning`) are registered in the panel provider. Use the tokens and roles, not individual shades.
-- Inter is the interface font. Use `font-display` (Plus Jakarta Sans) for headings and headline figures, and `font-mono` (JetBrains Mono) for receipt numbers, GL codes, and check numbers.
+- Inter is the interface font and sets every figure. Use `font-display` (Bricolage Grotesque, the face of the logo) for headings only, and `font-mono` (JetBrains Mono) for receipt numbers, GL codes, and check numbers.
 - Use tabular numerals (`tabular-nums`) wherever figures are compared.
 - Serve fonts, avatars, and other assets from the application. Do not load them from third-party hosts.
 - Test a page as a Livewire component: fill the form, call the action, and assert on the database and on what is shown. Call `Repeater::fake()` before filling a repeater.
