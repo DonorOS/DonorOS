@@ -16,6 +16,7 @@ use App\Models\GiftBatch;
 use App\Models\GiftDesignation;
 use App\Models\Household;
 use App\Models\Interaction;
+use App\Models\OrganizationSetting;
 use App\Models\Pledge;
 use App\Models\Receipt;
 use App\Models\RecurringPlan;
@@ -129,4 +130,17 @@ it('refuses a row that breaks a rule of the schema', function (string $constrain
     ])],
     'an interaction about nothing' => ['interactions_one_subject', fn () => Interaction::factory()->create(['constituent_id' => null])],
     'an interaction about two records' => ['interactions_one_subject', fn () => Interaction::factory()->create(['household_id' => Household::factory()])],
+    'a second row of organization settings' => ['organization_settings_single_row', fn () => OrganizationSetting::factory()->create(['id' => 2])],
+    'a fiscal year that starts in month zero' => ['organization_settings_fiscal_month', fn () => OrganizationSetting::factory()->fiscalYearStartingIn(0)->create()],
+    'a fiscal year that starts in month thirteen' => ['organization_settings_fiscal_month', fn () => OrganizationSetting::factory()->fiscalYearStartingIn(13)->create()],
+    'organization settings with a currency in lower case' => ['organization_settings_currency_format', fn () => OrganizationSetting::factory()->create(['currency' => 'usd'])],
+    'an annual goal of zero' => ['organization_settings_goal_positive', fn () => OrganizationSetting::factory()->withGoal(0)->create()],
 ]);
+
+it('keeps one row of organization settings', function () {
+    OrganizationSetting::factory()->withGoal(30_000_000)->create();
+
+    expectDatabaseToRefuse(fn () => OrganizationSetting::factory()->create(), 'organization_settings_pkey');
+
+    $this->assertDatabaseCount('organization_settings', 1);
+});

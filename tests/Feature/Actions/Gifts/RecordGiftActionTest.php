@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use App\Actions\Gifts\Data\DesignationData;
+use App\Actions\Gifts\Data\GiftData;
 use App\Actions\Gifts\Data\SoftCreditData;
 use App\Actions\Gifts\Data\TributeData;
+use App\Actions\Gifts\RecordGiftAction;
 use App\Enums\GiftEntryType;
 use App\Enums\GiftStatus;
 use App\Enums\PaymentMethod;
@@ -313,4 +315,74 @@ it('stores custom fields with the gift', function () {
     $gift = recordGift($donor, 10_000, customFields: ['appeal_code' => 'SPRING-26']);
 
     expect($gift->refresh()->custom_fields)->toBe(['appeal_code' => 'SPRING-26']);
+});
+
+it('revises a draft in place, replacing its designations, soft credits, and tribute', function () {
+    [$donor, $otherDonor, $credited] = Constituent::factory()->count(3)->create()->all();
+    [$firstFund, $secondFund, $thirdFund] = Fund::factory()->count(3)->create()->all();
+    $staff = User::factory()->create();
+    $draft = recordGift(
+        $donor,
+        10_000,
+        asDraft: true,
+        recordedBy: $staff,
+        designations: [new DesignationData($firstFund)],
+        softCredits: [new SoftCreditData($credited, SoftCreditType::Solicitor)],
+        tribute: new TributeData(TributeType::InHonorOf, 'Grace Hopper'),
+    );
+
+    $revised = app(RecordGiftAction::class)->revise($draft, new GiftData(
+        donor: $otherDonor,
+        giftDate: '2026-04-01',
+        amountCents: 25_000,
+        paymentMethod: PaymentMethod::Cash,
+        designations: [new DesignationData($secondFund, 20_000), new DesignationData($thirdFund, 5_000)],
+        memo: 'Corrected at the door',
+    ));
+
+    expect($revised->id)->toBe($draft->id)
+        ->and($revised->only(['donor_id', 'amount_cents', 'tax_deductible_cents', 'payment_method', 'memo', 'status', 'created_by']))->toBe([
+            'donor_id' => $otherDonor->id,
+            'amount_cents' => 25_000,
+            'tax_deductible_cents' => 25_000,
+            'payment_method' => PaymentMethod::Cash,
+            'memo' => 'Corrected at the door',
+            'status' => GiftStatus::Draft,
+            'created_by' => $staff->id,
+        ])
+        ->and($revised->gift_date->toDateString())->toBe('2026-04-01')
+        ->and($revised->designations()->orderBy('id')->pluck('amount_cents', 'fund_id')->all())->toBe([$secondFund->id => 20_000, $thirdFund->id => 5_000])
+        ->and($revised->softCredits()->count())->toBe(0)
+        ->and($revised->tribute()->count())->toBe(0);
+});
+
+it('refuses to revise a gift that is posted', function () {
+    $donor = Constituent::factory()->create();
+    $fund = Fund::factory()->create();
+    $posted = recordGift($donor, 10_000, designations: [new DesignationData($fund)]);
+
+    expect(fn () => app(RecordGiftAction::class)->revise($posted, new GiftData(
+        donor: $donor,
+        giftDate: '2026-04-01',
+        amountCents: 99_900,
+        paymentMethod: PaymentMethod::Check,
+        designations: [new DesignationData($fund)],
+    )))->toThrow(InvariantViolationException::class, "Gift {$posted->id} is posted. Reverse or adjust it instead.");
+
+    expect($posted->refresh()->amount_cents)->toBe(10_000);
+});
+
+it('holds a revised draft to the same rules as a new gift', function () {
+    $donor = Constituent::factory()->create();
+    $draft = recordGift($donor, 10_000, asDraft: true);
+
+    expect(fn () => app(RecordGiftAction::class)->revise($draft, new GiftData(
+        donor: $donor,
+        giftDate: '2026-04-01',
+        amountCents: 0,
+        paymentMethod: PaymentMethod::Check,
+        designations: [new DesignationData(Fund::factory()->create())],
+    )))->toThrow(InvariantViolationException::class, 'A gift amount must be greater than zero.');
+
+    expect($draft->refresh()->amount_cents)->toBe(10_000);
 });

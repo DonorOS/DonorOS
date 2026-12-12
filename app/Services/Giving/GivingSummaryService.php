@@ -91,8 +91,9 @@ final class GivingSummaryService
     }
 
     /**
-     * Hard credit by currency: the net amount, the number of gifts that net
-     * to more than zero, and the first and last dates of those gifts.
+     * Hard credit by currency: the net amount, the net tax-deductible
+     * amount, the number of gifts that net to more than zero, and the first
+     * and last dates of those gifts.
      *
      * @param  Builder<Gift>  $gifts
      * @return Collection<string, stdClass>
@@ -101,7 +102,7 @@ final class GivingSummaryService
     {
         $netPerGift = $period->constrain($gifts->posted(), 'gift_date')
             ->toBase()
-            ->selectRaw('coalesce(reverses_gift_id, id) as original_id, currency, sum(amount_cents) as net_cents, min(gift_date) as gift_date')
+            ->selectRaw('coalesce(reverses_gift_id, id) as original_id, currency, sum(amount_cents) as net_cents, sum(tax_deductible_cents) as deductible_cents, min(gift_date) as gift_date')
             ->groupByRaw('coalesce(reverses_gift_id, id), currency');
 
         return DB::query()
@@ -109,6 +110,7 @@ final class GivingSummaryService
             ->selectRaw(<<<'SQL'
                 currency,
                 sum(net_cents) as cents,
+                sum(deductible_cents) as tax_deductible_cents,
                 sum(case when net_cents > 0 then 1 else 0 end) as gift_count,
                 min(case when net_cents > 0 then gift_date end) as first_gift_on,
                 max(case when net_cents > 0 then gift_date end) as last_gift_on
@@ -154,6 +156,7 @@ final class GivingSummaryService
                 giftCount: (int) ($row->gift_count ?? 0),
                 firstGiftOn: isset($row->first_gift_on) ? CarbonImmutable::parse(substr((string) $row->first_gift_on, 0, 10)) : null,
                 lastGiftOn: isset($row->last_gift_on) ? CarbonImmutable::parse(substr((string) $row->last_gift_on, 0, 10)) : null,
+                taxDeductibleCents: (int) ($row->tax_deductible_cents ?? 0),
             ));
         }
 

@@ -31,5 +31,6 @@ final class GivingSummary
         public readonly int $giftCount,
         public readonly ?CarbonImmutable $firstGiftOn,
         public readonly ?CarbonImmutable $lastGiftOn,
+        public readonly int $taxDeductibleCents = 0,
     ) {}
 }

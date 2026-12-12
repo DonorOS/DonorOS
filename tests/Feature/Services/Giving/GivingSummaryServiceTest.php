@@ -190,3 +190,19 @@ it('leaves draft gifts and their soft credits out', function () {
     expect($summaries->forConstituent($donor)->all())->toBe([])
         ->and($summaries->forConstituent($credited)->all())->toBe([]);
 });
+
+it('totals the stored tax-deductible amounts of hard-credited gifts, net of reversals', function () {
+    [$primary, $spouse] = couple();
+    $employer = Constituent::factory()->organization()->create();
+    recordGift($primary, 20_000, fairMarketValueCents: 5_000);
+    recordGift($spouse, 10_000, taxDeductibleCents: 0);
+    recordGift($employer, 30_000, softCredits: [new SoftCreditData($primary, SoftCreditType::EmployerMatch)]);
+    app(ReverseGiftAction::class)->handle(recordGift($primary, 8_000), ReversalReason::Refund, amountCents: 2_000);
+
+    $summaries = app(GivingSummaryService::class);
+
+    expect($summaries->forConstituent($primary)->get('USD')?->taxDeductibleCents)->toBe(21_000)
+        ->and($summaries->forConstituent($spouse)->get('USD')?->taxDeductibleCents)->toBe(0)
+        ->and($summaries->forHousehold($primary->household)->get('USD')?->taxDeductibleCents)->toBe(21_000)
+        ->and($summaries->forHousehold($primary->household)->get('USD')?->hardCreditCents)->toBe(36_000);
+});

@@ -13,6 +13,13 @@ final class PledgeBalance
         get => $this->pledgedCents - $this->receivedCents;
     }
 
+    /**
+     * What is still owed. A pledge that was overpaid owes nothing.
+     */
+    public int $outstandingCents {
+        get => max(0, $this->remainingCents);
+    }
+
     public bool $isFulfilled {
         get => $this->remainingCents <= 0;
     }

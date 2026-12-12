@@ -1,38 +1,76 @@
 @import '../../../../vendor/filament/filament/resources/css/theme.css';
+@import '@fontsource-variable/plus-jakarta-sans/wght.css';
+@import '@fontsource-variable/jetbrains-mono/wght.css';
 
 @source '../../../../app/Filament/**/*';
+@source '../../../../app/Livewire/**/*';
+@source '../../../../resources/views/components/**/*';
 @source '../../../../resources/views/filament/**/*';
+@source '../../../../resources/views/livewire/**/*';
 
 /*
  * Design tokens
  *
- * The primary (forest green) and gray (cool gray) scales are registered in
- * AppPanelProvider and reach CSS as --primary-* and --gray-*. The tokens below
- * name the surfaces and borders built from those scales. Reference the tokens,
- * not individual shades, so light and dark mode stay in step.
+ * The color scales are registered in AppPanelProvider and reach CSS as
+ * --primary-*, --gray-*, --success-*, --warning-*, and --info-*:
+ *
+ *   primary  Deep Forest    buttons, links, active navigation
+ *   success  Emerald        the logo's green: highlights, positive status
+ *   info     Fresh Sage     secondary accents
+ *   warning  Warm Oak       gentle stewardship warnings
+ *   gray     Slate Ink to Obsidian  text, borders, dark surfaces
+ *
+ * Emerald is shade 600 on light surfaces and shade 400, Bright Emerald,
+ * on dark ones, as in the logo.
+ *
+ * The tokens below name the surfaces and borders built from those scales.
+ * Reference the tokens, not individual shades, so light and dark mode stay
+ * in step.
  */
 :root {
-    --canvas: var(--color-white); /* content workspace */
-    --rail: var(--gray-50); /* left navigation rail */
+    --canvas: var(--color-white); /* workspace and cards */
+    --rail: #f6f7f5; /* left navigation rail and quiet panels: Mist */
     --hairline: var(--gray-200); /* 1px borders and dividers */
+    --ink: #111111; /* headings and figures: Ink, as in the wordmark */
+    --ink-soft: var(--gray-800); /* body text */
+    --ink-muted: var(--gray-500); /* labels and secondary text */
 }
 
 :root.dark {
-    --canvas: var(--gray-900);
-    --rail: var(--gray-950);
+    --canvas: var(--gray-950); /* Obsidian */
+    --rail: color-mix(in oklab, var(--gray-950) 55%, var(--gray-900));
     --hairline: color-mix(in oklab, var(--color-white) 10%, transparent);
+    --ink: var(--color-white);
+    --ink-soft: var(--gray-200);
+    --ink-muted: var(--gray-400);
 }
 
-/* Expose the tokens as utilities: bg-canvas, bg-rail, border-hairline, ring-hairline. */
+/*
+ * Expose the tokens as utilities: bg-canvas, bg-rail, border-hairline,
+ * text-ink, text-ink-soft, text-ink-muted, font-display, font-mono.
+ */
 @theme inline {
     --color-canvas: var(--canvas);
     --color-rail: var(--rail);
     --color-hairline: var(--hairline);
+    --color-ink: var(--ink);
+    --color-ink-soft: var(--ink-soft);
+    --color-ink-muted: var(--ink-muted);
+
+    /* Headings and KPI figures. Body text stays Inter, set by Filament. */
+    --font-display:
+        'Plus Jakarta Sans Variable', var(--font-family), ui-sans-serif,
+        system-ui, sans-serif;
+
+    /* Receipt numbers, GL codes, check and reference numbers. */
+    --font-mono:
+        'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, Monaco,
+        Consolas, 'Liberation Mono', 'Courier New', monospace;
 }
 
 /* Workspace */
 .fi-body {
-    @apply bg-canvas;
+    @apply bg-canvas text-ink-soft;
 }
 
 /* Navigation rail */
@@ -40,9 +78,25 @@
     @apply border-hairline bg-rail border-e;
 }
 
+.fi-sidebar-header {
+    @apply bg-rail shadow-none ring-0;
+}
+
 .fi-topbar,
-.fi-body-has-topbar .fi-sidebar-header {
-    @apply border-hairline bg-canvas border-b shadow-none ring-0;
+.fi-topbar > nav {
+    @apply border-hairline bg-canvas shadow-none ring-0;
+}
+
+.fi-topbar {
+    @apply border-b;
+}
+
+.fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
+    @apply bg-primary-600/8 dark:bg-white/8;
+}
+
+.fi-sidebar-item-btn {
+    @apply rounded-md;
 }
 
 /* Cards are flat: a hairline outline on the canvas, no drop shadow. */
@@ -52,18 +106,86 @@
 .fi-wi-stats-overview-stat,
 .fi-empty-state:not(.fi-empty-state-not-contained),
 .fi-simple-main {
-    @apply ring-hairline bg-canvas shadow-none;
+    @apply ring-hairline shadow-none;
+}
+
+:root:not(.dark) {
+    .fi-section:not(.fi-section-not-contained):not(.fi-aside),
+    .fi-section.fi-aside > .fi-section-content-ctn,
+    .fi-ta-ctn,
+    .fi-wi-stats-overview-stat,
+    .fi-empty-state:not(.fi-empty-state-not-contained),
+    .fi-simple-main {
+        @apply bg-canvas;
+    }
+}
+
+/* Typography */
+.fi-header-heading,
+.fi-section-header-heading,
+.fi-modal-heading,
+.fi-simple-header-heading,
+.fi-wi-stats-overview-stat-value,
+.fi-empty-state-heading {
+    @apply font-display text-ink;
+}
+
+.fi-header-heading {
+    @apply text-2xl font-bold tracking-tight;
+}
+
+.fi-header-subheading {
+    @apply text-ink-muted text-base;
 }
 
 /*
  * Figures
  *
- * Filament sets tabular numerals on numeric and money columns, entries, and
- * stats. Numeric inputs get the same treatment so amounts align while typing.
- * Use the tabular-nums utility anywhere else that figures are compared.
+ * Every table is a ledger of some kind, so figures in tables, stats, and
+ * numeric inputs take tabular numerals and line up by column. Use the
+ * tabular-nums utility anywhere else that figures are compared.
  */
+.fi-ta-table,
+.fi-wi-stats-overview-stat-value,
 .fi-input[type='number'],
 .fi-input[inputmode='decimal'],
 .fi-input[inputmode='numeric'] {
     @apply tabular-nums;
+}
+
+/*
+ * Workspace components
+ *
+ * Shared by the Blade views under resources/views/filament/app.
+ */
+@utility dos-card {
+    @apply ring-hairline bg-canvas rounded-xl ring-1 dark:bg-gray-900;
+}
+
+@utility dos-eyebrow {
+    @apply text-ink-muted text-xs font-medium tracking-wide uppercase;
+}
+
+@utility dos-figure {
+    @apply font-display text-ink font-semibold tracking-tight tabular-nums;
+}
+
+@utility dos-code {
+    @apply font-mono text-[0.8125em] tabular-nums;
+}
+
+@utility dos-pill {
+    @apply ring-hairline text-ink-soft inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset;
+}
+
+@utility dos-meter {
+    @apply h-1.5 w-full overflow-hidden rounded-full bg-gray-950/8 dark:bg-white/10;
+}
+
+@utility dos-meter-fill {
+    @apply bg-success-600 dark:bg-success-400 h-full rounded-full;
+}
+
+@utility dos-link {
+    @apply text-primary-600 dark:text-primary-400 font-medium hover:underline;
 }

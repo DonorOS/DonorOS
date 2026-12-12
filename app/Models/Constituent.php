@@ -7,13 +7,17 @@ namespace App\Models;
 use App\Enums\ConstituentType;
 use App\Enums\HouseholdRole;
 use App\Models\Concerns\Archivable;
+use App\Services\Giving\Data\Period;
 use Database\Factories\ConstituentFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
 use Illuminate\Support\Carbon;
@@ -45,6 +49,8 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Household|null $household
+ * @property-read EmailAddress|null $primaryEmail
+ * @property-read PhoneNumber|null $primaryPhone
  * @property-read Collection<int, EmailAddress> $emailAddresses
  * @property-read Collection<int, PhoneNumber> $phoneNumbers
  * @property-read Collection<int, Address> $addresses
@@ -109,11 +115,106 @@ class Constituent extends Model
     }
 
     /**
+     * Constituents whose name or email address contains the text.
+     *
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function search(Builder $query, string $term): void
+    {
+        $like = '%'.trim($term).'%';
+
+        $query->where(function (Builder $query) use ($like): void {
+            $query
+                ->whereLike($this->qualifyColumn('display_name'), $like)
+                ->orWhereLike($this->qualifyColumn('sort_name'), $like)
+                ->orWhereHas('emailAddresses', fn (Builder $emails) => $emails->whereLike('email', $like));
+        });
+    }
+
+    /**
+     * Add the constituent's hard credit in the period as `$as`: the net of
+     * their posted gifts and reversals in one currency.
+     *
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function withGiving(Builder $query, string $as, Period $period, string $currency): void
+    {
+        $query->addSelect([$as => $this->givingTotal($period, $currency)]);
+    }
+
+    /**
+     * Only constituents whose hard credit in the period is at least the
+     * given amount.
+     *
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function whereGave(Builder $query, Period $period, string $currency, int $atLeastCents = 1): void
+    {
+        $donors = Gift::query()
+            ->posted()
+            ->where('currency', $currency)
+            ->select('donor_id')
+            ->groupBy('donor_id')
+            ->havingRaw('sum(amount_cents) >= ?', [$atLeastCents]);
+
+        $query->whereIn($this->qualifyColumn('id'), $period->constrain($donors, 'gift_date'));
+    }
+
+    /**
+     * Add the date of the constituent's latest gift that still stands as
+     * `last_gift_on`.
+     *
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function withLastGiftOn(Builder $query): void
+    {
+        $query->addSelect(['last_gift_on' => Gift::query()
+            ->standing()
+            ->whereColumn('gifts.donor_id', $this->qualifyColumn('id'))
+            ->selectRaw('max(gifts.gift_date)'),
+        ]);
+    }
+
+    /**
+     * @return Builder<Gift>
+     */
+    private function givingTotal(Period $period, string $currency): Builder
+    {
+        $gifts = Gift::query()
+            ->posted()
+            ->whereColumn('gifts.donor_id', $this->qualifyColumn('id'))
+            ->where('gifts.currency', $currency)
+            ->selectRaw('coalesce(sum(gifts.amount_cents), 0)');
+
+        return $period->constrain($gifts, 'gifts.gift_date');
+    }
+
+    /**
      * @return BelongsTo<Household, $this>
      */
     public function household(): BelongsTo
     {
         return $this->belongsTo(Household::class);
+    }
+
+    /**
+     * @return HasOne<EmailAddress, $this>
+     */
+    public function primaryEmail(): HasOne
+    {
+        return $this->hasOne(EmailAddress::class)->where('is_primary', true);
+    }
+
+    /**
+     * @return HasOne<PhoneNumber, $this>
+     */
+    public function primaryPhone(): HasOne
+    {
+        return $this->hasOne(PhoneNumber::class)->where('is_primary', true);
     }
 
     /**

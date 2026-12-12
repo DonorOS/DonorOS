@@ -1,0 +1,405 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Actions\Gifts\Data\SoftCreditData;
+use App\Enums\HouseholdRole;
+use App\Enums\InteractionType;
+use App\Enums\ProfileScope;
+use App\Enums\SoftCreditType;
+use App\Enums\TimelineFilter;
+use App\Filament\Resources\Constituents\ConstituentResource;
+use App\Filament\Resources\Constituents\Pages\ViewConstituent;
+use App\Models\Constituent;
+use App\Models\EmailAddress;
+use App\Models\Gift;
+use App\Models\Household;
+use App\Models\Interaction;
+use App\Models\Pledge;
+use App\Models\RecurringPlan;
+use App\Models\Tag;
+use App\Models\User;
+use App\Services\Giving\Data\Period;
+use App\Services\Giving\RevenueService;
+use Livewire\Features\SupportTesting\Testable;
+use Livewire\Livewire;
+
+/**
+ * A constituent's profile, opened by a signed-in member of staff.
+ */
+function viewProfile(Constituent $constituent, ProfileScope $scope = ProfileScope::Individual, ?User $staff = null): Testable
+{
+    return Livewire::actingAs($staff ?? User::factory()->create())
+        ->withQueryParams(['scope' => $scope->value])
+        ->test(ViewConstituent::class, ['record' => $constituent->getRouteKey()]);
+}
+
+/**
+ * Ada and William, who share the Lovelace household.
+ *
+ * @return array{Constituent, Constituent}
+ */
+function lovelaces(): array
+{
+    $household = Household::factory()->create([
+        'name' => 'Lovelace Household',
+        'formal_salutation' => 'Ada and William Lovelace',
+        'informal_salutation' => 'Ada and William',
+    ]);
+
+    return [
+        Constituent::factory()->inHousehold($household, HouseholdRole::Primary)->create(['first_name' => 'Ada', 'last_name' => 'Lovelace']),
+        Constituent::factory()->inHousehold($household)->create(['first_name' => 'William', 'last_name' => 'Lovelace']),
+    ];
+}
+
+it('offers the individual and household views to someone who shares a household', function () {
+    [$ada] = lovelaces();
+
+    viewProfile($ada)
+        ->assertSeeHtml('aria-label="View as"')
+        ->assertSeeInOrder(['View as', 'Individual', 'Household', 'Lifetime giving'])
+        ->assertSee('Ada Lovelace')
+        ->assertSee('Dear Ada and William');
+});
+
+it('hides the household view from someone on their own and from an organization', function (Closure $constituent) {
+    viewProfile($constituent())
+        ->assertDontSeeHtml('aria-label="View as"')
+        ->assertDontSee('Household lifetime giving')
+        ->assertSee('Lifetime giving');
+})->with([
+    'a person in a household of one' => [fn () => Constituent::factory()->create()],
+    'an organization' => [fn () => Constituent::factory()->organization()->create()],
+]);
+
+it('shows the individual view when a household view is asked for but does not apply', function (Closure $constituent) {
+    viewProfile($constituent(), ProfileScope::Household)
+        ->assertDontSeeHtml('aria-label="View as"')
+        ->assertDontSee('Household lifetime giving')
+        ->assertDontSee('Saved to the household.');
+})->with([
+    'a person in a household of one' => [fn () => Constituent::factory()->create()],
+    'an organization' => [fn () => Constituent::factory()->organization()->create()],
+]);
+
+it('rolls the household up without counting a gift twice', function () {
+    $this->travelTo('2026-12-12 10:00:00');
+    [$ada, $william] = lovelaces();
+    $foundation = Constituent::factory()->organization()->create(['organization_name' => 'Babbage Foundation']);
+
+    recordGift($ada, 10_000, giftDate: '2026-02-01', softCredits: [new SoftCreditData($william, SoftCreditType::HouseholdMember)]);
+    recordGift($william, 2_500, giftDate: '2025-06-01', fairMarketValueCents: 1_000);
+    recordGift($foundation, 40_000, giftDate: '2026-03-01', softCredits: [
+        new SoftCreditData($ada, SoftCreditType::DafAdvisor),
+        new SoftCreditData($william, SoftCreditType::DafAdvisor),
+    ]);
+
+    viewProfile($ada, ProfileScope::Household)
+        ->assertSee('Lovelace Household')
+        ->assertSee('Ada and William Lovelace')
+        ->assertSeeInOrder([
+            'Household lifetime giving', '$125.00', '2 gifts',
+            '2026 to date', '$100.00',
+            'Tax-deductible', '$115.00',
+            'Soft-credited influence', '$400.00',
+            'Recognition for gifts others made. Not revenue and not tax-deductible.',
+        ]);
+
+    viewProfile($ada)
+        ->assertSeeInOrder(['Lifetime giving', '$100.00', '1 gift', 'Tax-deductible', '$100.00', 'Soft-credited influence', '$400.00']);
+
+    viewProfile($william)
+        ->assertSeeInOrder(['Lifetime giving', '$25.00', '1 gift', 'Tax-deductible', '$15.00', 'Soft-credited influence', '$500.00']);
+
+    expect(app(RevenueService::class)->total(Period::allTime())->get('USD'))->toBe(52_500);
+});
+
+it('switches between the individual and the household without leaving the page', function () {
+    [$ada, $william] = lovelaces();
+    recordGift($ada, 10_000);
+    recordGift($william, 2_500);
+
+    viewProfile($ada)
+        ->assertSeeInOrder(['Lifetime giving', '$100.00'])
+        ->set('scope', ProfileScope::Household->value)
+        ->assertSeeInOrder(['Household lifetime giving', '$125.00'])
+        ->set('scope', ProfileScope::Individual->value)
+        ->assertSeeInOrder(['Lifetime giving', '$100.00']);
+});
+
+it('merges each member\'s activity into the household timeline, once', function () {
+    [$ada, $william] = lovelaces();
+    recordGift($ada, 10_000, giftDate: '2026-02-01', softCredits: [new SoftCreditData($william, SoftCreditType::HouseholdMember)]);
+    recordGift($william, 2_500, giftDate: '2026-03-01');
+    Interaction::factory()->create(['constituent_id' => $william->id, 'subject' => 'Thank-you call', 'occurred_at' => '2026-04-01 09:00:00']);
+
+    $household = viewProfile($ada, ProfileScope::Household)
+        ->assertSeeInOrder(['Thank-you call', '$25.00', '$100.00', 'Soft credit to William Lovelace']);
+
+    expect(substr_count($household->html(), 'soft credit</span>'))->toBe(0);
+
+    viewProfile($william)
+        ->assertSeeInOrder(['Thank-you call', '$25.00', '$100.00', 'soft credit', 'For a $100.00 gift from', 'Ada Lovelace', 'Recognition only']);
+});
+
+it('filters the timeline', function () {
+    $ada = Constituent::factory()->create();
+    $employer = Constituent::factory()->organization()->create(['organization_name' => 'Babbage Foundation']);
+    recordGift($ada, 10_000, memo: 'Own gift');
+    recordGift($employer, 7_500, softCredits: [new SoftCreditData($ada, SoftCreditType::EmployerMatch)]);
+    Interaction::factory()->create(['constituent_id' => $ada->id, 'subject' => 'Thank-you call']);
+
+    viewProfile($ada)
+        ->assertSee(['$100.00', 'Babbage Foundation', 'Thank-you call'])
+        ->set('filter', TimelineFilter::Gifts->value)
+        ->assertDontSee(['Babbage Foundation', 'Thank-you call'])
+        ->set('filter', TimelineFilter::SoftCredits->value)
+        ->assertSee('Babbage Foundation')
+        ->assertDontSee('Thank-you call')
+        ->set('filter', TimelineFilter::Interactions->value)
+        ->assertSee('Thank-you call')
+        ->assertDontSee('Babbage Foundation');
+});
+
+it('shows a page of the timeline and more on request', function () {
+    $ada = Constituent::factory()->create();
+    Interaction::factory()->count(25)->create(['constituent_id' => $ada->id, 'occurred_at' => '2026-06-01 09:00:00']);
+    Interaction::factory()->create(['constituent_id' => $ada->id, 'subject' => 'The earliest note', 'occurred_at' => '2026-01-01 09:00:00']);
+
+    viewProfile($ada)
+        ->assertDontSee('The earliest note')
+        ->assertSee('Show earlier activity')
+        ->call('showMore')
+        ->assertSee('The earliest note')
+        ->assertDontSee('Show earlier activity');
+});
+
+it('adds a note to the timeline from the composer', function () {
+    $this->travelTo('2026-12-12 10:00:00');
+    $staff = User::factory()->create(['name' => 'Morgan Reyes']);
+    [$ada] = lovelaces();
+
+    viewProfile($ada, staff: $staff)
+        ->assertSee('Saved to Ada Lovelace.')
+        ->fillForm(['type' => InteractionType::Call->value, 'subject' => 'Thank-you call', 'body' => 'Left a voicemail.'], 'composer')
+        ->call('logInteraction')
+        ->assertHasNoErrors()
+        ->assertNotified('Added to the timeline')
+        ->assertSchemaStateSet(['subject' => null, 'body' => null, 'type' => InteractionType::Note], 'composer')
+        ->assertSeeInOrder(['Thank-you call', 'Dec 12, 2026', 'Left a voicemail.', 'by Morgan Reyes']);
+
+    expect(Interaction::query()->sole()->only(['type', 'constituent_id', 'household_id', 'subject', 'body', 'created_by']))->toBe([
+        'type' => InteractionType::Call,
+        'constituent_id' => $ada->id,
+        'household_id' => null,
+        'subject' => 'Thank-you call',
+        'body' => 'Left a voicemail.',
+        'created_by' => $staff->id,
+    ]);
+});
+
+it('saves a note written in the household view to the household', function () {
+    [$ada, $william] = lovelaces();
+
+    viewProfile($ada, ProfileScope::Household)
+        ->assertSee('Saved to the household.')
+        ->fillForm(['body' => 'They moved in June.'], 'composer')
+        ->call('logInteraction')
+        ->assertHasNoErrors();
+
+    expect(Interaction::query()->sole()->only(['constituent_id', 'household_id', 'body']))
+        ->toBe(['constituent_id' => null, 'household_id' => $ada->household_id, 'body' => 'They moved in June.']);
+
+    viewProfile($william)->assertSee('They moved in June.');
+});
+
+it('opens a task with a due date from the composer and completes it from the timeline', function () {
+    $this->travelTo('2026-12-12 10:00:00');
+    $staff = User::factory()->create();
+    $ada = Constituent::factory()->create();
+
+    $page = viewProfile($ada, staff: $staff)
+        ->fillForm(['type' => InteractionType::Task->value, 'subject' => 'Send a renewal letter', 'due_on' => '2026-12-19'], 'composer')
+        ->call('logInteraction')
+        ->assertHasNoErrors()
+        ->assertSeeInOrder(['Send a renewal letter', 'Due Dec 19, 2026', 'Complete']);
+
+    $task = Interaction::query()->sole();
+
+    expect($task->only(['type', 'assigned_to', 'completed_at']))->toBe(['type' => InteractionType::Task, 'assigned_to' => $staff->id, 'completed_at' => null])
+        ->and($task->due_on?->toDateString())->toBe('2026-12-19');
+
+    $page->callAction('completeTask', arguments: ['task' => $task->id])
+        ->assertNotified('Task completed')
+        ->assertSee('Completed Dec 12, 2026');
+
+    expect($task->refresh()->completed_at?->toDateTimeString())->toBe('2026-12-12 10:00:00');
+});
+
+it('needs something written, and a due date for a task', function (array $note, array $errors) {
+    viewProfile(Constituent::factory()->create())
+        ->fillForm($note, 'composer')
+        ->call('logInteraction')
+        ->assertHasFormErrors($errors, 'composer');
+
+    $this->assertDatabaseCount('interactions', 0);
+})->with([
+    'an empty note' => [[], ['body']],
+    'a task with no due date' => [['type' => 'task', 'subject' => 'Call back'], ['due_on' => 'required']],
+]);
+
+it('shows consent, status, and tags in the header', function () {
+    $ada = Constituent::factory()->deceased()->create(['do_not_email' => true, 'do_not_mail' => true, 'anonymous_donor' => true]);
+    $ada->tags()->attach(Tag::factory()->create(['name' => 'Board member']));
+
+    viewProfile($ada)->assertSeeInOrder(['Individual', 'Deceased', 'Anonymous', 'Do Not Email', 'Do Not Mail', 'Board member']);
+});
+
+it('leaves out the badges that do not apply', function () {
+    viewProfile(Constituent::factory()->create())
+        ->assertDontSee(['Deceased', 'Anonymous', 'Do Not Email', 'Do Not Mail', 'Do Not Call', 'Archived']);
+});
+
+it('shows recurring giving, pledge progress, and contact details in the rail', function () {
+    $ada = Constituent::factory()->create();
+    EmailAddress::factory()->create(['constituent_id' => $ada->id, 'email' => 'ada@example.org', 'is_primary' => true]);
+    RecurringPlan::factory()->create(['constituent_id' => $ada->id, 'amount_cents' => 2_500]);
+    $pledge = Pledge::factory()->create(['constituent_id' => $ada->id, 'total_cents' => 120_000]);
+    recordGift($ada, 30_000, pledge: $pledge);
+
+    viewProfile($ada)
+        ->assertSeeInOrder(['Recurring giving', '$25.00', 'monthly', 'Active'])
+        ->assertSeeInOrder(['Open pledges', '$1,200.00 pledged', '25%', '$300.00 paid', '$900.00 remaining'])
+        ->assertSeeInOrder(['Contact', 'ada@example.org', 'No phone on file', 'No address on file']);
+});
+
+it('edits a constituent and their primary contact details', function () {
+    $ada = Constituent::factory()->create(['first_name' => 'Ada', 'last_name' => 'Byron']);
+    EmailAddress::factory()->create(['constituent_id' => $ada->id, 'email' => 'old@example.org', 'is_primary' => true]);
+
+    viewProfile($ada)
+        ->mountAction('edit')
+        ->assertSchemaStateSet(['first_name' => 'Ada', 'last_name' => 'Byron', 'email' => 'old@example.org'])
+        ->fillForm(['last_name' => 'Lovelace', 'email' => 'ada@example.org', 'do_not_call' => true])
+        ->callMountedAction()
+        ->assertHasNoErrors()
+        ->assertNotified('Changes saved')
+        ->assertRedirect(ConstituentResource::getUrl('view', ['record' => $ada, 'scope' => 'individual']));
+
+    expect($ada->refresh()->only(['display_name', 'sort_name', 'do_not_call']))->toBe(['display_name' => 'Ada Lovelace', 'sort_name' => 'Lovelace, Ada', 'do_not_call' => true])
+        ->and($ada->primaryEmail?->email)->toBe('ada@example.org')
+        ->and($ada->emailAddresses()->count())->toBe(2);
+});
+
+it('adds a person to the household, changes their role, and removes them', function () {
+    $ada = Constituent::factory()->create(['first_name' => 'Ada', 'last_name' => 'Lovelace']);
+    $william = Constituent::factory()->create(['first_name' => 'William', 'last_name' => 'King']);
+    $formerHouseholdId = $william->household_id;
+    recordGift($william, 2_500);
+
+    viewProfile($ada)
+        ->callAction('addHouseholdMember', data: ['member_id' => $william->id, 'role' => HouseholdRole::Spouse->value])
+        ->assertHasNoErrors()
+        ->assertNotified('Household updated');
+
+    expect($william->refresh()->only(['household_id', 'household_role']))->toBe(['household_id' => $ada->household_id, 'household_role' => HouseholdRole::Spouse]);
+    $this->assertDatabaseMissing('households', ['id' => $formerHouseholdId]);
+
+    viewProfile($ada, ProfileScope::Household)
+        ->assertSeeInOrder(['Household lifetime giving', '$25.00'])
+        ->callAction('changeHouseholdRole', data: ['role' => HouseholdRole::Child->value], arguments: ['member' => $william->id])
+        ->assertHasNoErrors();
+
+    expect($william->refresh()->household_role)->toBe(HouseholdRole::Child);
+
+    viewProfile($ada)->callAction('removeHouseholdMember', arguments: ['member' => $william->id])->assertNotified('Household updated');
+
+    expect($william->refresh()->household_id)->not->toBe($ada->household_id)
+        ->and($william->household?->members()->count())->toBe(1)
+        ->and(Gift::query()->sole()->donor_id)->toBe($william->id);
+
+    viewProfile($ada)->assertDontSeeHtml('aria-label="View as"');
+});
+
+it('shows why a household change was refused', function () {
+    [$ada, $william] = lovelaces();
+
+    viewProfile($william)
+        ->callAction('changeHouseholdRole', data: ['role' => HouseholdRole::Other->value], arguments: ['member' => $ada->id])
+        ->assertNotified('That could not be saved')
+        ->assertActionHalted('changeHouseholdRole');
+
+    expect($ada->refresh()->household_role)->toBe(HouseholdRole::Primary);
+});
+
+it('does not act on someone outside the household', function () {
+    [$ada] = lovelaces();
+    [$stranger, $strangerSpouse] = couple();
+
+    viewProfile($ada)->callAction('removeHouseholdMember', arguments: ['member' => $strangerSpouse->id]);
+
+    expect($strangerSpouse->refresh()->household_id)->toBe($stranger->household_id);
+});
+
+it('merges a duplicate into the record without changing revenue', function () {
+    $staff = User::factory()->create();
+    $ada = Constituent::factory()->create(['first_name' => 'Ada', 'last_name' => 'Lovelace']);
+    $duplicate = Constituent::factory()->create(['first_name' => 'Ada', 'last_name' => 'Lovelace']);
+    EmailAddress::factory()->create(['constituent_id' => $duplicate->id, 'email' => 'countess@example.org', 'is_primary' => true]);
+    recordGift($ada, 10_000);
+    recordGift($duplicate, 2_500);
+
+    viewProfile($ada, staff: $staff)
+        ->callAction('merge', data: ['duplicate_id' => $duplicate->id])
+        ->assertHasNoErrors()
+        ->assertNotified('Records merged');
+
+    expect($duplicate->refresh()->isArchived())->toBeTrue()
+        ->and($ada->emailAddresses()->pluck('email')->all())->toBe(['countess@example.org'])
+        ->and(app(RevenueService::class)->total(Period::allTime())->get('USD'))->toBe(12_500);
+
+    viewProfile($ada)->assertSeeInOrder(['Lifetime giving', '$125.00', '2 gifts']);
+});
+
+it('offers only records of the same type, other than itself, as the duplicate', function (Closure $duplicate) {
+    $ada = Constituent::factory()->create();
+
+    viewProfile($ada)
+        ->callAction('merge', data: ['duplicate_id' => $duplicate($ada)->id])
+        ->assertHasFormErrors(['duplicate_id']);
+
+    expect($ada->refresh()->isArchived())->toBeFalse();
+})->with([
+    'the record itself' => [fn (Constituent $ada) => $ada],
+    'an organization for a person' => [fn () => Constituent::factory()->organization()->create()],
+]);
+
+it('archives a constituent and restores them', function () {
+    $ada = Constituent::factory()->create();
+    recordGift($ada, 10_000);
+
+    viewProfile($ada)
+        ->assertActionVisible('archive')
+        ->assertActionHidden('restore')
+        ->callAction('archive')
+        ->assertNotified('Archived');
+
+    expect($ada->refresh()->isArchived())->toBeTrue()
+        ->and(app(RevenueService::class)->total(Period::allTime())->get('USD'))->toBe(10_000);
+
+    viewProfile($ada)
+        ->assertSee('Archived')
+        ->assertActionHidden('archive')
+        ->assertActionHidden('merge')
+        ->callAction('restore')
+        ->assertNotified('Restored');
+
+    expect($ada->refresh()->isArchived())->toBeFalse();
+});
+
+it('does not offer household actions on an organization', function () {
+    viewProfile(Constituent::factory()->organization()->create())
+        ->assertActionHidden('addHouseholdMember')
+        ->assertActionVisible('merge');
+});

@@ -7,6 +7,7 @@ namespace App\Services\Giving;
 use App\Models\Gift;
 use App\Services\Giving\Data\DonorRetention;
 use App\Services\Giving\Data\Period;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -23,12 +24,20 @@ final class DonorRetentionService
      */
     public function forYear(int $year): DonorRetention
     {
-        $previous = Period::year($year - 1);
-        $current = Period::year($year);
-        $earlier = Period::before(sprintf('%04d-01-01', $year));
+        return $this->between(Period::year($year - 1), Period::year($year));
+    }
+
+    /**
+     * Retention into the later period from the earlier one, such as two
+     * fiscal years. A new donor is one who never gave before the later period.
+     */
+    public function between(Period $previous, Period $current): DonorRetention
+    {
+        $start = CarbonImmutable::parse((string) $current->from);
+        $earlier = Period::before($start);
 
         return new DonorRetention(
-            year: $year,
+            year: $start->year,
             previousDonors: $this->count($this->donors($previous)),
             currentDonors: $this->count($this->donors($current)),
             retainedDonors: $this->count(

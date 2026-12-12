@@ -1,0 +1,58 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Filament\Resources\Constituents\Pages;
+
+use App\Actions\Constituents\CreateConstituentAction;
+use App\Actions\Constituents\SyncPrimaryContactAction;
+use App\Enums\ConstituentType;
+use App\Filament\Concerns\ReportsInvariantViolations;
+use App\Filament\Resources\Constituents\ConstituentResource;
+use App\Filament\Resources\Constituents\Schemas\ConstituentForm;
+use App\Filament\Resources\Constituents\Schemas\ConstituentFormState;
+use Filament\Actions\Action;
+use Filament\Notifications\Notification;
+use Filament\Resources\Pages\ListRecords;
+use Filament\Support\Enums\Width;
+use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Facades\DB;
+
+final class ListConstituents extends ListRecords
+{
+    use ReportsInvariantViolations;
+
+    protected static string $resource = ConstituentResource::class;
+
+    protected static ?string $title = 'People & Households';
+
+    /**
+     * @return list<Action>
+     */
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('create')
+                ->label('New constituent')
+                ->icon(Heroicon::Plus)
+                ->modalWidth(Width::TwoExtraLarge)
+                ->modalHeading('New constituent')
+                ->modalDescription('A person gets a household of their own. Add family members from their profile.')
+                ->modalSubmitActionLabel('Create')
+                ->schema(ConstituentForm::components())
+                ->action(function (array $data, Action $action, CreateConstituentAction $create, SyncPrimaryContactAction $syncContact): void {
+                    $type = $data['type'] instanceof ConstituentType ? $data['type'] : ConstituentType::from((string) $data['type']);
+
+                    $constituent = $this->attempt($action, fn () => DB::transaction(function () use ($data, $type, $create, $syncContact) {
+                        $constituent = $create->handle(ConstituentFormState::toData($data, $type));
+
+                        return $syncContact->handle($constituent, $data['email'] ?? null, $data['phone'] ?? null);
+                    }));
+
+                    Notification::make()->success()->title("{$constituent->display_name} added")->send();
+
+                    $this->redirect(ConstituentResource::getUrl('view', ['record' => $constituent]));
+                }),
+        ];
+    }
+}

@@ -1,0 +1,180 @@
+@php
+    use App\Enums\StewardshipItemType;
+    use App\Filament\Pages\Settings;
+    use App\Filament\Resources\Constituents\ConstituentResource;
+    use App\Filament\Resources\Gifts\GiftResource;
+@endphp
+
+<x-filament-panels::page>
+    {{-- KPI strip --}}
+    <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Key figures">
+        <article class="dos-card flex flex-col gap-3 p-5">
+            <h2 class="dos-eyebrow">{{ $kpis->yearLabel }} revenue</h2>
+            <p class="dos-figure text-3xl">{{ $money->formatCompact($kpis->raisedCents, $kpis->currency) }}</p>
+
+            @if ($kpis->goalCents !== null)
+                <div class="flex flex-col gap-1.5">
+                    <x-meter :percent="$kpis->goalPercent" label="Progress toward the annual goal" />
+                    <p class="text-ink-muted text-xs tabular-nums">
+                        {{ $kpis->goalPercent }}% of the {{ $money->formatCompact($kpis->goalCents, $kpis->currency) }} goal
+                    </p>
+                </div>
+            @else
+                <p class="text-ink-muted text-xs">
+                    <a class="dos-link" href="{{ Settings::getUrl() }}">Set an annual goal</a> to track progress.
+                </p>
+            @endif
+        </article>
+
+        <article class="dos-card flex flex-col gap-3 p-5">
+            <h2 class="dos-eyebrow">Donor retention</h2>
+            <p class="dos-figure text-3xl">{{ $kpis->retentionPercent === null ? '—' : $kpis->retentionPercent.'%' }}</p>
+            <p class="text-ink-muted text-xs tabular-nums">
+                @if ($kpis->previousDonors > 0)
+                    {{ number_format($kpis->retainedDonors) }} of last year's {{ number_format($kpis->previousDonors) }} donors have given again
+                @else
+                    No donors last year to compare with
+                @endif
+            </p>
+        </article>
+
+        <article class="dos-card flex flex-col gap-3 p-5">
+            <h2 class="dos-eyebrow">Monthly sustainers</h2>
+            <p class="dos-figure text-3xl">{{ number_format($kpis->sustainerCount) }}</p>
+            <p class="text-ink-muted text-xs tabular-nums">
+                {{ $money->format($kpis->sustainerMonthlyCents, $kpis->currency) }} each month
+            </p>
+        </article>
+
+        <a href="{{ $unacknowledgedUrl }}" class="dos-card hover:ring-primary-600/40 flex flex-col gap-3 p-5 transition">
+            <h2 class="dos-eyebrow">Unacknowledged gifts</h2>
+            <p class="dos-figure text-3xl">{{ number_format($kpis->unacknowledgedCount) }}</p>
+            <p class="text-primary-600 dark:text-primary-400 text-xs font-medium">
+                {{ $kpis->unacknowledgedCount === 0 ? 'Every gift has been thanked' : 'Review the queue →' }}
+            </p>
+        </a>
+    </section>
+
+    <div class="grid items-start gap-6 xl:grid-cols-5">
+        {{-- Stewardship queue --}}
+        <section class="flex flex-col gap-3 xl:col-span-3" aria-labelledby="stewardship-heading">
+            <div class="flex items-baseline justify-between gap-3">
+                <h2 id="stewardship-heading" class="font-display text-ink text-lg font-semibold">Stewardship queue</h2>
+                <span class="text-ink-muted text-sm tabular-nums">{{ $queue->count() }} {{ Str::plural('item', $queue->count()) }}</span>
+            </div>
+
+            @if ($queue->isEmpty())
+                <div class="dos-card text-ink-muted p-8 text-center text-sm">Nothing needs attention today.</div>
+            @else
+                <ul class="dos-card divide-hairline flex flex-col divide-y">
+                    @foreach ($queue as $item)
+                        <li wire:key="{{ $item->key }}" class="flex gap-3 p-4">
+                            <span @class([
+                                'flex size-8 shrink-0 items-center justify-center rounded-full',
+                                'bg-warning-500/12 text-warning-600 dark:text-warning-400' => $item->type === StewardshipItemType::RecurringPlan,
+                                'text-ink-muted bg-gray-950/5 dark:bg-white/8' => $item->type === StewardshipItemType::Task,
+                            ])>
+                                <x-filament::icon
+                                    :icon="$item->type === StewardshipItemType::RecurringPlan ? 'heroicon-o-arrow-path' : 'heroicon-o-clipboard-document-check'"
+                                    class="size-4"
+                                />
+                            </span>
+
+                            <div class="flex min-w-0 flex-1 flex-col gap-1">
+                                <div class="flex flex-wrap items-baseline justify-between gap-x-3">
+                                    <p class="text-ink text-sm font-semibold">
+                                        {{ $item->heading }}
+                                        @if ($item->plan)
+                                            <span class="text-ink-muted font-normal tabular-nums">· {{ $money->format($item->plan->amount_cents, $item->plan->currency) }}</span>
+                                        @endif
+                                    </p>
+
+                                    @if ($item->type === StewardshipItemType::Task)
+                                        <span @class([
+                                            'text-xs tabular-nums',
+                                            'text-warning-600 dark:text-warning-400 font-medium' => $item->isOverdue,
+                                            'text-ink-muted' => ! $item->isOverdue,
+                                        ])>
+                                            {{ $item->dueOn === null ? 'No due date' : ($item->isOverdue ? 'Overdue · ' : 'Due ').$item->dueOn->format('M j') }}
+                                        </span>
+                                    @elseif ($item->plan)
+                                        <x-filament::badge :color="$item->plan->status->getColor()" size="sm">{{ $item->plan->status->getLabel() }}</x-filament::badge>
+                                    @endif
+                                </div>
+
+                                <p class="text-ink-muted text-sm">
+                                    @if ($item->constituent)
+                                        <a class="dos-link" href="{{ ConstituentResource::getUrl('view', ['record' => $item->constituent]) }}">{{ $item->constituent->display_name }}</a>
+                                    @endif
+                                    @if ($item->detail)
+                                        <span>{{ $item->constituent ? '· ' : '' }}{{ $item->detail }}</span>
+                                    @endif
+                                </p>
+
+                                <div class="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1">
+                                    @if ($item->task)
+                                        {{ ($this->completeTaskAction)(['task' => $item->task->id]) }}
+                                    @endif
+
+                                    @if ($item->constituent)
+                                        {{ ($this->logOutreachAction)(['constituent' => $item->constituent->id, 'subject' => $item->heading]) }}
+
+                                        <x-filament::link
+                                            :href="ConstituentResource::getUrl('view', ['record' => $item->constituent])"
+                                            color="gray"
+                                            size="sm"
+                                            icon="heroicon-o-user"
+                                        >
+                                            Open profile
+                                        </x-filament::link>
+                                    @endif
+                                </div>
+                            </div>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+        </section>
+
+        {{-- Recent gifts --}}
+        <section class="flex flex-col gap-3 xl:col-span-2" aria-labelledby="recent-gifts-heading">
+            <div class="flex items-baseline justify-between gap-3">
+                <h2 id="recent-gifts-heading" class="font-display text-ink text-lg font-semibold">Recent gifts</h2>
+                <a class="dos-link text-sm" href="{{ GiftResource::getUrl() }}">All gifts</a>
+            </div>
+
+            @if ($recentGifts->isEmpty())
+                <div class="dos-card text-ink-muted p-8 text-center text-sm">No gifts have been posted yet.</div>
+            @else
+                <ul class="dos-card divide-hairline flex flex-col divide-y">
+                    @foreach ($recentGifts as $gift)
+                        <li wire:key="gift-{{ $gift->id }}">
+                            <a href="{{ GiftResource::getUrl('view', ['record' => $gift]) }}" class="flex flex-col gap-1.5 p-4 transition hover:bg-gray-950/[0.02] dark:hover:bg-white/[0.03]">
+                                <div class="flex items-baseline justify-between gap-3">
+                                    <span class="text-ink truncate text-sm font-semibold">{{ $gift->donor->display_name }}</span>
+                                    <span class="text-ink shrink-0 text-sm font-semibold tabular-nums">{{ $money->format($gift->amount_cents, $gift->currency) }}</span>
+                                </div>
+
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    @foreach ($gift->designations as $designation)
+                                        <span class="dos-pill">{{ $designation->fund->name }}@if ($designation->campaign) · {{ $designation->campaign->name }}@endif</span>
+                                    @endforeach
+                                </div>
+
+                                <div class="text-ink-muted flex flex-wrap items-center justify-between gap-x-3 text-xs">
+                                    <span>
+                                        Hard credit
+                                        @if ($gift->softCredits->isNotEmpty())
+                                            <span class="text-info-600 dark:text-info-400">· Soft credit to {{ $gift->softCredits->map(fn ($credit) => $credit->constituent->display_name)->join(', ') }}</span>
+                                        @endif
+                                    </span>
+                                    <time class="tabular-nums" datetime="{{ $gift->gift_date->toDateString() }}">{{ $gift->gift_date->format('M j, Y') }}</time>
+                                </div>
+                            </a>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+        </section>
+    </div>
+</x-filament-panels::page>

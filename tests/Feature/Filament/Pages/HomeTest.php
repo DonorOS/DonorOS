@@ -1,0 +1,184 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Actions\Gifts\Data\DesignationData;
+use App\Actions\Gifts\Data\SoftCreditData;
+use App\Actions\Gifts\ReverseGiftAction;
+use App\Enums\InteractionType;
+use App\Enums\ReversalReason;
+use App\Enums\SoftCreditType;
+use App\Filament\Pages\Home;
+use App\Filament\Resources\Gifts\GiftResource;
+use App\Models\Campaign;
+use App\Models\Constituent;
+use App\Models\Fund;
+use App\Models\Interaction;
+use App\Models\OrganizationSetting;
+use App\Models\RecurringPlan;
+use App\Models\User;
+use Livewire\Features\SupportTesting\Testable;
+use Livewire\Livewire;
+
+/**
+ * The Home page on 12 December 2026, opened by a signed-in member of staff.
+ */
+function openHome(?User $staff = null): Testable
+{
+    test()->travelTo('2026-12-12 10:00:00');
+
+    return Livewire::actingAs($staff ?? User::factory()->create())->test(Home::class);
+}
+
+it('shows the year\'s revenue against the goal, retention, sustainers, and gifts to acknowledge', function () {
+    OrganizationSetting::factory()->withGoal(100_000)->create();
+    [$retained, $lapsed] = Constituent::factory()->count(2)->create()->all();
+    recordGift($retained, 40_000, giftDate: '2026-02-01');
+    recordGift($retained, 9_950, giftDate: '2026-12-12');
+    recordGift($retained, 70_000, giftDate: '2025-12-31');
+    recordGift($lapsed, 5_000, giftDate: '2025-06-01');
+    recordGift($retained, 80_000, giftDate: '2026-02-01', asDraft: true);
+    app(ReverseGiftAction::class)->handle(recordGift($retained, 20_000, giftDate: '2026-03-01'), ReversalReason::Refund, amountCents: 5_000, reversedOn: '2026-03-02');
+    acknowledge(recordGift($retained, 1_000, giftDate: '2026-04-01'));
+    RecurringPlan::factory()->create(['amount_cents' => 2_500]);
+
+    openHome()
+        ->assertSee('Today')
+        ->assertSee('Saturday, December 12, 2026')
+        ->assertSeeInOrder([
+            '2026 revenue', '$659.50', '65% of the $1,000 goal',
+            'Donor retention', '50%', '1 of last year\'s 2 donors have given again',
+            'Monthly sustainers', '1', '$25.00 each month',
+            'Unacknowledged gifts', '5', 'Review the queue',
+        ], false)
+        ->assertSeeHtml('href="'.e(GiftResource::getUrl('index', ['filters' => ['acknowledgment' => ['value' => 'unacknowledged']]])).'"');
+});
+
+it('measures the year from the month the fiscal year starts', function () {
+    OrganizationSetting::factory()->fiscalYearStartingIn(7)->withGoal(100_000)->create();
+    $donor = Constituent::factory()->create();
+    recordGift($donor, 30_000, giftDate: '2026-06-30');
+    recordGift($donor, 12_000, giftDate: '2026-07-01');
+
+    openHome()->assertSeeInOrder(['FY 2026–27 revenue', '$120', '12% of the $1,000 goal']);
+});
+
+it('invites setting a goal when there is none and says when nothing is waiting', function () {
+    openHome()
+        ->assertSeeInOrder([
+            '2026 revenue', '$0', 'Set an annual goal',
+            'Donor retention', '—', 'No donors last year to compare with',
+            'Monthly sustainers', '0', '$0.00 each month',
+            'Unacknowledged gifts', '0', 'Every gift has been thanked',
+            'Stewardship queue', '0 items', 'Nothing needs attention today.',
+            'Recent gifts', 'No gifts have been posted yet.',
+        ]);
+});
+
+it('queues failed and past-due recurring gifts with open tasks, most urgent first', function () {
+    $louis = Constituent::factory()->create(['first_name' => 'Louis', 'last_name' => 'Calloway']);
+    $rafael = Constituent::factory()->create(['first_name' => 'Rafael', 'last_name' => 'Montoya']);
+    RecurringPlan::factory()->failed()->create(['constituent_id' => $louis->id, 'amount_cents' => 2_500, 'failure_count' => 4, 'last_failure_reason' => 'expired_card']);
+    RecurringPlan::factory()->pastDue()->create(['constituent_id' => $rafael->id, 'amount_cents' => 2_000, 'failure_count' => 1, 'last_failure_reason' => 'card_declined']);
+    RecurringPlan::factory()->create();
+    Interaction::factory()->task()->create(['constituent_id' => $rafael->id, 'subject' => 'Call about the missed monthly gift', 'due_on' => '2026-12-08']);
+    Interaction::factory()->task()->create(['constituent_id' => $louis->id, 'subject' => 'Send a renewal letter', 'due_on' => '2026-12-19']);
+    Interaction::factory()->task()->create(['subject' => 'Already handled', 'completed_at' => '2026-12-01 09:00:00']);
+
+    openHome()
+        ->assertSeeInOrder([
+            'Stewardship queue', '4 items',
+            'Call about the missed monthly gift', 'Overdue · Dec 8', 'Rafael Montoya', 'Complete', 'Log outreach', 'Open profile',
+            'Monthly gift has stopped', '$25.00', 'Failed', 'Louis Calloway', 'Expired card · 4 failed attempts',
+            'Monthly gift is past due', '$20.00', 'Past due', 'Rafael Montoya', 'Card declined · 1 failed attempt',
+            'Send a renewal letter', 'Due Dec 19', 'Louis Calloway',
+            'Recent gifts',
+        ])
+        ->assertDontSee('Already handled');
+});
+
+it('completes a task from the queue', function () {
+    $task = Interaction::factory()->task()->create(['subject' => 'Send a renewal letter', 'due_on' => '2026-12-19']);
+
+    openHome()
+        ->assertSee('Send a renewal letter')
+        ->callAction('completeTask', arguments: ['task' => $task->id])
+        ->assertNotified('Task completed')
+        ->assertDontSee('Send a renewal letter')
+        ->assertSee('Nothing needs attention today.');
+
+    expect($task->refresh()->completed_at?->toDateTimeString())->toBe('2026-12-12 10:00:00');
+});
+
+it('logs outreach about an item in the queue to the donor\'s timeline', function () {
+    $staff = User::factory()->create();
+    $louis = Constituent::factory()->create(['first_name' => 'Louis', 'last_name' => 'Calloway']);
+    $plan = RecurringPlan::factory()->failed()->create(['constituent_id' => $louis->id]);
+
+    openHome($staff)
+        ->mountAction('logOutreach', ['constituent' => $louis->id, 'subject' => 'Monthly gift has stopped'])
+        ->assertMountedActionModalSee('Log outreach to Louis Calloway')
+        ->fillForm(['type' => InteractionType::Email->value, 'body' => 'Sent a link to update the card.'])
+        ->callMountedAction()
+        ->assertHasNoErrors()
+        ->assertNotified('Outreach logged')
+        ->assertSee('Monthly gift has stopped');
+
+    expect(Interaction::query()->sole()->only(['type', 'constituent_id', 'subject', 'body', 'created_by']))->toBe([
+        'type' => InteractionType::Email,
+        'constituent_id' => $louis->id,
+        'subject' => 'Monthly gift has stopped',
+        'body' => 'Sent a link to update the card.',
+        'created_by' => $staff->id,
+    ])->and($plan->refresh()->failure_count)->toBe($plan->failure_count);
+});
+
+it('needs to know what happened before it logs outreach', function () {
+    $louis = Constituent::factory()->create();
+    RecurringPlan::factory()->failed()->create(['constituent_id' => $louis->id]);
+
+    openHome()
+        ->callAction('logOutreach', data: ['body' => ''], arguments: ['constituent' => $louis->id])
+        ->assertHasFormErrors(['body' => 'required']);
+
+    $this->assertDatabaseCount('interactions', 0);
+});
+
+it('lists the latest posted gifts with their fund, campaign, and credit', function () {
+    $ada = Constituent::factory()->create(['first_name' => 'Ada', 'last_name' => 'Lovelace']);
+    $william = Constituent::factory()->create(['first_name' => 'William', 'last_name' => 'King']);
+    $fund = Fund::factory()->create(['name' => 'General Fund']);
+    $campaign = Campaign::factory()->create(['name' => 'Year-End Appeal']);
+    $older = recordGift($william, 2_500, giftDate: '2026-11-01', designations: [new DesignationData($fund)]);
+    $newer = recordGift($ada, 50_000, giftDate: '2026-12-10', designations: [new DesignationData($fund, campaign: $campaign)], softCredits: [new SoftCreditData($william, SoftCreditType::HouseholdMember)]);
+    recordGift($ada, 77_700, giftDate: '2026-12-11', asDraft: true);
+    app(ReverseGiftAction::class)->handle($older, ReversalReason::Refund, amountCents: 500, reversedOn: '2026-12-11');
+
+    openHome()
+        ->assertSeeInOrder([
+            'Recent gifts',
+            'Ada Lovelace', '$500.00', 'General Fund', '· Year-End Appeal', 'Hard credit', 'Soft credit to William King', 'Dec 10, 2026',
+            'William King', '$25.00', 'General Fund', 'Hard credit', 'Nov 1, 2026',
+        ])
+        ->assertSeeHtml('href="'.GiftResource::getUrl('view', ['record' => $newer]).'"')
+        ->assertDontSee('$777.00')
+        ->assertDontSee('-$5.00');
+});
+
+it('shows only the eight latest gifts', function () {
+    $donor = Constituent::factory()->create();
+    foreach (range(1, 9) as $day) {
+        recordGift($donor, $day * 1_100, giftDate: "2026-12-0{$day}");
+    }
+
+    openHome()->assertSee('$99.00')->assertSee('$22.00')->assertDontSee('$11.00');
+});
+
+it('shows a gift recorded from Quick Gift without a reload', function () {
+    $page = openHome()->assertSee('No gifts have been posted yet.');
+
+    recordGift(Constituent::factory()->create(['first_name' => 'Ada', 'last_name' => 'Lovelace']), 12_300, giftDate: '2026-12-12');
+
+    $page->dispatch('gift-recorded')
+        ->assertSeeInOrder(['2026 revenue', '$123', 'Recent gifts', 'Ada Lovelace', '$123.00']);
+});

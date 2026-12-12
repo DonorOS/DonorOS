@@ -7,6 +7,7 @@ namespace App\Models;
 use App\Casts\DateOnly;
 use App\Enums\GiftEntryType;
 use App\Enums\GiftStatus;
+use App\Enums\LedgerStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\ReversalReason;
 use Carbon\CarbonImmutable;
@@ -23,7 +24,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * A ledger entry: a gift, or a reversal with negative amounts.
@@ -128,6 +131,48 @@ class Gift extends Model
     }
 
     /**
+     * What has been reversed out of this gift so far, as a positive number
+     * of cents. Read from `reversed_cents` when `withReversedCents()` loaded it.
+     */
+    public function reversedCents(): int
+    {
+        // A loaded total is null for a gift with no reversals, so the test
+        // is whether it was loaded, not whether it has a value.
+        $reversed = array_key_exists('reversed_cents', $this->attributes)
+            ? $this->attributes['reversed_cents']
+            : $this->reversals()->where('status', GiftStatus::Posted)->sum('amount_cents');
+
+        return -(int) $reversed;
+    }
+
+    /**
+     * What is left of the gift after its reversals.
+     */
+    public function standingCents(): int
+    {
+        return $this->amount_cents - $this->reversedCents();
+    }
+
+    public function ledgerStatus(): LedgerStatus
+    {
+        return match (true) {
+            ! $this->isPosted() => LedgerStatus::Draft,
+            $this->isReversal() => LedgerStatus::Reversal,
+            $this->reversedCents() <= 0 => LedgerStatus::Posted,
+            $this->standingCents() <= 0 => LedgerStatus::Reversed,
+            default => LedgerStatus::PartlyReversed,
+        };
+    }
+
+    /**
+     * The receipt that acknowledges this gift, if one is in force.
+     */
+    public function receiptInForce(): ?Receipt
+    {
+        return $this->receipts->first(fn (Receipt $receipt): bool => $receipt->voided_at === null);
+    }
+
+    /**
      * Entries that are part of the ledger. Every report reads these and no others.
      *
      * @param  Builder<static>  $query
@@ -145,6 +190,76 @@ class Gift extends Model
     protected function draft(Builder $query): void
     {
         $query->where($this->qualifyColumn('status'), GiftStatus::Draft);
+    }
+
+    /**
+     * Posted gifts that still stand: not a reversal, and not reversed in full.
+     *
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function standing(Builder $query): void
+    {
+        $query
+            ->where($this->qualifyColumn('status'), GiftStatus::Posted)
+            ->where($this->qualifyColumn('entry_type'), GiftEntryType::Gift)
+            ->where(
+                fn (QueryBuilder $reversed) => $reversed
+                    ->from('gifts as reversals')
+                    ->whereColumn('reversals.reverses_gift_id', 'gifts.id')
+                    ->where('reversals.status', GiftStatus::Posted)
+                    ->selectRaw('coalesce(-sum(reversals.amount_cents), 0)'),
+                '<',
+                DB::raw('gifts.amount_cents'),
+            );
+    }
+
+    /**
+     * Load `reversed_cents`: the sum of the posted reversals of each gift,
+     * which is zero or negative.
+     *
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function withReversedCents(Builder $query): void
+    {
+        $query->withSum(
+            ['reversals as reversed_cents' => fn (Builder $reversals) => $reversals->where('status', GiftStatus::Posted)],
+            'amount_cents',
+        );
+    }
+
+    /**
+     * Standing gifts that no receipt in force acknowledges.
+     *
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function unacknowledged(Builder $query): void
+    {
+        $query->standing()->whereNotIn($this->qualifyColumn('id'), self::acknowledgedIds());
+    }
+
+    /**
+     * Standing gifts that a receipt in force acknowledges.
+     *
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function acknowledged(Builder $query): void
+    {
+        $query->standing()->whereIn($this->qualifyColumn('id'), self::acknowledgedIds());
+    }
+
+    /**
+     * The ids of gifts on a receipt that has not been voided.
+     */
+    private static function acknowledgedIds(): QueryBuilder
+    {
+        return DB::table('gift_receipt')
+            ->join('receipts', 'receipts.id', '=', 'gift_receipt.receipt_id')
+            ->whereNull('receipts.voided_at')
+            ->select('gift_receipt.gift_id');
     }
 
     /**

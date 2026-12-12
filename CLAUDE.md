@@ -26,6 +26,8 @@ The suite runs on SQLite by default. A change to a migration, a query, or the le
 
 - Store every amount as an integer number of cents alongside its ISO 4217 currency code.
 - Never use floats for money, in PHP or in the database.
+- Take an amount from a form with `App\Filament\Forms\MoneyInput`. It keeps what was typed as text, validates it, and hands the action integer cents. Do not cast input to a float or multiply it by 100.
+- Parse and format amounts with `App\Services\Money\MoneyService`. Show them with `MoneyColumn`, `MoneyEntry`, or `MoneyService::format()`.
 
 ## Payments
 
@@ -37,10 +39,12 @@ The suite runs on SQLite by default. A change to a migration, a query, or the le
 `docs/rfcs/001-domain-schema.md` is the approved design. Changes to the core schema start from an approved design. Do not add donor, household, or gift tables without one.
 
 - **Constituents and households.** A constituent is an individual or an organization. Every individual belongs to a household, created with the person; an organization never does. Never put two people, such as spouses, in one record.
-- **Immutable ledger.** A posted gift is never edited or deleted. A correction is a new entry: `ReverseGiftAction` records a negative entry, and `AdjustGiftAction` reverses the gift and records its replacement. Fundraising attribution stays editable: the pledge and recurring plan links, anonymity, custom fields, a designation's campaign, soft credits, and tributes.
+- **Immutable ledger.** A posted gift is never edited or deleted. A correction is a new entry: `ReverseGiftAction` records a negative entry, and `AdjustGiftAction` reverses the gift and records its replacement. Fundraising attribution stays editable through `UpdateGiftAttributionAction`: the pledge and recurring plan links, anonymity, custom fields, a designation's campaign, soft credits, tributes, and a gift's memo. A reversal's memo is frozen with the entry.
 - **Designations.** A gift's designations total its `amount_cents` exactly. Designations and soft credits take their gift's currency.
-- **Actions.** Write to constituents, households, gifts, batches, and receipts only through `App\Actions`. Each action runs in one transaction and throws `InvariantViolationException` when a rule is broken. `RecordGiftAction` posts a standalone gift at once. A gift in a batch stays a draft until `PostGiftBatchAction` posts the batch.
-- **Archiving.** Records leave use by setting `archived_at`, never by `SoftDeletes`. `active()` scopes leave archived records out of choices for new work. Reports and totals keep them.
+- **Actions.** Write to constituents, households, gifts, batches, receipts, interactions, and organization settings only through `App\Actions`. Each action runs in one transaction and throws `InvariantViolationException` when a rule is broken. `RecordGiftAction` posts a standalone gift at once. A gift in a batch stays a draft until `PostGiftBatchAction` posts the batch.
+- **Archiving.** Records leave use by setting `archived_at` through `ArchiveRecordAction`, never by `SoftDeletes`. `active()` scopes leave archived records out of choices for new work. Reports and totals keep them.
+- **Organization settings.** One row holds the organization's name, the month its fiscal year starts, and its annual goal. Read it through `OrganizationSettingsService`, which also gives the fiscal year as a `Period`. "This year" on a dashboard or report means the fiscal year.
+- **Morph map.** Polymorphic rows store the aliases enforced in `AppServiceProvider`: `constituent`, `household`, `gift`, and `user`. Add an alias there before a model is used in a polymorphic relation.
 
 ## Giving totals
 
@@ -51,6 +55,7 @@ Use the services in `App\Services\Giving` and `App\Services\Receipts`. They foll
 - Soft credit is recognition. Show it beside hard credit. Never add it to revenue, to a tax-deductible total, or across constituents.
 - Tax-deductible totals sum the stored `tax_deductible_cents` of hard-credited gifts.
 - A household's giving is the hard credit of its current members. A soft credit to one member for another member's gift is not counted again.
+- A gift is acknowledged while a receipt that has not been voided lists it. `Gift::unacknowledged()` is the queue of standing gifts without one.
 
 ## Database enforcement
 
@@ -68,14 +73,23 @@ Use the services in `App\Services\Giving` and `App\Services\Receipts`. They foll
 
 ## Interface
 
-- The workspace is a single Filament panel, `App\Providers\Filament\AppPanelProvider`, mounted at `/`.
-- Surface and border tokens (`canvas`, `rail`, `hairline`) are defined in `resources/css/filament/app/theme.css`. The primary and gray scales are registered in the panel provider. Use the tokens, not individual shades.
+- The workspace is a single Filament panel, `App\Providers\Filament\AppPanelProvider`, mounted at `/`. Its sidebar has six destinations: Home, People & Households, Gifts, Campaigns & Funds, Views & Reports, and Settings. Quick Gift (`App\Livewire\QuickGift`) and search sit in the top bar of every page.
+- **Thin pages.** A resource, page, or Livewire component takes input, calls an action, and presents the result. Wrap the call in `ReportsInvariantViolations::attempt()` so a refused rule is shown and the modal stays open.
+- **Figures come from services.** A page reads its totals from a service, such as `HomeDashboardService`, `ConstituentProfileService`, `TimelineService`, `StewardshipQueueService`, or `OperationalViewService`. A Blade view formats what it is given. It does not query, sum, or apply a giving rule.
+- **Shared forms.** A form used in more than one place is a schema class beside its resource, with a state class that maps it to the action's data, as `GiftForm` and `GiftFormState` do for Quick Gift, draft editing, and adjustment.
+- **Pinned views.** A view under Views & Reports extends `OperationalView`, takes its query from `OperationalViewService`, and exports CSV through `CsvExportService`.
+- Surface and text tokens (`canvas`, `rail`, `hairline`, `ink`, `ink-soft`, `ink-muted`) and the `dos-*` utilities are defined in `resources/css/filament/app/theme.css`. The color roles (`primary`, `gray`, `success`, `info`, `warning`) are registered in the panel provider. Use the tokens and roles, not individual shades.
+- Inter is the interface font. Use `font-display` (Plus Jakarta Sans) for headings and headline figures, and `font-mono` (JetBrains Mono) for receipt numbers, GL codes, and check numbers.
 - Use tabular numerals (`tabular-nums`) wherever figures are compared.
 - Serve fonts, avatars, and other assets from the application. Do not load them from third-party hosts.
+- Test a page as a Livewire component: fill the form, call the action, and assert on the database and on what is shown. Call `Repeater::fake()` before filling a repeater.
 
 ## Branding and attribution
 
 - The product is branded DonorOS only. Interface footers, documentation, email and PDF templates, and the setup wizard carry no other brand.
+- The logo is a wordmark: "Donor" with a green OS chip. Its files are in `public/brand`: `donoros-logo.svg` for light surfaces, `donoros-logo-dark-bg.svg` for dark ones, and one-color black and white versions for print and for photographs. The icon, a "D" with the chip, is there too, and the favicons are in `public`.
+- Use the files as they are. Do not redraw or recolor the logo, set it in type, or add effects to it. Keep clear space the height of the chip on every side. Below 120 pixels wide, use the icon.
+- The brand colors are Ink `#111111`, Emerald `#0E9A67` on light surfaces, Bright Emerald `#2BC48A` on dark ones, Obsidian `#0F1412`, and Mist `#F6F7F5`. The interface carries them as the `ink` and `rail` tokens, the `success` role, and the dark canvas.
 - Copyright notices name `DonorOS Contributors`, as `LICENSE` does.
 - 143 Labs LLC created and sponsors the project. Mention it only as a brief stewardship credit, as at the end of the README, and never as a co-brand or copyright holder.
 

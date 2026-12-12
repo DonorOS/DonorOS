@@ -9,6 +9,8 @@ use App\Enums\PaymentMethod;
 use App\Models\Constituent;
 use App\Models\Fund;
 use App\Models\Gift;
+use App\Models\Receipt;
+use Database\Seeders\DemoNonprofitSeeder;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -47,6 +49,39 @@ function recordGift(Constituent $donor, int $amountCents, mixed ...$details): Gi
         'paymentMethod' => PaymentMethod::Check,
         ...$details,
     ]));
+}
+
+/**
+ * Seed the demo nonprofit as of a fixed moment, so its figures are known.
+ */
+function seedDemoNonprofit(string $now = '2026-12-12 10:00:00'): void
+{
+    test()->travelTo($now);
+    test()->seed(DemoNonprofitSeeder::class);
+}
+
+/**
+ * Two people who share a household: its primary member and their spouse.
+ *
+ * @return array{Constituent, Constituent}
+ */
+function couple(): array
+{
+    $primary = Constituent::factory()->create();
+    $spouse = Constituent::factory()->inHousehold($primary->household)->create();
+
+    return [$primary, $spouse];
+}
+
+/**
+ * Acknowledge a gift with a receipt that is in force.
+ */
+function acknowledge(Gift $gift): Receipt
+{
+    $receipt = Receipt::factory()->create(['constituent_id' => $gift->donor_id]);
+    $receipt->gifts()->attach($gift);
+
+    return $receipt;
 }
 
 /**

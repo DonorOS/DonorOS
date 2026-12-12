@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use App\Actions\Gifts\ReverseGiftAction;
 use App\Enums\GiftStatus;
+use App\Enums\ReversalReason;
 use App\Enums\SoftCreditType;
 use App\Models\Campaign;
 use App\Models\Constituent;
@@ -80,7 +82,6 @@ it('refuses a change to the accounting values of a posted gift', function (Closu
     'the check number' => [fn () => ['check_number' => '1042']],
     'the processor identifiers' => [fn () => ['processor' => 'stripe', 'processor_payment_id' => 'pi_example_2']],
     'the description of what was given' => [fn () => ['asset_description' => 'A painting']],
-    'the memo' => [fn () => ['memo' => 'Changed after posting']],
     'the batch' => [fn () => ['batch_id' => GiftBatch::factory()->posted()->create()->id]],
     'the kind of entry' => [fn () => ['entry_type' => 'reversal']],
     'back to a draft' => [fn () => ['status' => 'draft', 'posted_at' => null]],
@@ -98,7 +99,20 @@ it('lets fundraising attribution on a posted gift be edited', function (Closure 
     'the pledge it pays' => [fn (Gift $gift) => ['pledge_id' => Pledge::factory()->create(['constituent_id' => $gift->donor_id])->id]],
     'the recurring plan it came from' => [fn (Gift $gift) => ['recurring_plan_id' => RecurringPlan::factory()->create(['constituent_id' => $gift->donor_id])->id]],
     'whether it is anonymous' => [fn () => ['is_anonymous' => true]],
+    'its memo' => [fn () => ['memo' => 'Changed after posting']],
 ]);
+
+it('keeps the memo of a posted reversal frozen', function () {
+    $gift = recordGift(Constituent::factory()->create(), 10_000);
+    $reversal = app(ReverseGiftAction::class)->handle($gift, ReversalReason::Refund, memo: 'Refunded at the request of the donor');
+
+    expectDatabaseToRefuse(
+        fn () => DB::table('gifts')->where('id', $reversal->id)->update(['memo' => 'Rewritten later']),
+        "posted gift {$reversal->id} is immutable; record a reversal instead",
+    );
+
+    $this->assertDatabaseHas('gifts', ['id' => $reversal->id, 'memo' => 'Refunded at the request of the donor']);
+});
 
 it('lets custom fields on a posted gift be edited', function () {
     $gift = Gift::factory()->posted()->create();

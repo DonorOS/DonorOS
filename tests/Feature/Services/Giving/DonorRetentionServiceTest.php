@@ -7,6 +7,7 @@ use App\Actions\Gifts\ReverseGiftAction;
 use App\Enums\ReversalReason;
 use App\Enums\SoftCreditType;
 use App\Models\Constituent;
+use App\Services\Giving\Data\Period;
 use App\Services\Giving\DonorRetentionService;
 
 it('measures retention from one year to the next', function () {
@@ -75,4 +76,20 @@ it('counts a donor who gives in two currencies once', function () {
         ->and($retention->currentDonors)->toBe(1)
         ->and($retention->retainedDonors)->toBe(1)
         ->and($retention->rate)->toBe(1.0);
+});
+
+it('measures retention between any two periods, such as fiscal years', function () {
+    [$retained, $lapsed, $new] = Constituent::factory()->count(3)->create()->all();
+    recordGift($retained, 5_000, giftDate: '2025-08-01');
+    recordGift($retained, 5_000, giftDate: '2026-07-01');
+    recordGift($lapsed, 5_000, giftDate: '2026-06-30');
+    recordGift($new, 5_000, giftDate: '2026-12-01');
+
+    $retention = app(DonorRetentionService::class)->between(
+        Period::between('2025-07-01', '2026-06-30'),
+        Period::between('2026-07-01', '2027-06-30'),
+    );
+
+    expect([$retention->previousDonors, $retention->currentDonors, $retention->retainedDonors, $retention->newDonors])->toBe([2, 2, 1, 1])
+        ->and($retention->rate)->toBe(0.5);
 });

@@ -12,7 +12,9 @@ use App\Enums\GiftEntryType;
 use App\Exceptions\InvariantViolationException;
 use App\Models\Gift;
 use App\Models\GiftBatch;
+use App\Services\Gifts\SoftCreditRulesService;
 use App\Services\Gifts\SplitAllocationService;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -24,9 +26,22 @@ use Illuminate\Support\Facades\DB;
  */
 final class RecordGiftAction
 {
+    /**
+     * What a draft keeps when it is revised: where it came from and who keyed it.
+     */
+    private const array KEPT_ON_REVISION = [
+        'entry_type',
+        'batch_id',
+        'reverses_gift_id',
+        'reversal_reason',
+        'replaces_gift_id',
+        'created_by',
+    ];
+
     public function __construct(
         private readonly PostGiftAction $postGift,
         private readonly SplitAllocationService $allocator,
+        private readonly SoftCreditRulesService $softCreditRules,
     ) {}
 
     /**
@@ -37,7 +52,7 @@ final class RecordGiftAction
         $this->validate($data);
 
         $designations = $this->designationAmounts($data);
-        $softCredits = $this->softCreditAmounts($data);
+        $softCredits = $this->softCreditRules->resolve($data->donor->id, $data->amountCents, $data->softCredits);
 
         return DB::transaction(function () use ($data, $designations, $softCredits): Gift {
             if ($data->batch !== null) {
@@ -46,26 +61,7 @@ final class RecordGiftAction
 
             $gift = Gift::create($this->attributes($data));
 
-            foreach ($designations as [$designation, $amountCents]) {
-                $gift->designations()->create([
-                    'fund_id' => $designation->fund->id,
-                    'campaign_id' => $designation->campaign?->id,
-                    'amount_cents' => $amountCents,
-                ]);
-            }
-
-            foreach ($softCredits as [$softCredit, $amountCents]) {
-                $gift->softCredits()->create([
-                    'constituent_id' => $softCredit->constituent->id,
-                    'type' => $softCredit->type,
-                    'amount_cents' => $amountCents,
-                    'created_by' => $data->recordedBy?->id,
-                ]);
-            }
-
-            if ($data->tribute !== null) {
-                $gift->tribute()->create($data->tribute->toAttributes());
-            }
+            $this->writeDetails($gift, $data, $designations, $softCredits);
 
             if ($data->batch !== null || $data->asDraft) {
                 return $gift;
@@ -73,6 +69,74 @@ final class RecordGiftAction
 
             return $this->postGift->handle($gift, $data->recordedBy);
         });
+    }
+
+    /**
+     * Replace everything about a draft with the given entry. The gift stays a
+     * draft, in the batch it was keyed into, until it is posted.
+     *
+     * @throws InvariantViolationException
+     */
+    public function revise(Gift $draft, GiftData $data): Gift
+    {
+        if ($data->reverses !== null) {
+            throw new InvariantViolationException('A reversal is recorded once and cannot be revised.');
+        }
+
+        $this->validate($data);
+
+        $designations = $this->designationAmounts($data);
+        $softCredits = $this->softCreditRules->resolve($data->donor->id, $data->amountCents, $data->softCredits);
+
+        return DB::transaction(function () use ($draft, $data, $designations, $softCredits): Gift {
+            $gift = Gift::query()->whereKey($draft->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($gift->isPosted() || $gift->isReversal()) {
+                throw new InvariantViolationException("Gift {$gift->id} is posted. Reverse or adjust it instead.");
+            }
+
+            if ($gift->batch !== null) {
+                $this->assertBatchAccepts($gift->batch, $data);
+            }
+
+            $gift->fill(Arr::except($this->attributes($data), self::KEPT_ON_REVISION))->save();
+
+            $gift->designations()->delete();
+            $gift->softCredits()->delete();
+            $gift->tribute()->delete();
+
+            $this->writeDetails($gift, $data, $designations, $softCredits);
+
+            return $gift->unsetRelations();
+        });
+    }
+
+    /**
+     * @param  list<array{DesignationData, int}>  $designations
+     * @param  list<array{SoftCreditData, int}>  $softCredits
+     */
+    private function writeDetails(Gift $gift, GiftData $data, array $designations, array $softCredits): void
+    {
+        foreach ($designations as [$designation, $amountCents]) {
+            $gift->designations()->create([
+                'fund_id' => $designation->fund->id,
+                'campaign_id' => $designation->campaign?->id,
+                'amount_cents' => $amountCents,
+            ]);
+        }
+
+        foreach ($softCredits as [$softCredit, $amountCents]) {
+            $gift->softCredits()->create([
+                'constituent_id' => $softCredit->constituent->id,
+                'type' => $softCredit->type,
+                'amount_cents' => $amountCents,
+                'created_by' => $data->recordedBy?->id,
+            ]);
+        }
+
+        if ($data->tribute !== null) {
+            $gift->tribute()->create($data->tribute->toAttributes());
+        }
     }
 
     /**
@@ -217,42 +281,6 @@ final class RecordGiftAction
             if ($parts[$index] !== 0) {
                 $resolved[] = [$designation, $parts[$index] * $sign];
             }
-        }
-
-        return $resolved;
-    }
-
-    /**
-     * Resolve each soft credit to an amount and apply the rules a column
-     * check cannot express.
-     *
-     * @return list<array{SoftCreditData, int}>
-     */
-    private function softCreditAmounts(GiftData $data): array
-    {
-        $resolved = [];
-        $credited = [];
-
-        foreach ($data->softCredits as $softCredit) {
-            $constituentId = $softCredit->constituent->id;
-            $amountCents = $softCredit->amountCents ?? $data->amountCents;
-
-            if ($constituentId === $data->donor->id) {
-                throw new InvariantViolationException('A donor cannot be soft-credited on their own gift.');
-            }
-
-            if (in_array($constituentId, $credited, true)) {
-                throw new InvariantViolationException('A constituent can hold only one soft credit on a gift.');
-            }
-
-            if (($amountCents <=> 0) !== ($data->amountCents <=> 0) || abs($amountCents) > abs($data->amountCents)) {
-                throw new InvariantViolationException(
-                    'A soft credit must have the same sign as the gift and be no larger than the gift amount.',
-                );
-            }
-
-            $credited[] = $constituentId;
-            $resolved[] = [$softCredit, $amountCents];
         }
 
         return $resolved;

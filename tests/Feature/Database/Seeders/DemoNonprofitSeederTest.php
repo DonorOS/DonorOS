@@ -20,14 +20,7 @@ use App\Models\SoftCredit;
 use App\Services\Giving\Data\Period;
 use App\Services\Giving\GivingSummaryService;
 use App\Services\Giving\RevenueService;
-use Database\Seeders\DemoNonprofitSeeder;
 use Illuminate\Support\Facades\DB;
-
-function seedDemoNonprofit(string $now = '2026-12-12 10:00:00'): void
-{
-    test()->travelTo($now);
-    test()->seed(DemoNonprofitSeeder::class);
-}
 
 it('seeds 160 constituents: people on their own, families, and organizations', function () {
     seedDemoNonprofit();

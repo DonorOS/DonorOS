@@ -1,0 +1,40 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Filament\Concerns;
+
+use App\Exceptions\InvariantViolationException;
+use Closure;
+use Filament\Actions\Action;
+use Filament\Notifications\Notification;
+
+/**
+ * Runs the work of a Filament action and, when a business rule refuses it,
+ * shows the reason and keeps the modal open.
+ */
+trait ReportsInvariantViolations
+{
+    /**
+     * @template TResult
+     *
+     * @param  Closure(): TResult  $work
+     * @return TResult
+     */
+    protected function attempt(Action $action, Closure $work): mixed
+    {
+        try {
+            return $work();
+        } catch (InvariantViolationException $exception) {
+            Notification::make()
+                ->danger()
+                ->title('That could not be saved')
+                ->body($exception->getMessage())
+                ->send();
+
+            $action->halt();
+
+            throw $exception;
+        }
+    }
+}

@@ -1,8 +1,13 @@
-# DonorOS
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="public/brand/donoros-logo-dark-bg.svg">
+    <img src="public/brand/donoros-logo.svg" alt="DonorOS" width="240">
+  </picture>
+</h1>
 
 DonorOS is an open-source CRM for nonprofits. It gives small and mid-sized organizations, and the agencies that support them, a fast and focused place to manage the people who give and the gifts they make. It is MIT-licensed and can be self-hosted.
 
-**Status:** early development. The application foundation is in place. Donor, household, and gift features are being designed, and DonorOS is not yet ready for production use.
+**Status:** early development. The workspace covers constituents and households, gift entry and the gift ledger, campaigns and funds, and pinned views with CSV export. Online payments, receipts, and data import are not yet built, and DonorOS is not ready for production use.
 
 ## Principles
 

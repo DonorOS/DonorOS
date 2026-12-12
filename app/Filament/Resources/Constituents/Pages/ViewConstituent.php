@@ -1,0 +1,462 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Filament\Resources\Constituents\Pages;
+
+use App\Actions\Archiving\ArchiveRecordAction;
+use App\Actions\Constituents\MergeConstituentsAction;
+use App\Actions\Constituents\SyncPrimaryContactAction;
+use App\Actions\Constituents\UpdateConstituentAction;
+use App\Actions\Households\ManageHouseholdMembersAction;
+use App\Actions\Interactions\CompleteTaskAction;
+use App\Actions\Interactions\Data\InteractionData;
+use App\Actions\Interactions\LogInteractionAction;
+use App\Enums\ConstituentType;
+use App\Enums\HouseholdRole;
+use App\Enums\InteractionType;
+use App\Enums\ProfileScope;
+use App\Enums\TimelineFilter;
+use App\Exceptions\InvariantViolationException;
+use App\Filament\Concerns\ReportsInvariantViolations;
+use App\Filament\Forms\ConstituentSelect;
+use App\Filament\Resources\Constituents\ConstituentResource;
+use App\Filament\Resources\Constituents\Schemas\ConstituentForm;
+use App\Filament\Resources\Constituents\Schemas\ConstituentFormState;
+use App\Models\Constituent;
+use App\Models\Interaction;
+use App\Models\User;
+use App\Services\Money\MoneyService;
+use App\Services\Profiles\ConstituentProfileService;
+use App\Services\Profiles\Data\ConstituentProfile;
+use App\Services\Timeline\TimelineService;
+use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
+use Filament\Resources\Pages\Concerns\InteractsWithRecord;
+use Filament\Resources\Pages\Page;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Schema;
+use Filament\Support\Enums\Width;
+use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Livewire\Attributes\On;
+use Livewire\Attributes\Url;
+
+/**
+ * A constituent's profile: a giving rail beside a timeline.
+ *
+ * A person who shares a household with someone else can be viewed alone or
+ * as the household. The page only holds the choice: the figures come from
+ * `ConstituentProfileService` and the timeline from `TimelineService`.
+ */
+final class ViewConstituent extends Page
+{
+    use InteractsWithRecord;
+    use ReportsInvariantViolations;
+
+    private const int PAGE_SIZE = 25;
+
+    protected static string $resource = ConstituentResource::class;
+
+    protected string $view = 'filament.app.constituents.profile';
+
+    #[Url]
+    public string $scope = ProfileScope::Individual->value;
+
+    public string $filter = TimelineFilter::All->value;
+
+    public int $limit = self::PAGE_SIZE;
+
+    /** @var array<string, mixed>|null */
+    public ?array $note = [];
+
+    /**
+     * The profile for each scope asked for during this request.
+     *
+     * @var array<string, ConstituentProfile>
+     */
+    private array $profiles = [];
+
+    public function mount(int|string $record): void
+    {
+        $this->record = $this->resolveRecord($record);
+
+        $this->getSchema('composer')?->fill();
+    }
+
+    public function getTitle(): string
+    {
+        $profile = $this->profile();
+
+        return $profile->scope === ProfileScope::Household && $profile->household !== null
+            ? $profile->household->name
+            : $profile->constituent->display_name;
+    }
+
+    public function getSubheading(): ?string
+    {
+        $profile = $this->profile();
+
+        return match (true) {
+            $profile->household === null => null,
+            $profile->scope === ProfileScope::Household => $profile->household->formal_salutation,
+            default => "Dear {$profile->household->informal_salutation}",
+        };
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function getBreadcrumbs(): array
+    {
+        return [
+            ConstituentResource::getUrl() => 'People & Households',
+            '#' => $this->getTitle(),
+        ];
+    }
+
+    public function composer(Schema $schema): Schema
+    {
+        return $schema
+            ->statePath('note')
+            ->components([
+                Grid::make(4)->schema([
+                    Select::make('type')
+                        ->hiddenLabel()
+                        ->options(InteractionType::class)
+                        ->default(InteractionType::Note)
+                        ->selectablePlaceholder(false)
+                        ->live(),
+                    TextInput::make('subject')
+                        ->hiddenLabel()
+                        ->placeholder('Subject')
+                        ->maxLength(255)
+                        ->columnSpan(fn (Get $get): int => $get('type') === InteractionType::Task ? 2 : 3),
+                    DatePicker::make('due_on')
+                        ->hiddenLabel()
+                        ->placeholder('Due')
+                        ->required()
+                        ->visible(fn (Get $get): bool => $get('type') === InteractionType::Task),
+                ]),
+                Textarea::make('body')
+                    ->hiddenLabel()
+                    ->placeholder('Write a note, or log a call, email, or meeting')
+                    ->rows(2)
+                    ->maxLength(5000)
+                    ->requiredWithout('subject'),
+            ]);
+    }
+
+    /**
+     * Save what was written in the composer to the timeline. In the
+     * household view the note is about the household.
+     */
+    public function logInteraction(LogInteractionAction $log): void
+    {
+        $data = $this->getSchema('composer')?->getState() ?? [];
+        $profile = $this->profile();
+        $aboutHousehold = $profile->scope === ProfileScope::Household;
+        $type = $data['type'] ?? InteractionType::Note;
+
+        try {
+            $log->handle(new InteractionData(
+                type: $type instanceof InteractionType ? $type : InteractionType::from((string) $type),
+                constituent: $aboutHousehold ? null : $profile->constituent,
+                household: $aboutHousehold ? $profile->household : null,
+                subject: $data['subject'] ?? null,
+                body: $data['body'] ?? null,
+                dueOn: $data['due_on'] ?? null,
+                author: $this->user(),
+            ));
+        } catch (InvariantViolationException $exception) {
+            Notification::make()->danger()->title($exception->getMessage())->send();
+
+            return;
+        }
+
+        $this->getSchema('composer')?->fill();
+
+        Notification::make()->success()->title('Added to the timeline')->send();
+    }
+
+    public function showMore(): void
+    {
+        $this->limit += self::PAGE_SIZE;
+    }
+
+    public function updatedFilter(): void
+    {
+        $this->limit = self::PAGE_SIZE;
+    }
+
+    public function updatedScope(): void
+    {
+        $this->limit = self::PAGE_SIZE;
+    }
+
+    /**
+     * Show a gift recorded from Quick Gift without a reload.
+     */
+    #[On('gift-recorded')]
+    public function refreshProfile(): void {}
+
+    public function completeTaskAction(): Action
+    {
+        return Action::make('completeTask')
+            ->label('Complete')
+            ->icon(Heroicon::OutlinedCheckCircle)
+            ->link()
+            ->size('sm')
+            ->action(function (array $arguments, Action $action, CompleteTaskAction $complete): void {
+                $task = Interaction::query()->whereKey($arguments['task'] ?? null)->firstOrFail();
+
+                $this->attempt($action, fn () => $complete->handle($task));
+
+                Notification::make()->success()->title('Task completed')->send();
+            });
+    }
+
+    public function changeHouseholdRoleAction(): Action
+    {
+        return Action::make('changeHouseholdRole')
+            ->label('Change role')
+            ->link()
+            ->size('sm')
+            ->color('gray')
+            ->modalWidth(Width::Small)
+            ->modalHeading('Change household role')
+            ->schema([
+                Select::make('role')
+                    ->options(HouseholdRole::class)
+                    ->selectablePlaceholder(false)
+                    ->required(),
+            ])
+            ->fillForm(fn (array $arguments): array => ['role' => $this->member($arguments)->household_role])
+            ->action(function (array $data, array $arguments, Action $action, ManageHouseholdMembersAction $household): void {
+                $role = $data['role'] instanceof HouseholdRole ? $data['role'] : HouseholdRole::from((string) $data['role']);
+
+                $this->attempt($action, fn () => $household->changeRole($this->member($arguments), $role));
+
+                $this->reloadRecord('Household updated');
+            });
+    }
+
+    public function removeHouseholdMemberAction(): Action
+    {
+        return Action::make('removeHouseholdMember')
+            ->label('Remove')
+            ->link()
+            ->size('sm')
+            ->color('gray')
+            ->requiresConfirmation()
+            ->modalHeading('Remove from this household?')
+            ->modalDescription('They move to a household of their own and keep their gifts.')
+            ->action(function (array $arguments, Action $action, ManageHouseholdMembersAction $household): void {
+                $this->attempt($action, fn () => $household->remove($this->member($arguments)));
+
+                $this->reloadRecord('Household updated');
+            });
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getViewData(): array
+    {
+        $profile = $this->profile();
+
+        return [
+            'profile' => $profile,
+            'timeline' => app(TimelineService::class)->for(
+                $profile->constituent,
+                $profile->scope,
+                TimelineFilter::tryFrom($this->filter) ?? TimelineFilter::All,
+                $this->limit,
+            ),
+            'filters' => TimelineFilter::cases(),
+            'money' => app(MoneyService::class),
+        ];
+    }
+
+    /**
+     * @return list<Action|ActionGroup>
+     */
+    protected function getHeaderActions(): array
+    {
+        return [
+            $this->editAction(),
+            ActionGroup::make([
+                $this->addHouseholdMemberAction(),
+                $this->mergeAction(),
+                $this->archiveAction(),
+                $this->restoreAction(),
+            ])->label('More')->button()->color('gray'),
+        ];
+    }
+
+    private function editAction(): Action
+    {
+        return Action::make('edit')
+            ->label('Edit')
+            ->icon(Heroicon::OutlinedPencilSquare)
+            ->color('gray')
+            ->modalWidth(Width::TwoExtraLarge)
+            ->modalHeading(fn (): string => "Edit {$this->constituent()->display_name}")
+            ->schema(fn (): array => ConstituentForm::components($this->constituent()->type))
+            ->fillForm(fn (): array => ConstituentFormState::fromConstituent($this->constituent()))
+            ->action(function (array $data, Action $action, UpdateConstituentAction $update, SyncPrimaryContactAction $syncContact): void {
+                $this->attempt($action, fn () => DB::transaction(function () use ($data, $update, $syncContact): void {
+                    $constituent = $update->handle(
+                        $this->constituent(),
+                        ConstituentFormState::toData($data, $this->constituent()->type),
+                    );
+
+                    $syncContact->handle($constituent, $data['email'] ?? null, $data['phone'] ?? null);
+                }));
+
+                $this->reloadRecord('Changes saved');
+            });
+    }
+
+    private function addHouseholdMemberAction(): Action
+    {
+        return Action::make('addHouseholdMember')
+            ->label('Add household member')
+            ->icon(Heroicon::OutlinedUserPlus)
+            ->visible(fn (): bool => $this->constituent()->household_id !== null)
+            ->modalWidth(Width::Large)
+            ->modalHeading('Add a household member')
+            ->modalDescription('They leave their current household and bring their gifts with them.')
+            ->schema(fn (): array => [
+                ConstituentSelect::make('member_id')
+                    ->label('Person')
+                    ->only(ConstituentType::Individual)
+                    ->excluding(...$this->profile()->members->pluck('id')->map(fn (mixed $id): int => (int) $id)->all())
+                    ->required(),
+                Select::make('role')
+                    ->options(HouseholdRole::class)
+                    ->default(HouseholdRole::Spouse)
+                    ->selectablePlaceholder(false)
+                    ->required(),
+            ])
+            ->action(function (array $data, Action $action, ManageHouseholdMembersAction $household): void {
+                $role = $data['role'] instanceof HouseholdRole ? $data['role'] : HouseholdRole::from((string) $data['role']);
+
+                $this->attempt($action, fn () => $household->add(
+                    $this->constituent()->household()->firstOrFail(),
+                    Constituent::query()->whereKey($data['member_id'])->firstOrFail(),
+                    $role,
+                ));
+
+                $this->reloadRecord('Household updated');
+            });
+    }
+
+    private function mergeAction(): Action
+    {
+        return Action::make('merge')
+            ->label('Merge duplicates')
+            ->icon(Heroicon::OutlinedArrowsRightLeft)
+            ->visible(fn (): bool => ! $this->constituent()->isArchived())
+            ->modalWidth(Width::Large)
+            ->modalHeading(fn (): string => "Merge a duplicate into {$this->constituent()->display_name}")
+            ->modalDescription('Contact details, notes, pledges, and soft credits move to this record. The duplicate\'s posted gifts are reversed and recorded again for this donor, so totals do not change. This cannot be undone.')
+            ->modalSubmitActionLabel('Merge')
+            ->schema(fn (): array => [
+                ConstituentSelect::make('duplicate_id')
+                    ->label('Duplicate record')
+                    ->only($this->constituent()->type)
+                    ->excluding($this->constituent()->id)
+                    ->required(),
+            ])
+            ->action(function (array $data, Action $action, MergeConstituentsAction $merge): void {
+                $this->attempt($action, fn () => $merge->handle(
+                    $this->constituent(),
+                    Constituent::query()->whereKey($data['duplicate_id'])->firstOrFail(),
+                    $this->user(),
+                ));
+
+                $this->reloadRecord('Records merged');
+            });
+    }
+
+    private function archiveAction(): Action
+    {
+        return Action::make('archive')
+            ->label('Archive')
+            ->icon(Heroicon::OutlinedArchiveBox)
+            ->visible(fn (): bool => ! $this->constituent()->isArchived())
+            ->requiresConfirmation()
+            ->modalHeading(fn (): string => "Archive {$this->constituent()->display_name}?")
+            ->modalDescription('They stay in every report and total, and are no longer offered for new gifts.')
+            ->action(function (ArchiveRecordAction $archive): void {
+                $archive->archive($this->constituent());
+
+                $this->reloadRecord('Archived');
+            });
+    }
+
+    private function restoreAction(): Action
+    {
+        return Action::make('restore')
+            ->label('Restore')
+            ->icon(Heroicon::OutlinedArrowUturnLeft)
+            ->visible(fn (): bool => $this->constituent()->isArchived())
+            ->action(function (ArchiveRecordAction $archive): void {
+                $archive->restore($this->constituent());
+
+                $this->reloadRecord('Restored');
+            });
+    }
+
+    private function profile(): ConstituentProfile
+    {
+        return $this->profiles[$this->scope] ??= app(ConstituentProfileService::class)->for(
+            $this->constituent(),
+            ProfileScope::tryFrom($this->scope) ?? ProfileScope::Individual,
+        );
+    }
+
+    private function reloadRecord(string $message): void
+    {
+        Notification::make()->success()->title($message)->send();
+
+        $this->redirect(ConstituentResource::getUrl('view', ['record' => $this->constituent(), 'scope' => $this->scope]));
+    }
+
+    /**
+     * The household member an action was called for.
+     *
+     * @param  array<string, mixed>  $arguments
+     */
+    private function member(array $arguments): Constituent
+    {
+        return Constituent::query()
+            ->where('household_id', $this->constituent()->household_id)
+            ->whereKey($arguments['member'] ?? null)
+            ->firstOrFail();
+    }
+
+    private function constituent(): Constituent
+    {
+        $constituent = $this->getRecord();
+
+        abort_unless($constituent instanceof Constituent, 404);
+
+        return $constituent;
+    }
+
+    private function user(): ?User
+    {
+        $user = Auth::user();
+
+        return $user instanceof User ? $user : null;
+    }
+}

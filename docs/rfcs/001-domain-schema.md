@@ -56,7 +56,7 @@ The design draws on the published data models and API schemas of several widely 
 
 ## Schema overview
 
-Twenty-three tables in five groups:
+Twenty-four tables in five groups:
 
 | Group | Tables |
 | --- | --- |
@@ -64,7 +64,7 @@ Twenty-three tables in five groups:
 | Ledger | `funds`, `campaigns`, `gifts`, `gift_designations`, `soft_credits`, `gift_tributes` |
 | Commitments | `pledges`, `recurring_plans`, `gift_batches` |
 | Records | `receipts`, `gift_receipt`, `number_sequences`, `interactions` |
-| Supporting | `tags`, `taggables`, `custom_field_definitions`, `external_references` |
+| Supporting | `tags`, `taggables`, `custom_field_definitions`, `external_references`, `organization_settings` |
 
 ### People
 
@@ -299,9 +299,9 @@ Gifts from a gateway webhook or an import follow the same two steps inside one t
 
 | Frozen | Editable after posting |
 | --- | --- |
-| Donor, gift date, amount, currency, benefit value, deductible amount, payment method and identifiers, batch, and every designation's fund and amount | Pledge and recurring plan links, the anonymity flag, custom fields, each designation's campaign, soft credits, tribute details, tags, and interactions |
+| Donor, gift date, amount, currency, benefit value, deductible amount, payment method and identifiers, batch, every designation's fund and amount, and the memo of a reversal | Pledge and recurring plan links, the anonymity flag, custom fields, the memo of a gift, each designation's campaign, soft credits, tribute details, tags, and interactions |
 
-The frozen set is everything that reaches the accounting system or a tax receipt. The editable set is fundraising attribution and recognition. Recoding a gift to another appeal or adding a missed soft credit is routine work and has no accounting effect, so it does not require a correction.
+The frozen set is everything that reaches the accounting system or a tax receipt, with the explanation recorded on a correction. The editable set is fundraising attribution and recognition. Recoding a gift to another appeal or adding a missed soft credit is routine work and has no accounting effect, so it does not require a correction.
 
 ### Corrections: reverse and rebook
 
@@ -392,7 +392,7 @@ The action that saves a campaign rejects a parent that would create a cycle.
 | `processor` | `varchar(32)` | yes | | Such as `stripe` |
 | `processor_payment_id` | `varchar(255)` | yes | | The processor's payment or refund identifier |
 | `asset_description` | `text` | yes | | Required for `stock` and `in_kind` |
-| `memo` | `text` | yes | | Internal note. On a reversal, the explanation |
+| `memo` | `text` | yes | | Internal note, editable after posting. On a reversal, the explanation, frozen with the entry |
 | `is_anonymous` | `boolean` | no | `false` | Editable after posting |
 | `batch_id` | `bigint` | yes | | FK `gift_batches`, restrict |
 | `pledge_id` | `bigint` | yes | | FK `pledges`, restrict. Editable after posting |
@@ -847,7 +847,7 @@ The three subjects are a closed set, so they are real foreign keys. The timeline
 
 - Primary key `(tag_id, taggable_type, taggable_id)`; index `(taggable_type, taggable_id)`. No `id` or `updated_at`.
 
-Tags are polymorphic because the set of taggable records is expected to grow. An enforced morph map stores short aliases, not class names, so a model can be renamed without rewriting data.
+Tags are polymorphic because the set of taggable records is expected to grow. An enforced morph map stores short aliases, not class names, so a model can be renamed without rewriting data. The map holds `constituent`, `household`, `gift`, and `user`.
 
 ### Custom fields
 
@@ -890,6 +890,21 @@ A table of one row per value was set aside: it needs a join per field in every l
 An import or sync looks up each incoming record by source, type, and external identifier, updates the match, and creates a record and a reference when there is none. Running it twice changes nothing the second time. A record can hold several references, such as an identifier from a previous donor database and a gateway customer identifier. Core tables gain no column per integration, and search can match a donor by the identifier staff already know.
 
 Two identifiers stay on their own rows as typed columns: `gifts.processor_payment_id` and `recurring_plans.processor_subscription_id`. They are checked on every webhook and need unique indexes with conditions that a general table cannot express.
+
+### `organization_settings`
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | `bigint` | no | | Always `1` |
+| `name` | `varchar(255)` | no | | The organization's display name |
+| `fiscal_year_start_month` | `smallint` | no | `1` | `1` to `12` |
+| `currency` | `char(3)` | no | `USD` | The base currency for dashboards and goals |
+| `annual_goal_cents` | `bigint` | yes | | The fundraising goal for a fiscal year, in the base currency |
+| `created_at`, `updated_at` | `timestamptz` | yes | | |
+
+- Checks: `id = 1`; the month is from 1 to 12; the currency is three letters in upper case; the goal is null or greater than zero.
+
+One database holds one organization (decision 5), so its settings are one row. The check on `id` keeps it to one. Until the row is saved, the application reads defaults: the application's name, a fiscal year that starts in January, and no goal. Dashboards and pinned views measure "this year" as the fiscal year these settings describe.
 
 ## Eloquent relationship map
 
@@ -992,7 +1007,7 @@ Tests of these database-level guards can only pass on PostgreSQL. They are in th
 ```sql
 CREATE FUNCTION gifts_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
-    mutable constant text[] := ARRAY['pledge_id', 'recurring_plan_id', 'is_anonymous', 'custom_fields', 'updated_at'];
+    mutable text[] := ARRAY['pledge_id', 'recurring_plan_id', 'is_anonymous', 'custom_fields', 'updated_at'];
     designated bigint;
     wrong_sign integer;
 BEGIN
@@ -1006,6 +1021,9 @@ BEGIN
     IF OLD.status = 'posted' THEN
         IF TG_OP = 'DELETE' THEN
             RAISE EXCEPTION 'posted gift % cannot be deleted', OLD.id;
+        END IF;
+        IF OLD.entry_type = 'gift' THEN
+            mutable := mutable || 'memo'::text;
         END IF;
         IF to_jsonb(NEW) - mutable <> to_jsonb(OLD) - mutable THEN
             RAISE EXCEPTION 'posted gift % is immutable; record a reversal instead', OLD.id;
@@ -1059,6 +1077,7 @@ CREATE TRIGGER gift_designations_guard
 Notes on the triggers:
 
 - **Frozen by default.** `gifts_guard` compares the whole row apart from a short list of editable columns. A column added to `gifts` later is frozen unless it is added to that list.
+- **The memo.** The memo of a gift is an internal note and is on the editable list. The memo of a reversal explains a correction, so it stays frozen.
 - **The row lock matters.** `FOR SHARE` makes a designation change wait for a posting that is in progress on the same gift, and the reverse. Without it, two sessions can each pass their check and leave a posted gift whose designations do not total its amount.
 - **What the triggers do not cover.** They guard against application defects and ad hoc edits made through the application's database role. They do not stop someone with administrative access to the database. That boundary is the operator's.
 
@@ -1071,7 +1090,7 @@ The schema, both triggers, and every query in this RFC were run against PostgreS
 These belong to version 1 or soon after, and each needs its own design. None requires restructuring the tables above.
 
 - Accounting export, period locking, and an explicit accounting date.
-- Organization settings: legal name, tax identifier, base currency, time zone, and default fund.
+- The rest of the organization's settings: legal name, tax identifier, time zone, and default fund.
 - Roles and permissions.
 - A history of changes to records outside the ledger, such as who changed an address.
 - A stored installment schedule for pledges, and pledges as receivables.
@@ -1131,3 +1150,12 @@ A tenant column on every table would let many organizations share one database. 
 - **Payment method `card`.** The method list names how the donor paid, not who processed the payment. `gifts.processor` records the processor, so a card payment and a bank debit made through the same gateway stay distinct.
 - **Currency on child rows.** Designations and soft credits take their gift's currency and store none of their own. The project rule "alongside its ISO 4217 currency code" is read as "on the row or its gift".
 - **PostgreSQL-only tests.** Tests of the check constraints and triggers run on PostgreSQL only. This is the one agreed exception to the project rule against skipped tests.
+
+## Amendments
+
+Changes made to the accepted design after it was implemented. The sections above describe the schema as amended.
+
+| Date | Change | Reason |
+| --- | --- | --- |
+| 2026-12-12 | The memo of a posted gift can be edited. The memo of a reversal stays frozen. | The memo is an internal note that staff correct and add to. It reaches neither the accounting system nor a receipt. |
+| 2026-12-12 | Added `organization_settings`. | The Home page measures revenue against an annual goal for the organization's fiscal year, and both must be editable. |

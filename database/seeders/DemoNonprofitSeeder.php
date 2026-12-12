@@ -15,6 +15,7 @@ use App\Actions\Gifts\Data\TributeData;
 use App\Actions\Gifts\PostGiftBatchAction;
 use App\Actions\Gifts\RecordGiftAction;
 use App\Actions\Gifts\ReverseGiftAction;
+use App\Actions\Organization\UpdateOrganizationSettingsAction;
 use App\Actions\Receipts\IssueReceiptAction;
 use App\Enums\AddressType;
 use App\Enums\AffiliationRole;
@@ -84,6 +85,11 @@ class DemoNonprofitSeeder extends Seeder
     private const int SEED = 20_260_101;
 
     private const string ORGANIZATION = 'Cedar Hollow Community Center';
+
+    /**
+     * What the organization means to raise in a year.
+     */
+    private const int ANNUAL_GOAL_CENTS = 300_000_00;
 
     private const array FIRST_NAMES = [
         'Elena', 'David', 'Samuel', 'Priya', 'Marcus', 'Hannah', 'Luis', 'Grace', 'Omar', 'Julia',
@@ -208,6 +214,7 @@ class DemoNonprofitSeeder extends Seeder
         private readonly PostGiftBatchAction $postGiftBatch,
         private readonly IssueReceiptAction $issueReceipt,
         private readonly ReceiptDocumentService $receiptDocuments,
+        private readonly UpdateOrganizationSettingsAction $updateOrganizationSettings,
     ) {}
 
     /**
@@ -222,6 +229,7 @@ class DemoNonprofitSeeder extends Seeder
 
         DB::transaction(function (): void {
             $this->seedStaff();
+            $this->seedOrganization();
             $this->seedFunds();
             $this->seedCampaigns();
             $this->seedTagsAndCustomFields();
@@ -241,6 +249,15 @@ class DemoNonprofitSeeder extends Seeder
             $this->seedInteractions();
             $this->seedLabels();
         });
+    }
+
+    /**
+     * The organization's profile: a calendar fiscal year and an annual goal
+     * for the Home page to measure revenue against.
+     */
+    private function seedOrganization(): void
+    {
+        $this->updateOrganizationSettings->handle(self::ORGANIZATION, 1, self::ANNUAL_GOAL_CENTS);
     }
 
     /**
