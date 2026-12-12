@@ -1,0 +1,109 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Enums\ConstituentType;
+use App\Enums\GiftBatchStatus;
+use App\Enums\GiftEntryType;
+use App\Enums\InteractionType;
+use App\Enums\PaymentMethod;
+use App\Enums\PledgeStatus;
+use App\Enums\RecurringPlanStatus;
+use App\Enums\SoftCreditType;
+use App\Models\Constituent;
+use App\Models\Gift;
+use App\Models\Interaction;
+use App\Models\Pledge;
+use App\Models\Receipt;
+use App\Models\RecurringPlan;
+use App\Models\SoftCredit;
+use App\Services\Giving\Data\Period;
+use App\Services\Giving\GivingSummaryService;
+use App\Services\Giving\RevenueService;
+use Database\Seeders\DemoNonprofitSeeder;
+use Illuminate\Support\Facades\DB;
+
+function seedDemoNonprofit(string $now = '2026-12-12 10:00:00'): void
+{
+    test()->travelTo($now);
+    test()->seed(DemoNonprofitSeeder::class);
+}
+
+it('seeds 160 constituents: people on their own, families, and organizations', function () {
+    seedDemoNonprofit();
+
+    $householdsBySize = Constituent::query()
+        ->whereNotNull('household_id')
+        ->toBase()
+        ->selectRaw('household_id, count(*) as members')
+        ->groupBy('household_id')
+        ->pluck('members')
+        ->countBy()
+        ->sortKeys();
+
+    expect(Constituent::query()->where('type', ConstituentType::Individual)->count())->toBe(144)
+        ->and(Constituent::query()->where('type', ConstituentType::Organization)->count())->toBe(16)
+        ->and($householdsBySize->all())->toBe([1 => 48, 2 => 36, 3 => 8])
+        ->and(Constituent::query()->active()->count())->toBe(157);
+});
+
+it('seeds three years of giving that reconcile to the cent', function () {
+    seedDemoNonprofit();
+
+    $revenue = app(RevenueService::class);
+    $summaries = app(GivingSummaryService::class);
+    $hardCreditCents = Constituent::query()->get()->sum(
+        fn (Constituent $constituent): int => $summaries->forConstituent($constituent)->get('USD')->hardCreditCents ?? 0,
+    );
+    $unbalanced = Gift::query()->posted()->withSum('designations', 'amount_cents')->get()->filter(
+        fn (Gift $gift): bool => (int) $gift->designations_sum_amount_cents !== $gift->amount_cents,
+    );
+
+    expect($revenue->total(Period::year(2024))->all())->toBe(['USD' => 23_355_000])
+        ->and($revenue->total(Period::year(2025))->all())->toBe(['USD' => 26_076_783])
+        ->and($revenue->total(Period::year(2026))->all())->toBe(['USD' => 21_194_925])
+        ->and($revenue->byFund(Period::allTime())->sum('revenueCents'))->toBe(70_626_708)
+        ->and($hardCreditCents)->toBe(70_626_708)
+        ->and($unbalanced)->toBeEmpty();
+});
+
+it('seeds the situations a development office handles', function () {
+    seedDemoNonprofit();
+
+    $checks = Gift::query()->posted()->where('payment_method', PaymentMethod::Check);
+    $gifts = Gift::query()->posted()->where('entry_type', GiftEntryType::Gift);
+    // Unacknowledged gifts are counted with NOT IN rather than doesntHave(). PostgreSQL has no
+    // statistics for rows written inside the test's transaction, and can plan the correlated
+    // form as nested sequential scans that take minutes.
+    $unacknowledged = (clone $gifts)->whereNotIn('id', DB::table('gift_receipt')->select('gift_id'));
+    $draftsIn = fn (GiftBatchStatus $status): int => Gift::query()->draft()->whereRelation('batch', 'status', $status)->count();
+
+    expect((clone $checks)->has('designations', '>', 1)->count())->toBe(35)
+        ->and(SoftCredit::query()->where('type', SoftCreditType::DafAdvisor)->count())->toBe(10)
+        ->and(SoftCredit::query()->where('type', SoftCreditType::EmployerMatch)->count())->toBe(10)
+        ->and((clone $gifts)->where('tax_deductible_cents', 0)->count())->toBe(12)
+        ->and($unacknowledged->count())->toBe(78)
+        ->and(Gift::query()->posted()->where('entry_type', GiftEntryType::Reversal)->count())->toBe(7)
+        ->and(RecurringPlan::query()->where('status', RecurringPlanStatus::Active)->count())->toBe(14)
+        ->and(RecurringPlan::query()->where('status', RecurringPlanStatus::PastDue)->count())->toBe(2)
+        ->and(RecurringPlan::query()->where('status', RecurringPlanStatus::Failed)->count())->toBe(2)
+        ->and(Pledge::query()->where('status', PledgeStatus::Active)->count())->toBe(4)
+        ->and(Pledge::query()->where('status', PledgeStatus::Fulfilled)->count())->toBe(1)
+        ->and(Pledge::query()->where('status', PledgeStatus::WrittenOff)->count())->toBe(1)
+        ->and($draftsIn(GiftBatchStatus::Closed))->toBe(6)
+        ->and($draftsIn(GiftBatchStatus::Open))->toBe(4)
+        ->and(Interaction::query()->where('type', InteractionType::Note)->count())->toBe(12)
+        ->and(Interaction::query()->where('type', InteractionType::Task)->whereNull('completed_at')->count())->toBe(9);
+});
+
+it('writes history up to the present and no further', function () {
+    seedDemoNonprofit('2027-01-02 08:00:00');
+
+    expect(now()->toDateTimeString())->toBe('2027-01-02 08:00:00')
+        ->and(Constituent::query()->count())->toBe(160)
+        ->and(Gift::query()->whereDate('gift_date', '<', '2025-01-01')->exists())->toBeFalse()
+        ->and(Gift::query()->whereDate('gift_date', '>', '2027-01-02')->exists())->toBeFalse()
+        ->and(Gift::query()->where('posted_at', '>', now())->exists())->toBeFalse()
+        ->and(Receipt::query()->where('issued_at', '>', now())->exists())->toBeFalse()
+        ->and(Interaction::query()->where('occurred_at', '>', now())->exists())->toBeFalse();
+});

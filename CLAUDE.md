@@ -20,6 +20,8 @@ vendor/bin/pest
 
 `vendor/bin/pint` applies formatting fixes. Do not silence a check to make it pass: no baselines, ignored errors, or skipped tests without a maintainer's agreement.
 
+The suite runs on SQLite by default. A change to a migration, a query, or the ledger must also pass on PostgreSQL 16, which CI runs with `--fail-on-skipped`. Point the `DB_*` environment variables at a disposable database and run `vendor/bin/pest` again.
+
 ## Money
 
 - Store every amount as an integer number of cents alongside its ISO 4217 currency code.
@@ -32,10 +34,28 @@ vendor/bin/pest
 
 ## Domain model
 
-- Individuals are first-class records linked to Households. Never put two people, such as spouses, in one person record.
-- Posted gifts form an immutable ledger. A posted gift is never edited or deleted; corrections are recorded as new entries.
-- Soft credits are modeled explicitly, so recognition can go to someone other than the donor without changing the gift.
-- Changes to the core schema start from an approved design. Do not add donor, household, or gift tables without one.
+`docs/rfcs/001-domain-schema.md` is the approved design. Changes to the core schema start from an approved design. Do not add donor, household, or gift tables without one.
+
+- **Constituents and households.** A constituent is an individual or an organization. Every individual belongs to a household, created with the person; an organization never does. Never put two people, such as spouses, in one record.
+- **Immutable ledger.** A posted gift is never edited or deleted. A correction is a new entry: `ReverseGiftAction` records a negative entry, and `AdjustGiftAction` reverses the gift and records its replacement. Fundraising attribution stays editable: the pledge and recurring plan links, anonymity, custom fields, a designation's campaign, soft credits, and tributes.
+- **Designations.** A gift's designations total its `amount_cents` exactly. Designations and soft credits take their gift's currency.
+- **Actions.** Write to constituents, households, gifts, batches, and receipts only through `App\Actions`. Each action runs in one transaction and throws `InvariantViolationException` when a rule is broken. `RecordGiftAction` posts a standalone gift at once. A gift in a batch stays a draft until `PostGiftBatchAction` posts the batch.
+- **Archiving.** Records leave use by setting `archived_at`, never by `SoftDeletes`. `active()` scopes leave archived records out of choices for new work. Reports and totals keep them.
+
+## Giving totals
+
+Use the services in `App\Services\Giving` and `App\Services\Receipts`. They follow these rules:
+
+- Revenue is the sum of posted gifts. Reversals are negative and net out. Drafts count nowhere.
+- Hard credit belongs to the gift's one legal donor. Only hard credit is revenue, and only hard credit is receipted.
+- Soft credit is recognition. Show it beside hard credit. Never add it to revenue, to a tax-deductible total, or across constituents.
+- Tax-deductible totals sum the stored `tax_deductible_cents` of hard-credited gifts.
+- A household's giving is the hard credit of its current members. A soft credit to one member for another member's gift is not counted again.
+
+## Database enforcement
+
+- The actions enforce every rule on both databases. PostgreSQL enforces the financial rules again with check constraints and ledger triggers, declared in migrations that run only on PostgreSQL.
+- Tests of those constraints and triggers live in `tests/Feature/Database/Postgres` and belong to the `pgsql` group, which is skipped on SQLite. No other test may be skipped, and none may be skipped on PostgreSQL.
 
 ## Code conventions
 

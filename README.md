@@ -33,6 +33,12 @@ composer run dev
 
 `composer run setup` installs dependencies, creates `.env` with an application key, migrates a local SQLite database, and builds the front-end assets. `composer run dev` starts the web server, queue worker, log viewer, and Vite. Open <http://localhost:8000> and sign in with the user you created.
 
+To explore DonorOS with sample data, load a small fictional nonprofit with three years of giving:
+
+```sh
+php artisan db:seed --class=DemoNonprofitSeeder
+```
+
 ## Docker quickstart
 
 The Compose stack runs the application, a queue worker, and PostgreSQL 16. Sessions, cache, and queues use the database, so nothing else is required.
@@ -65,7 +71,7 @@ vendor/bin/phpstan analyse
 vendor/bin/pest
 ```
 
-`composer check` runs all three. The same checks run in CI on every push and pull request.
+`composer check` runs all three. The same checks run in CI on every push and pull request, where the tests run on both SQLite and PostgreSQL 16.
 
 ## How DonorOS is built
 

@@ -2,13 +2,13 @@
 
 | | |
 | --- | --- |
-| Status | Proposed. Awaiting maintainer approval. |
+| Status | Accepted. Every recommendation was adopted, and the schema is implemented. |
 | Date | 2026-12-12 |
 | Scope | Version 1 schema: constituents, households, gifts, credit, commitments, receipts, and supporting records |
 
 ## Summary
 
-This RFC proposes the version 1 data model for DonorOS. It is a design only. Migrations, models, factories, and actions are written after it is approved.
+This RFC defines the version 1 data model for DonorOS. The migrations, models, factories, and actions in the repository implement it.
 
 The main choices:
 
@@ -18,7 +18,7 @@ The main choices:
 - The legal donor holds the **hard credit**. **Soft credits** are separate rows that never enter revenue or tax receipts.
 - PostgreSQL is the system of record and enforces the financial rules in the database. SQLite runs the same schema without those guards, for fast local tests.
 
-Five choices need a decision before implementation. They are listed under [Decisions for review](#decisions-for-review).
+Five choices are hard to change once data exists and were settled before implementation. They are recorded under [Decisions](#decisions).
 
 ## Scope
 
@@ -179,6 +179,8 @@ Not drawn: gift interactions, attribution links to `users`, the default fund and
 **Contact points.** Email addresses and phone numbers belong to a person. A postal address belongs to a household or to a constituent, never both. Household mail uses the household's primary address. Mail to one constituent uses that constituent's own primary address if there is one, and the household's otherwise. Organizations own their addresses directly.
 
 **Consent flags are columns.** Every mailing, call list, and receipt run filters on them, so they sit on the constituent row as booleans. `is_deceased` is kept apart from consent: it removes a person from generated salutations and mailings while their gifts stay in the household's history.
+
+**Duplicates are merged through the ledger.** Merging moves everything that can be edited to the record that is kept: contact points, affiliations, soft credits, pledges, recurring plans, receipts, interactions, tags, and external references. A posted gift cannot be edited, so what remains of it is reversed and a replacement is recorded for the surviving donor. Totals do not change. A duplicate that leaves ledger entries behind is archived, and one that leaves none is deleted.
 
 **Affiliations link a person to an organization.** A board seat, a job, or an advisory role over a donor-advised fund is one row with a role and optional dates. This is what ties corporate and foundation giving back to people, and it supplies the suggested soft credit when a gift arrives from the organization.
 
@@ -384,7 +386,7 @@ The action that saves a campaign rejects a parent that would create a cycle.
 | `currency` | `char(3)` | no | `USD` | |
 | `fair_market_value_cents` | `bigint` | no | `0` | Fair market value of goods or services the donor received in return |
 | `tax_deductible_cents` | `bigint` | no | | See below |
-| `payment_method` | `enum` | no | | `stripe`, `ach`, `check`, `cash`, `daf`, `stock`, `in_kind`, `other` |
+| `payment_method` | `enum` | no | | `card`, `ach`, `check`, `cash`, `daf`, `stock`, `in_kind`, `other` |
 | `check_number` | `varchar(32)` | yes | | |
 | `check_date` | `date` | yes | | |
 | `processor` | `varchar(32)` | yes | | Such as `stripe` |
@@ -951,7 +953,7 @@ Each is a string-backed enum in `App\Enums`, cast on its model.
 | `FundRestriction` | `unrestricted`, `restricted` |
 | `GiftEntryType` | `gift`, `reversal` |
 | `GiftStatus` | `draft`, `posted` |
-| `PaymentMethod` | `stripe`, `ach`, `check`, `cash`, `daf`, `stock`, `in_kind`, `other` |
+| `PaymentMethod` | `card`, `ach`, `check`, `cash`, `daf`, `stock`, `in_kind`, `other` |
 | `ReversalReason` | `entry_error`, `refund`, `returned_payment`, `chargeback` |
 | `SoftCreditType` | `daf_advisor`, `employer_match`, `household_member`, `peer_to_peer`, `tribute`, `solicitor`, `other` |
 | `TributeType` | `in_honor_of`, `in_memory_of` |
@@ -983,7 +985,7 @@ The actions enforce every rule in this RFC on both database engines. PostgreSQL 
 
 The PostgreSQL-only items are every constraint named in a "Checks" list above other than enum values, the two triggers below, and the GIN index on `constituents.custom_fields`.
 
-Tests of these database-level guards can only pass on PostgreSQL. CI already runs the suite on both engines. See the items to confirm at the end of this RFC.
+Tests of these database-level guards can only pass on PostgreSQL. They are in the `pgsql` test group and are skipped on SQLite. CI runs the suite on both engines and fails if any test is skipped on PostgreSQL.
 
 ### Ledger triggers
 
@@ -1072,30 +1074,29 @@ These belong to version 1 or soon after, and each needs its own design. None req
 - Organization settings: legal name, tax identifier, base currency, time zone, and default fund.
 - Roles and permissions.
 - A history of changes to records outside the ledger, such as who changed an address.
-- Merging duplicate constituents.
 - A stored installment schedule for pledges, and pledges as receivables.
 - Relationships between two people outside a household.
 - Deliverability of contact points: bounced email, returned mail, and seasonal date ranges for addresses.
 - A log of gateway events and payment attempts.
 - Name search indexes.
 
-## Decisions for review
+## Decisions
 
-Each of these is hard to change once data exists. A recommendation is given for each.
+Each of these is hard to change once data exists. The recommendation for each was accepted.
 
 ### 1. Primary keys: `bigint` or UUID
 
-**Recommendation: `bigint` identity keys.**
+**Decision: `bigint` identity keys.**
 
 They are Laravel's default, match the existing `users` table, are half the size of a UUID in every index, and are easy to read in logs and support requests. The cost is that identifiers are sequential and visible in URLs to signed-in staff, and that combining two databases needs identifiers to be remapped.
 
 UUIDv7 keys cannot be guessed and can be generated before insert. They cost wider keys and indexes, and either a second key type alongside `users` or a change to the framework's own tables.
 
-The main reason to want UUIDs is a link that a donor will see. A random public identifier can be added as a column when a donor-facing feature needs one. Changing the key type later is the expensive direction; adding that column is not.
+The main reason to want UUIDs is a link that a donor will see. Donor-facing links, such as a payment recovery page or a public receipt, will use signed URLs or opaque tokens and will not expose a sequential identifier. A token can be added as a column when a feature needs one. Changing the key type later is the expensive direction; adding that column is not.
 
 ### 2. Households: for every individual, or on request
 
-**Recommendation: every individual belongs to exactly one household, created with the person.**
+**Decision: every individual belongs to exactly one household, created with the person.**
 
 One rule then serves every mailing, salutation, and recognition total, because every individual has a household to address and to total. The interface shows a household only when it has more than one member, so a single donor appears as a person. The cost is one extra row per individual and a household that must be created, renamed, and removed along with its members.
 
@@ -1103,7 +1104,7 @@ With households on request, `household_id` is null for most individuals. There a
 
 ### 3. Spouse recognition: through the household, or by automatic soft credit
 
-**Recommendation: a gift has one legal donor, and the household view totals its members' gifts. No soft credits are created automatically.**
+**Decision: a gift has one legal donor, and the household view totals its members' gifts. No soft credits are created automatically.**
 
 Recognition for a spouse comes from membership, so it is always current and adds no rows. The `household_member` soft credit type remains for cases a person decides, such as crediting a relative in another household.
 
@@ -1111,7 +1112,7 @@ Creating a soft credit for each other adult in the household on every gift would
 
 ### 4. Removal: archive status, or soft deletes
 
-**Recommendation: an `archived_at` column, and no soft deletes.**
+**Decision: an `archived_at` column, and no soft deletes.**
 
 An archived constituent, fund, or campaign stays in every report and total and is no longer offered for new work. A record that gifts, pledges, or receipts refer to cannot be deleted, which the foreign keys enforce. A record with no such history can be deleted outright. A request to erase a person's data is met by clearing their personal fields and keeping their ledger entries.
 
@@ -1119,14 +1120,14 @@ Soft deletes hide rows from Eloquent queries by default but not from SQL. A soft
 
 ### 5. Tenancy: one organization per database, or a tenant column
 
-**Recommendation: one organization per database, with no tenant column.**
+**Decision: one organization per database, with no tenant column.**
 
 This matches the self-hosted deployment DonorOS is built for. Isolation is absolute, unique indexes stay simple, and no query can return another organization's donors. A host serving several organizations runs one database for each.
 
-A tenant column on every table would let many organizations share one database. Every unique index and every query would have to include it, and a single query that omits it would expose one organization's donors to another. Adding it later means changing every table, so this should be decided now.
+A tenant column on every table would let many organizations share one database. Every unique index and every query would have to include it, and a single query that omits it would expose one organization's donors to another. Adding it later means changing every table, so it was decided at the start.
 
-### Also to confirm
+### Also decided
 
-- **Payment method `stripe`.** The method list is `stripe`, `ach`, `check`, `cash`, `daf`, `stock`, `in_kind`, `other`. `stripe` names a processor, which `gifts.processor` already records, and it cannot tell a card payment from a bank debit made through the same gateway. Recommendation: replace `stripe` with `card`.
-- **Currency on child rows.** Designations and soft credits take their gift's currency and store none of their own. This reads the project rule "alongside its ISO 4217 currency code" as "on the row or its gift".
-- **PostgreSQL-only tests.** Tests of the check constraints and triggers will be marked to run on PostgreSQL only. The project rule against skipped tests needs the maintainers' agreement for this.
+- **Payment method `card`.** The method list names how the donor paid, not who processed the payment. `gifts.processor` records the processor, so a card payment and a bank debit made through the same gateway stay distinct.
+- **Currency on child rows.** Designations and soft credits take their gift's currency and store none of their own. The project rule "alongside its ISO 4217 currency code" is read as "on the row or its gift".
+- **PostgreSQL-only tests.** Tests of the check constraints and triggers run on PostgreSQL only. This is the one agreed exception to the project rule against skipped tests.

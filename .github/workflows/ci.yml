@@ -56,30 +56,16 @@ jobs:
 
       - run: vendor/bin/phpstan analyse --no-progress
 
-  pest:
-    name: Pest
+  pest-sqlite:
+    name: Pest (SQLite)
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_DB: donoros_test
-          POSTGRES_USER: donoros
-          POSTGRES_PASSWORD: donoros
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready --username donoros --dbname donoros_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     steps:
       - uses: actions/checkout@v7
 
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: intl, pdo_sqlite, pdo_pgsql
+          extensions: intl, pdo_sqlite
           coverage: none
 
       - uses: actions/cache@v6
@@ -95,15 +81,55 @@ jobs:
           cp .env.example .env
           php artisan key:generate
 
-      - name: Pest (SQLite)
-        run: vendor/bin/pest
+      # Check constraints and triggers exist only on PostgreSQL. Their tests
+      # are left out here and run in the job below.
+      - run: vendor/bin/pest --exclude-group=pgsql --fail-on-skipped
 
-      - name: Pest (PostgreSQL)
-        run: vendor/bin/pest
+  pest-postgres:
+    name: Pest (PostgreSQL 16)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
         env:
-          DB_CONNECTION: pgsql
-          DB_HOST: 127.0.0.1
-          DB_PORT: 5432
-          DB_DATABASE: donoros_test
-          DB_USERNAME: donoros
-          DB_PASSWORD: donoros
+          POSTGRES_DB: donoros_test
+          POSTGRES_USER: donoros
+          POSTGRES_PASSWORD: donoros
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready --username donoros --dbname donoros_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_DATABASE: donoros_test
+      DB_USERNAME: donoros
+      DB_PASSWORD: donoros
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: intl, pdo_pgsql
+          coverage: none
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/composer
+          key: composer-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-
+
+      - run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Prepare environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      # The whole suite runs here, and a skipped test fails the job.
+      - run: vendor/bin/pest --fail-on-skipped

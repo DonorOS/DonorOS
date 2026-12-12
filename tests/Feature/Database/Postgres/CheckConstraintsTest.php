@@ -1,0 +1,132 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Enums\GiftBatchStatus;
+use App\Enums\GiftEntryType;
+use App\Enums\PaymentMethod;
+use App\Enums\ReceiptType;
+use App\Enums\ReversalReason;
+use App\Models\Address;
+use App\Models\Affiliation;
+use App\Models\Campaign;
+use App\Models\Constituent;
+use App\Models\Gift;
+use App\Models\GiftBatch;
+use App\Models\GiftDesignation;
+use App\Models\Household;
+use App\Models\Interaction;
+use App\Models\Pledge;
+use App\Models\Receipt;
+use App\Models\RecurringPlan;
+use App\Models\SoftCredit;
+use Illuminate\Support\Facades\DB;
+
+/*
+ * Each case writes a row the actions would never write, to show that
+ * PostgreSQL refuses it by the named constraint.
+ */
+
+it('refuses a row that breaks a rule of the schema', function (string $constraint, Closure $write) {
+    expectDatabaseToRefuse($write, "violates check constraint \"{$constraint}\"");
+})->with([
+    'an individual with no household' => ['constituents_type_shape', fn () => Constituent::factory()->create(['household_id' => null, 'household_role' => null])],
+    'an individual with no name' => ['constituents_type_shape', fn () => Constituent::factory()->create(['first_name' => null, 'last_name' => null])],
+    'an organization in a household' => ['constituents_type_shape', fn () => Constituent::factory()->organization()->create([
+        'household_id' => Household::factory(),
+        'household_role' => 'other',
+    ])],
+    'an email address with capital letters' => ['email_addresses_lowercase', fn () => DB::table('email_addresses')->insert([
+        'constituent_id' => Constituent::factory()->create()->id,
+        'email' => 'Elena@Example.org',
+    ])],
+    'an address with no owner' => ['addresses_one_owner', fn () => Address::factory()->create(['household_id' => null])],
+    'an address with two owners' => ['addresses_one_owner', fn () => Address::factory()->create(['constituent_id' => Constituent::factory()])],
+    'a country that is not an upper-case code' => ['addresses_country_format', fn () => Address::factory()->create(['country' => 'us'])],
+    'an organization affiliated with itself' => ['affiliations_distinct_parties', function () {
+        $organization = Constituent::factory()->organization()->create();
+
+        Affiliation::factory()->create(['constituent_id' => $organization->id, 'organization_id' => $organization->id]);
+    }],
+    'an affiliation that ends before it starts' => ['affiliations_date_order', fn () => Affiliation::factory()->create([
+        'started_on' => '2026-02-01',
+        'ended_on' => '2026-01-31',
+    ])],
+    'a campaign that is its own parent' => ['campaigns_not_own_parent', function () {
+        $campaign = Campaign::factory()->create();
+
+        DB::table('campaigns')->where('id', $campaign->id)->update(['parent_id' => $campaign->id]);
+    }],
+    'a campaign that ends before it starts' => ['campaigns_date_order', fn () => Campaign::factory()->create([
+        'starts_on' => '2026-02-01',
+        'ends_on' => '2026-01-31',
+    ])],
+    'a campaign goal of zero' => ['campaigns_goal_positive', fn () => Campaign::factory()->create(['goal_cents' => 0])],
+    'a batch expecting a negative count' => ['gift_batches_expected_non_negative', fn () => GiftBatch::factory()->create(['expected_count' => -1])],
+    'a batch expecting a negative total' => ['gift_batches_expected_non_negative', fn () => GiftBatch::factory()->create(['expected_total_cents' => -1])],
+    'a posted batch with no posting time' => ['gift_batches_posted_state', fn () => GiftBatch::factory()->create(['status' => GiftBatchStatus::Posted])],
+    'a pledge of zero' => ['pledges_amounts_positive', fn () => Pledge::factory()->create(['total_cents' => 0])],
+    'a pledge installment of zero' => ['pledges_amounts_positive', fn () => Pledge::factory()->create(['installment_cents' => 0])],
+    'a pledge that ends before it starts' => ['pledges_date_order', fn () => Pledge::factory()->create([
+        'starts_on' => '2026-02-01',
+        'ends_on' => '2026-01-31',
+    ])],
+    'a recurring plan for nothing' => ['recurring_plans_amount_positive', fn () => RecurringPlan::factory()->create(['amount_cents' => 0])],
+    'a negative failure count' => ['recurring_plans_failure_count_non_negative', fn () => RecurringPlan::factory()->create(['failure_count' => -1])],
+    'a plan with a processor and no subscription' => ['recurring_plans_processor_pair', fn () => RecurringPlan::factory()->create(['processor_subscription_id' => null])],
+    'a draft gift with a posting time' => ['gifts_posted_state', fn () => Gift::factory()->create(['posted_at' => now()])],
+    'a gift of zero' => ['gifts_amounts', fn () => Gift::factory()->create(['amount_cents' => 0])],
+    'a negative gift' => ['gifts_amounts', fn () => Gift::factory()->create(['amount_cents' => -5_000])],
+    'a benefit worth more than the gift' => ['gifts_amounts', fn () => Gift::factory()->create([
+        'amount_cents' => 10_000,
+        'fair_market_value_cents' => 10_001,
+        'tax_deductible_cents' => 0,
+    ])],
+    'a deductible amount beyond the gift less its benefit' => ['gifts_amounts', fn () => Gift::factory()->create([
+        'amount_cents' => 10_000,
+        'fair_market_value_cents' => 4_000,
+        'tax_deductible_cents' => 6_001,
+    ])],
+    'a reversal with a positive amount' => ['gifts_amounts', fn () => Gift::factory()->create([
+        'entry_type' => GiftEntryType::Reversal,
+        'reverses_gift_id' => Gift::factory(),
+        'reversal_reason' => ReversalReason::Refund,
+        'amount_cents' => 5_000,
+    ])],
+    'a reversal that reverses nothing' => ['gifts_reversal_link', fn () => Gift::factory()->create([
+        'entry_type' => GiftEntryType::Reversal,
+        'reversal_reason' => ReversalReason::Refund,
+        'amount_cents' => -5_000,
+    ])],
+    'a gift with a reason for reversal' => ['gifts_reversal_link', fn () => Gift::factory()->create(['reversal_reason' => ReversalReason::Refund])],
+    'a reversal that replaces an entry' => ['gifts_reversal_link', fn () => Gift::factory()->create([
+        'entry_type' => GiftEntryType::Reversal,
+        'reverses_gift_id' => Gift::factory(),
+        'reversal_reason' => ReversalReason::EntryError,
+        'replaces_gift_id' => Gift::factory(),
+        'amount_cents' => -5_000,
+    ])],
+    'a processor with no payment identifier' => ['gifts_processor_pair', fn () => Gift::factory()->create(['processor' => 'stripe'])],
+    'a currency in lower case' => ['gifts_currency_format', fn () => Gift::factory()->create(['currency' => 'usd'])],
+    'a stock gift with no description' => ['gifts_noncash_description', fn () => Gift::factory()->create(['payment_method' => PaymentMethod::Stock])],
+    'a payment method outside the list' => ['gifts_payment_method_check', fn () => DB::table('gifts')->insert([
+        'donor_id' => Constituent::factory()->create()->id,
+        'gift_date' => '2026-03-15',
+        'amount_cents' => 10_000,
+        'tax_deductible_cents' => 10_000,
+        'payment_method' => 'wire',
+    ])],
+    'a designation of zero' => ['gift_designations_amount_nonzero', fn () => GiftDesignation::factory()->create(['amount_cents' => 0])],
+    'a soft credit of zero' => ['soft_credits_amount_nonzero', fn () => SoftCredit::factory()->create(['amount_cents' => 0])],
+    'a number sequence at zero' => ['number_sequences_next_value_positive', fn () => DB::table('number_sequences')->insert(['name' => 'receipt', 'next_value' => 0])],
+    'a receipt with no recipient' => ['receipts_one_recipient', fn () => Receipt::factory()->create(['constituent_id' => null])],
+    'a receipt with two recipients' => ['receipts_one_recipient', fn () => Receipt::factory()->create(['household_id' => Household::factory()])],
+    'an annual statement with no period' => ['receipts_statement_period', fn () => Receipt::factory()->create(['type' => ReceiptType::AnnualStatement])],
+    'an annual statement whose period ends before it starts' => ['receipts_statement_period', fn () => Receipt::factory()->create([
+        'type' => ReceiptType::AnnualStatement,
+        'period_start' => '2026-12-31',
+        'period_end' => '2026-01-01',
+    ])],
+    'an interaction about nothing' => ['interactions_one_subject', fn () => Interaction::factory()->create(['constituent_id' => null])],
+    'an interaction about two records' => ['interactions_one_subject', fn () => Interaction::factory()->create(['household_id' => Household::factory()])],
+]);

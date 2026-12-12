@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\Eloquent\SoftDeletes;
+
 arch()->preset()->php();
 
 arch()->preset()->security();
@@ -16,3 +18,20 @@ arch('code declares strict types')
 arch('debugging calls are not left in the code')
     ->expect(['dd', 'ddd', 'dump', 'ray', 'var_dump', 'print_r'])
     ->not->toBeUsed();
+
+arch('enums are string-backed')
+    ->expect('App\Enums')
+    ->toBeStringBackedEnums();
+
+arch('models are archived, not soft deleted')
+    ->expect('App\Models')
+    ->not->toUseTrait(SoftDeletes::class);
+
+arch('actions and services are final')
+    ->expect(['App\Actions', 'App\Services'])
+    ->classes()
+    ->toBeFinal();
+
+arch('actions and services do not depend on the interface')
+    ->expect(['App\Actions', 'App\Services'])
+    ->not->toUse(['Filament', 'Livewire']);

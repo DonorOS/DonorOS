@@ -1,0 +1,223 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Enums\GiftEntryType;
+use App\Enums\HouseholdRole;
+use App\Enums\ReversalReason;
+use App\Enums\SoftCreditType;
+use App\Models\Address;
+use App\Models\Affiliation;
+use App\Models\Campaign;
+use App\Models\Constituent;
+use App\Models\CustomFieldDefinition;
+use App\Models\EmailAddress;
+use App\Models\ExternalReference;
+use App\Models\Fund;
+use App\Models\Gift;
+use App\Models\GiftDesignation;
+use App\Models\GiftTribute;
+use App\Models\Household;
+use App\Models\PhoneNumber;
+use App\Models\Receipt;
+use App\Models\RecurringPlan;
+use App\Models\SoftCredit;
+use Illuminate\Database\UniqueConstraintViolationException;
+
+it('allows only one of something that must be unique', function (Closure $first) {
+    $second = $first();
+
+    expectDatabaseToRefuse($second, exception: UniqueConstraintViolationException::class);
+})->with([
+    'a primary member in a household' => [function () {
+        $household = Constituent::factory()->create()->household;
+
+        return fn () => Constituent::factory()->inHousehold($household, HouseholdRole::Primary)->create();
+    }],
+    'a primary email address for a constituent' => [function () {
+        $email = EmailAddress::factory()->primary()->create();
+
+        return fn () => EmailAddress::factory()->primary()->create(['constituent_id' => $email->constituent_id]);
+    }],
+    'an email address listed twice for a constituent' => [function () {
+        $email = EmailAddress::factory()->create(['email' => 'elena@example.org']);
+
+        return fn () => EmailAddress::factory()->create(['constituent_id' => $email->constituent_id, 'email' => 'elena@example.org']);
+    }],
+    'a primary phone number for a constituent' => [function () {
+        $phone = PhoneNumber::factory()->primary()->create();
+
+        return fn () => PhoneNumber::factory()->primary()->create(['constituent_id' => $phone->constituent_id]);
+    }],
+    'a primary address for a household' => [function () {
+        $address = Address::factory()->primary()->create();
+
+        return fn () => Address::factory()->primary()->create(['household_id' => $address->household_id]);
+    }],
+    'a primary address of a constituent\'s own' => [function () {
+        $constituent = Constituent::factory()->create();
+        Address::factory()->primary()->ownedBy($constituent)->create();
+
+        return fn () => Address::factory()->primary()->ownedBy($constituent)->create();
+    }],
+    'an affiliation in one role with one organization' => [function () {
+        $affiliation = Affiliation::factory()->create();
+
+        return fn () => Affiliation::factory()->create([
+            'constituent_id' => $affiliation->constituent_id,
+            'organization_id' => $affiliation->organization_id,
+        ]);
+    }],
+    'a soft credit for a constituent on a gift' => [function () {
+        $softCredit = SoftCredit::factory()->create();
+
+        return fn () => SoftCredit::factory()->type(SoftCreditType::Solicitor)->create([
+            'gift_id' => $softCredit->gift_id,
+            'constituent_id' => $softCredit->constituent_id,
+        ]);
+    }],
+    'a tribute on a gift' => [function () {
+        $tribute = GiftTribute::factory()->create();
+
+        return fn () => GiftTribute::factory()->create(['gift_id' => $tribute->gift_id]);
+    }],
+    'a replacement for a gift' => [function () {
+        $original = Gift::factory()->create();
+        Gift::factory()->create(['replaces_gift_id' => $original->id]);
+
+        return fn () => Gift::factory()->create(['replaces_gift_id' => $original->id]);
+    }],
+    'a gift for a processor payment' => [function () {
+        Gift::factory()->create(['processor' => 'stripe', 'processor_payment_id' => 'pi_example_1']);
+
+        return fn () => Gift::factory()->create(['processor' => 'stripe', 'processor_payment_id' => 'pi_example_1']);
+    }],
+    'a recurring plan for a processor subscription' => [function () {
+        RecurringPlan::factory()->create(['processor_subscription_id' => 'sub_example_1']);
+
+        return fn () => RecurringPlan::factory()->create(['processor_subscription_id' => 'sub_example_1']);
+    }],
+    'a receipt with a given number' => [function () {
+        Receipt::factory()->create(['receipt_number' => 1001]);
+
+        return fn () => Receipt::factory()->create(['receipt_number' => 1001]);
+    }],
+    'a fund with a given name' => [function () {
+        Fund::factory()->create(['name' => 'General Fund']);
+
+        return fn () => Fund::factory()->create(['name' => 'General Fund']);
+    }],
+    'a custom field with a given key on one kind of record' => [function () {
+        CustomFieldDefinition::factory()->create(['key' => 'shirt_size']);
+
+        return fn () => CustomFieldDefinition::factory()->create(['key' => 'shirt_size']);
+    }],
+    'a record for an identifier from one source' => [function () {
+        ExternalReference::factory()->create(['external_id' => 'A-1042']);
+
+        return fn () => ExternalReference::factory()->create(['external_id' => 'A-1042']);
+    }],
+]);
+
+it('lets a corrected gift carry the processor payment of the gift it replaces', function () {
+    $original = Gift::factory()->create(['processor' => 'stripe', 'processor_payment_id' => 'pi_example_1']);
+
+    $replacement = Gift::factory()->create([
+        'processor' => 'stripe',
+        'processor_payment_id' => 'pi_example_1',
+        'replaces_gift_id' => $original->id,
+    ]);
+
+    $this->assertModelExists($replacement);
+});
+
+it('refuses to delete a record that financial history refers to', function (Closure $record) {
+    $record = $record();
+
+    expectDatabaseToRefuse(fn () => $record->delete());
+
+    $this->assertModelExists($record);
+})->with([
+    'a donor with a gift' => [fn () => Gift::factory()->create()->donor],
+    'a constituent with a soft credit' => [fn () => SoftCredit::factory()->create()->constituent],
+    'a fund with a designation' => [fn () => GiftDesignation::factory()->create()->fund],
+    'a campaign with a designation' => [function () {
+        $campaign = Campaign::factory()->create();
+        GiftDesignation::factory()->create(['campaign_id' => $campaign->id]);
+
+        return $campaign;
+    }],
+    'a campaign with an appeal beneath it' => [function () {
+        $campaign = Campaign::factory()->create();
+        Campaign::factory()->childOf($campaign)->create();
+
+        return $campaign;
+    }],
+    'a household with a member' => [fn () => Constituent::factory()->create()->household],
+    'a household a receipt was issued to' => [function () {
+        $household = Household::factory()->create();
+        Receipt::factory()->forHousehold($household)->create();
+
+        return $household;
+    }],
+    'a gift with a receipt' => [function () {
+        $gift = Gift::factory()->create();
+        Receipt::factory()->create()->gifts()->attach($gift);
+
+        return $gift;
+    }],
+    'a gift that another entry reverses' => [function () {
+        $gift = Gift::factory()->create();
+        Gift::factory()->create([
+            'entry_type' => GiftEntryType::Reversal,
+            'reverses_gift_id' => $gift->id,
+            'reversal_reason' => ReversalReason::EntryError,
+            'amount_cents' => -5_000,
+        ]);
+
+        return $gift;
+    }],
+    'a gift that another entry replaces' => [function () {
+        $gift = Gift::factory()->create();
+        Gift::factory()->create(['replaces_gift_id' => $gift->id]);
+
+        return $gift;
+    }],
+]);
+
+it('removes a constituent\'s contact points with the constituent', function () {
+    $constituent = Constituent::factory()->create();
+    EmailAddress::factory()->create(['constituent_id' => $constituent->id]);
+    PhoneNumber::factory()->create(['constituent_id' => $constituent->id]);
+    Address::factory()->ownedBy($constituent)->create();
+    Affiliation::factory()->create(['constituent_id' => $constituent->id]);
+
+    $constituent->delete();
+
+    $this->assertDatabaseCount('email_addresses', 0);
+    $this->assertDatabaseCount('phone_numbers', 0);
+    $this->assertDatabaseCount('addresses', 0);
+    $this->assertDatabaseCount('affiliations', 0);
+});
+
+it('removes a draft gift\'s designations, soft credits, and tribute with the draft', function () {
+    $draft = Gift::factory()->create();
+    GiftDesignation::factory()->create(['gift_id' => $draft->id]);
+    SoftCredit::factory()->create(['gift_id' => $draft->id]);
+    GiftTribute::factory()->create(['gift_id' => $draft->id]);
+
+    $draft->delete();
+
+    $this->assertDatabaseCount('gift_designations', 0);
+    $this->assertDatabaseCount('soft_credits', 0);
+    $this->assertDatabaseCount('gift_tributes', 0);
+});
+
+it('keeps a tribute when its honoree\'s record is deleted', function () {
+    $honoree = Constituent::factory()->create();
+    $tribute = GiftTribute::factory()->create(['honoree_name' => 'Rosa Morales', 'honoree_constituent_id' => $honoree->id]);
+
+    $honoree->delete();
+
+    $this->assertDatabaseHas('gift_tributes', ['id' => $tribute->id, 'honoree_name' => 'Rosa Morales', 'honoree_constituent_id' => null]);
+});
