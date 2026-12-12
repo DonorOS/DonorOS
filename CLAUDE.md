@@ -103,7 +103,7 @@ Use the services in `App\Services\Giving` and `App\Services\Receipts`. They foll
 ## Branding and attribution
 
 - The product is branded DonorOS only. Interface footers, documentation, email and PDF templates, and the setup wizard carry no other brand.
-- The logo is a wordmark: "Donor" with a green OS chip. Its files are in `public/brand`: `donoros-logo.svg` for light surfaces, `donoros-logo-dark-bg.svg` for dark ones, and one-color black and white versions for print and for photographs. The icon, a "D" with the chip, is there too, and the favicons are in `public`.
+- The logo is a wordmark: "Donor" with a green OS chip. Its files are in `public/brand`: `donoros-logo.svg` for light surfaces, `donoros-logo-dark-bg.svg` for dark ones, and one-color black and white versions for print and for photographs. The icon is there too: the "D" of the wordmark with the chip level with its cap height, on a dark tile (`#0B0F0E`). The favicons are in `public`, drawn for 16 and 32 pixels with a chip that carries no lettering.
 - Use the files as they are. Do not redraw or recolor the logo, set it in type, or add effects to it. Keep clear space the height of the chip on every side. Below 120 pixels wide, use the icon.
 - The brand colors are Ink `#111111`, Emerald `#0E9A67` on light surfaces, Bright Emerald `#2BC48A` on dark ones, Obsidian `#0F1412`, and Mist `#F6F7F5`. The interface carries them as the `ink` and `rail` tokens, the `success` role, and the dark canvas.
 - Copyright notices name `DonorOS Contributors`, as `LICENSE` does.
