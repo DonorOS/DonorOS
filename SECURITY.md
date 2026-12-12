@@ -49,7 +49,8 @@ DonorOS has not yet had a stable release. Security fixes are applied to the `mai
 | Unauthenticated access to the workspace | Every page requires sign-in. There is no public registration. Passwords are hashed, sign-in attempts are rate limited, and forms are protected against request forgery. |
 | Staff acting beyond their role | *Planned.* Role-based permissions. Until they ship, every account has full access, so create accounts only for trusted staff. |
 | Exposure of payment data | DonorOS never receives card or bank account numbers. See the payment data policy below. |
-| Tampering with financial records | *Planned.* Posted gifts form an immutable ledger. Corrections are recorded as new entries, not edits. |
+| Forged or repeated payment notifications | A webhook is verified against the gateway's signing secret before its body is read, and a request that fails is refused. Each event is recorded under the gateway's identifier before it is applied, so one delivered twice changes nothing. |
+| Tampering with financial records | Posted gifts form an immutable ledger. Corrections are recorded as new entries, not edits, and PostgreSQL refuses a change to a posted gift. |
 | Leakage to third parties | Fonts, avatars, and other assets are served by the application itself. *Planned:* AI features are optional, off by default, and use the organization's own API key. |
 | Compromise of the deployment | The container runs as an unprivileged user. Secrets are supplied through the environment and are never built into the image. |
 | Vulnerable or malicious dependencies | Dependencies are locked. Every change is checked by static analysis, automated tests, and architecture rules that reject unsafe functions. |
@@ -60,9 +61,11 @@ Anyone who hosts DonorOS is responsible for TLS, network access to the database,
 
 ## Payment data policy
 
-DonorOS is designed to stay out of PCI DSS scope. Payment features are not built yet; this policy binds all future work.
+DonorOS is designed to stay out of PCI DSS scope. This policy binds all payment work.
 
 - DonorOS never stores, processes, logs, or transmits card numbers, security codes, or bank account numbers.
-- Payment details are entered into fields hosted by the payment gateway, so they travel from the donor's browser directly to the gateway. Stripe is the first supported gateway.
+- Payment details are entered into pages and fields hosted by the payment gateway, so they travel from the donor's browser directly to the gateway. Stripe is the first supported gateway.
 - DonorOS stores only the tokens and identifiers that the gateway issues.
+- The gateway's secret key and webhook signing secret are read from the environment and are never stored in the database.
+- The body of a webhook is not stored. DonorOS keeps a hash of it and reads the event back from the gateway if it must be applied again.
 - Contributions that would bring cardholder data into the application will not be accepted.

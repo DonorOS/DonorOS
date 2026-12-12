@@ -7,7 +7,7 @@
 
 DonorOS is an open-source CRM for nonprofits. It gives small and mid-sized organizations, and the agencies that support them, a fast and focused place to manage the people who give and the gifts they make. It is MIT-licensed and can be self-hosted.
 
-**Status:** early development. The workspace covers constituents and households, gift entry and the gift ledger, campaigns and funds, and pinned views with CSV export. Online payments, receipts, and data import are not yet built, and DonorOS is not ready for production use.
+**Status:** early development. The workspace covers constituents and households, gift entry and the gift ledger, batch entry of checks, tax receipts and annual giving statements, online gifts through Stripe, campaigns and funds, and pinned views with CSV export. Data import, roles and permissions, and guided setup are not yet built, and DonorOS is not ready for production use.
 
 ## Principles
 
@@ -67,6 +67,12 @@ docker compose exec app php artisan make:filament-user
 Open <http://localhost:8000>. On each start, the application container applies pending migrations and caches configuration, routes, and views. The image runs as an unprivileged user and reports its health at `/up`.
 
 To serve DonorOS behind a reverse proxy or load balancer that terminates TLS, set `APP_URL` to the public address and `TRUSTED_PROXIES` to the proxy's addresses or CIDR ranges, separated by commas. `*` trusts whichever host connects, which is safe only when the application cannot be reached except through the proxy. Until `TRUSTED_PROXIES` is set, forwarded headers are ignored.
+
+## Email and payments
+
+Receipts and statements are sent with the mailer set in `.env`. The default, `log`, writes each message to the log instead of sending it. Set the `MAIL_*` values to send. Bulk receipts are issued by the queue worker, which `composer run dev` and the Compose stack both run.
+
+To record online gifts, set `STRIPE_SECRET` and `STRIPE_WEBHOOK_SECRET` in `.env`, and add `/webhooks/stripe` at your public address as a webhook endpoint in Stripe. Settings shows the endpoint, the events to send, whether the connection works, and what each event came to. One-time gifts, recurring gifts, failed payments, and refunds are recorded as they are reported. DonorOS runs without Stripe until these are set.
 
 ## Quality checks
 

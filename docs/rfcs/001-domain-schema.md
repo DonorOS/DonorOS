@@ -56,15 +56,15 @@ The design draws on the published data models and API schemas of several widely 
 
 ## Schema overview
 
-Twenty-four tables in five groups:
+Twenty-six tables in five groups:
 
 | Group | Tables |
 | --- | --- |
 | Identity | `households`, `constituents`, `email_addresses`, `phone_numbers`, `addresses`, `affiliations` |
 | Ledger | `funds`, `campaigns`, `gifts`, `gift_designations`, `soft_credits`, `gift_tributes` |
 | Commitments | `pledges`, `recurring_plans`, `gift_batches` |
-| Records | `receipts`, `gift_receipt`, `number_sequences`, `interactions` |
-| Supporting | `tags`, `taggables`, `custom_field_definitions`, `external_references`, `organization_settings` |
+| Records | `receipts`, `gift_receipt`, `receipt_runs`, `number_sequences`, `interactions` |
+| Supporting | `tags`, `taggables`, `custom_field_definitions`, `external_references`, `organization_settings`, `payment_webhook_events` |
 
 ### People
 
@@ -160,7 +160,7 @@ erDiagram
     }
 ```
 
-Not drawn: gift interactions, attribution links to `users`, the default fund and campaign on pledges and recurring plans, and the tables without foreign keys (`custom_field_definitions`, `external_references`, `number_sequences`).
+Not drawn: gift interactions, attribution links to `users`, receipt runs, the default fund and campaign on pledges, recurring plans, batches, and the organization's settings, and the tables without foreign keys (`custom_field_definitions`, `external_references`, `number_sequences`, `payment_webhook_events`).
 
 ## 1. Constituents and households
 
@@ -686,7 +686,7 @@ A reversal carries its original's `pledge_id`, so a refunded installment reopens
 | `next_charge_on` | `date` | yes | | Next expected charge |
 | `failure_count` | `integer` | no | `0` | Consecutive failed charges since the last success |
 | `last_failed_at` | `timestamptz` | yes | | |
-| `last_failure_reason` | `varchar(255)` | yes | | The processor's decline code or message |
+| `last_failure_reason` | `varchar(255)` | yes | | What the processor reported: its decline code or message, or when it will try again |
 | `canceled_at` | `timestamptz` | yes | | |
 
 - Checks: `amount_cents > 0`; `failure_count >= 0`; `processor` and `processor_subscription_id` are both set or both null.
@@ -702,6 +702,8 @@ A reversal carries its original's `pledge_id`, so a refunded installment reopens
 
 Each successful charge becomes a posted gift with `recurring_plan_id` set. A success resets `failure_count`. The stewardship queue is the set of plans in `past_due` or `failed`, most recent failure first. A plan without a processor records an expectation, such as a donor who mails a check each month.
 
+A plan with a processor is kept by the gateway's events (section 6). The first paid charge of a subscription creates the plan, and no plan exists before money has been received.
+
 ### `gift_batches`
 
 | Column | Type | Null | Default | Notes |
@@ -710,6 +712,10 @@ Each successful charge becomes a posted gift with `recurring_plan_id` set. A suc
 | `currency` | `char(3)` | no | `USD` | Every gift in the batch uses it |
 | `expected_count` | `integer` | yes | | Number of gifts on the tally sheet |
 | `expected_total_cents` | `bigint` | yes | | Total on the tally sheet |
+| `deposit_date` | `date` | yes | | The day the batch goes to the bank. The gift date offered for each entry |
+| `default_payment_method` | `enum` | no | `check` | The values of `gifts.payment_method`. Offered for each entry |
+| `default_fund_id` | `bigint` | yes | | FK `funds`, restrict. Offered for each entry |
+| `default_campaign_id` | `bigint` | yes | | FK `campaigns`, restrict. Offered for each entry |
 | `status` | `enum` | no | `open` | `open`, `closed`, `posted` |
 | `closed_at` | `timestamptz` | yes | | |
 | `closed_by` | `bigint` | yes | | FK `users`, restrict |
@@ -726,6 +732,10 @@ Each successful charge becomes a posted gift with `recurring_plan_id` set. A suc
 | `posted` | Every gift in the batch is posted |
 
 A batch can be closed only when the count and total of its draft gifts equal the expected values. Posting re-checks the balance and posts every gift in one transaction, so a batch is never partly posted. Closing and posting are separate steps so that one person can key a batch and another can post it.
+
+The expected count and total are optional. A batch with neither balances by definition. A batch whose entries differ from its expected values is posted only when the person posting has seen the difference and accepted it: `PostGiftBatchAction` takes that acceptance as an argument, and refuses without it. An empty batch is never posted.
+
+The defaults are offered for each new entry and stored on none: every draft gift carries its own date, payment method, and designation. Each entry is saved as a draft gift as it is keyed, so nothing is held only in the browser.
 
 ## 5. Receipts, tributes, interactions, tags, custom fields, and external references
 
@@ -753,9 +763,12 @@ A receipt is a numbered record of something sent to a donor. It stores what was 
 | `voided_at` | `timestamptz` | yes | | |
 | `void_reason` | `varchar(255)` | yes | | |
 | `replaces_receipt_id` | `bigint` | yes | | FK `receipts`, restrict. Unique |
+| `receipt_run_id` | `bigint` | yes | | FK `receipt_runs`, restrict. The bulk run that issued it |
+| `emailed_to` | `varchar(255)` | yes | | The address it was last sent to |
+| `emailed_at` | `timestamptz` | yes | | When it was last sent |
 
-- Checks: exactly one of `constituent_id` and `household_id` is set; an annual statement has a period.
-- Indexes: `(constituent_id)`, `(household_id)`.
+- Checks: exactly one of `constituent_id` and `household_id` is set; an annual statement has a period; `emailed_to` and `emailed_at` are both set or both null.
+- Indexes: `(constituent_id)`, `(household_id)`, `(receipt_run_id)`.
 
 Rules:
 
@@ -763,8 +776,37 @@ Rules:
 - A receipt is not edited. If its gift is reversed or it was issued in error, it is voided, and a corrected receipt is a new row that `replaces` it.
 - Receipts are issued for posted gifts only, to the hard-credited donor or their household. A thank-you to a soft-credited person is logged as an interaction.
 - An annual statement to a household lists the gifts of every member.
+- The issuing action builds the snapshot and renders `body_html` from it inside its own transaction, so the document and the record cannot differ. A PDF is produced from `body_html` when it is asked for and is not stored.
+- A receipt is issued only once the organization has a legal name and an EIN, because a letter without them does not substantiate a gift.
+- A gift has one single-gift receipt in force, and a recipient has one statement in force for a period. Another is issued by voiding the first, which keeps both rows.
+- A statement covers a calendar year, which is the donor's tax year, whatever the organization's fiscal year.
+- A receipt is emailed only to a constituent who has an email address and has not asked for no email, and printed only for one who has a mailing address and has not asked for no mail. A recipient who can be reached neither way is held back and listed with the reason.
 
 Storing the rendered document in the database keeps one thing to back up. The cost is row size, which PostgreSQL compresses.
+
+### `receipt_runs`
+
+A run issues many receipts at once: for a posted batch, for every gift that has none, or as year-end statements. It is worked on the queue, and its row is what the page shows while it runs and afterwards.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `type` | `enum` | no | | `batch`, `unacknowledged`, `annual_statements` |
+| `gift_batch_id` | `bigint` | yes | | FK `gift_batches`, restrict. Set for a batch run |
+| `tax_year` | `smallint` | yes | | Set for a run of statements |
+| `status` | `enum` | no | `queued` | `queued`, `running`, `finished`, `failed` |
+| `recipient_count` | `integer` | no | `0` | Recipients the run set out to reach |
+| `issued_count` | `integer` | no | `0` | Receipts issued |
+| `emailed_count` | `integer` | no | `0` | Of those, sent by email |
+| `print_count` | `integer` | no | `0` | Of those, to be printed and mailed |
+| `held_count` | `integer` | no | `0` | Recipients held back |
+| `failed_count` | `integer` | no | `0` | Recipients whose receipt could not be issued |
+| `exceptions` | `jsonb` | no | `[]` | Each recipient held back or failed, with the reason |
+| `created_by` | `bigint` | yes | | FK `users`, restrict |
+| `started_at`, `finished_at` | `timestamptz` | yes | | |
+
+- Checks: `gift_batch_id` is set exactly for a batch run and `tax_year` exactly for a run of statements; no count is negative.
+
+Each receipt of a run is issued in its own transaction, so one recipient who cannot be receipted does not stop the rest. A run can be started again: a gift or a recipient that already has a receipt in force is passed over. In a year-end run, a household of two or more people receives one joint statement, unless one of them already has a statement of their own for that year. The receipts of a run that are to be printed are downloaded as one PDF.
 
 ### `gift_receipt`
 
@@ -900,15 +942,84 @@ Two identifiers stay on their own rows as typed columns: `gifts.processor_paymen
 | `fiscal_year_start_month` | `smallint` | no | `1` | `1` to `12` |
 | `currency` | `char(3)` | no | `USD` | The base currency for dashboards and goals |
 | `annual_goal_cents` | `bigint` | yes | | The fundraising goal for a fiscal year, in the base currency |
+| `default_fund_id` | `bigint` | yes | | FK `funds`, restrict. Where a gift goes when nothing names a fund |
+| `legal_name` | `varchar(255)` | yes | | The name the organization is registered under, as a receipt states it |
+| `ein` | `char(9)` | yes | | The employer identification number, stored as nine digits |
+| `address_line1`, `address_line2` | `varchar(255)` | yes | | The organization's mailing address |
+| `city` | `varchar(120)` | yes | | |
+| `region` | `varchar(64)` | yes | | |
+| `postal_code` | `varchar(20)` | yes | | |
+| `country` | `char(2)` | no | `US` | ISO 3166-1 alpha-2 |
+| `contact_email` | `varchar(255)` | yes | | Printed on receipts for a donor's questions |
+| `contact_phone` | `varchar(32)` | yes | | |
+| `receipt_disclosure` | `text` | yes | | The statement about goods and services. Null uses the standard wording |
+| `signer_name`, `signer_title` | `varchar(255)` | yes | | Who signs a receipt |
+| `receipt_closing` | `text` | yes | | A closing note printed on every receipt |
 | `created_at`, `updated_at` | `timestamptz` | yes | | |
 
-- Checks: `id = 1`; the month is from 1 to 12; the currency is three letters in upper case; the goal is null or greater than zero.
+- Checks: `id = 1`; the month is from 1 to 12; the currency is three letters in upper case; the goal is null or greater than zero; the EIN is null or nine digits; the country is two letters in upper case.
 
 One database holds one organization (decision 5), so its settings are one row. The check on `id` keeps it to one. Until the row is saved, the application reads defaults: the application's name, a fiscal year that starts in January, and no goal. Dashboards and pinned views measure "this year" as the fiscal year these settings describe.
 
+A receipt copies the organization's details into its snapshot when it is issued, so a later change to these settings alters no receipt already sent. Credentials are not settings: a gateway's keys stay in the environment and are never stored in the database.
+
+## 6. Gateway payments and webhook events
+
+A payment gateway takes the payment and reports it. DonorOS records what is reported and never handles a card or bank account number. The gateway is reached through the `PaymentGateway` contract, which turns each provider's events into the same few notifications: a payment succeeded, an installment was paid, an installment failed, a subscription changed, or a payment was returned. Stripe is the first driver.
+
+### `payment_webhook_events`
+
+One row for each event a gateway delivers. It is the record that makes delivery safe to repeat, and the activity log shown in Settings.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `provider` | `varchar(32)` | no | | Such as `stripe` |
+| `external_event_id` | `varchar(255)` | no | | The gateway's identifier for the event |
+| `type` | `varchar(120)` | no | | The gateway's name for the event |
+| `livemode` | `boolean` | no | `false` | Whether the event is from live payments |
+| `status` | `enum` | no | `received` | `received`, `processed`, `skipped`, `failed` |
+| `payload_hash` | `char(64)` | no | | SHA-256 of the body as delivered |
+| `summary` | `varchar(255)` | yes | | What the event came to, in a sentence |
+| `error` | `text` | yes | | Why it failed, in words safe to show |
+| `attempts` | `integer` | no | `0` | Times the event has been worked |
+| `received_at` | `timestamptz` | no | | |
+| `processed_at` | `timestamptz` | yes | | |
+
+- Checks: `attempts >= 0`; `processed_at` is set exactly when the status is `processed` or `skipped`.
+- Indexes: unique `(provider, external_event_id)`; `(status, received_at)`.
+
+| Status | Meaning |
+| --- | --- |
+| `received` | Recorded and not yet worked |
+| `processed` | Something was recorded in DonorOS |
+| `skipped` | There was nothing to record, and the summary says why |
+| `failed` | It could not be applied. The error says why, and it can be retried |
+
+The body of an event is not stored. It can hold a donor's name, email address, and billing details, and the gateway keeps it. A retry reads the event back from the gateway by its identifier.
+
+### Receiving an event
+
+1. The signature is verified against the gateway's signing secret before anything in the body is read. A request that fails is refused and leaves no row.
+2. The event is inserted under `(provider, external_event_id)`. The unique index makes a second delivery find the first row and add none.
+3. The row is locked and the event is applied in a transaction of its own. What it changes is kept whole or not at all, and the row records the outcome either way. A delivery that finds the row `processed` or `skipped` changes nothing.
+4. A rule that refuses the event is a matter for a person: the row is marked `failed`, the gateway is answered with success, and staff retry it from Settings once the cause is fixed. Any other failure is answered with an error, so that the gateway delivers the event again.
+
+The ledger is guarded a second time. A gift carries the gateway's identifier for its payment, which the unique index on `gifts (processor, processor_payment_id)` holds to one gift, so two different events that report one payment record it once. If both are applied at the same moment, the index refuses the second, which is answered with an error and finds the payment recorded when it is delivered again.
+
+A gateway does not promise the order of its events. A failed charge that is reported after the same charge was paid changes nothing, and a plan that is canceled is not reopened by an earlier event that arrives late.
+
+### What each payment becomes
+
+- **A one-time payment** is recorded and posted as a gift by `RecordGiftAction`, under the payment's identifier. Each payment is recorded from one event: a hosted checkout from its session, a subscription charge from its invoice, and any other payment from the payment itself.
+- **A subscription charge** is posted as a gift of its recurring plan, under the invoice's identifier. The first creates the plan. A plan whose fund has since been archived gives to the default fund.
+- **A failed charge** marks the plan `past_due` while the gateway will try again, and `failed` once it will not. A subscription that changes brings the plan's status, amount, and schedule with it.
+- **A refund or a lost dispute** is a reversal by `ReverseGiftAction`, with reason `refund` or `chargeback`. A refund is reported as the total refunded so far, so the part the ledger does not yet show is reversed, and never more than still stands. The reversal carries an identifier of its own.
+
+The donor is the constituent who holds the gateway's customer identifier as an external reference, or failing that an active constituent with the payment's email address, or failing that a new individual. The fund and campaign are the ones the payment names in its metadata as `fund_id` and `campaign_id`. A payment that names no fund, or one that is archived, goes to the organization's default fund, and the event's summary says so. The gateway's other identifiers for a payment are kept as external references on the gift.
+
 ## Eloquent relationship map
 
-Models live in `App\Models`, one per table except the two pivots and `number_sequences`.
+Models live in `App\Models`, one per table except the two pivots and `number_sequences`. `PaymentWebhookEvent` has no relationships: it names records only in its summary.
 
 | Model | Relationship | Type | Related |
 | --- | --- | --- | --- |
@@ -944,8 +1055,13 @@ Models live in `App\Models`, one per table except the two pivots and `number_seq
 | `RecurringPlan` | `constituent`, `fund`, `campaign`, `pledge` | BelongsTo | `Constituent`, `Fund`, `Campaign`, `Pledge` |
 | | `gifts` | HasMany | `Gift` |
 | `GiftBatch` | `gifts` | HasMany | `Gift` |
-| `Receipt` | `constituent`, `household`, `replaces` | BelongsTo | `Constituent`, `Household`, `Receipt` |
+| | `defaultFund`, `defaultCampaign` | BelongsTo | `Fund`, `Campaign` |
+| `Receipt` | `constituent`, `household`, `replaces`, `run` | BelongsTo | `Constituent`, `Household`, `Receipt`, `ReceiptRun` |
+| | `replacedBy` | HasOne | `Receipt` (`replaces_receipt_id`) |
 | | `gifts` | BelongsToMany | `Gift` through `gift_receipt` |
+| `ReceiptRun` | `batch`, `createdBy` | BelongsTo | `GiftBatch`, `User` |
+| | `receipts` | HasMany | `Receipt` |
+| `OrganizationSetting` | `defaultFund` | BelongsTo | `Fund` |
 | `Interaction` | `constituent`, `household`, `gift` | BelongsTo | `Constituent`, `Household`, `Gift` |
 | | `assignee`, `author` | BelongsTo | `User` (`assigned_to`, `created_by`) |
 | `Tag` | `constituents`, `households`, `gifts` | MorphedByMany | `Constituent`, `Household`, `Gift` |
@@ -979,6 +1095,9 @@ Each is a string-backed enum in `App\Enums`, cast on its model.
 | `GiftBatchStatus` | `open`, `closed`, `posted` |
 | `ReceiptType` | `single_gift`, `annual_statement` |
 | `DeliveryMethod` | `email`, `pdf_print`, `letter` |
+| `ReceiptRunType` | `batch`, `unacknowledged`, `annual_statements` |
+| `ReceiptRunStatus` | `queued`, `running`, `finished`, `failed` |
+| `WebhookEventStatus` | `received`, `processed`, `skipped`, `failed` |
 | `InteractionType` | `call`, `email`, `meeting`, `note`, `task` |
 | `CustomFieldEntity` | `constituent`, `household`, `gift` |
 | `CustomFieldType` | `text`, `number`, `boolean`, `date`, `select`, `multi_select` |
@@ -1090,13 +1209,14 @@ The schema, both triggers, and every query in this RFC were run against PostgreS
 These belong to version 1 or soon after, and each needs its own design. None requires restructuring the tables above.
 
 - Accounting export, period locking, and an explicit accounting date.
-- The rest of the organization's settings: legal name, tax identifier, time zone, and default fund.
+- The organization's time zone.
 - Roles and permissions.
 - A history of changes to records outside the ledger, such as who changed an address.
 - A stored installment schedule for pledges, and pledges as receivables.
 - Relationships between two people outside a household.
 - Deliverability of contact points: bounced email, returned mail, and seasonal date ranges for addresses.
-- A log of gateway events and payment attempts.
+- A history of each attempt to charge a recurring plan, with the gateway's decline code.
+- Receipt wording for organizations that are not 501(c)(3) public charities, and for donors outside the United States.
 - Name search indexes.
 
 ## Decisions
@@ -1159,3 +1279,7 @@ Changes made to the accepted design after it was implemented. The sections above
 | --- | --- | --- |
 | 2026-12-12 | The memo of a posted gift can be edited. The memo of a reversal stays frozen. | The memo is an internal note that staff correct and add to. It reaches neither the accounting system nor a receipt. |
 | 2026-12-12 | Added `organization_settings`. | The Home page measures revenue against an annual goal for the organization's fiscal year, and both must be editable. |
+| 2026-12-12 | Added a deposit date and entry defaults to `gift_batches`. The expected count and total are optional, and a batch that differs from them is posted only with the difference accepted. | Checks are keyed quickly against one deposit, and a tally sheet is not always to hand. The person posting decides about a difference they have seen. |
+| 2026-12-12 | Added the organization's legal name, EIN, address, contact details, receipt wording, signer, and default fund to `organization_settings`. | A receipt must state who the organization is, and a gift that names no fund needs somewhere to go. |
+| 2026-12-12 | A receipt is rendered by the action that issues it and is refused without a legal name and an EIN. One receipt is in force for a gift, and one statement for a recipient and period. Added `receipt_run_id`, `emailed_to`, and `emailed_at` to `receipts`, and the `receipt_runs` table. | Receipts are issued in bulk on the queue, a run must be safe to start again, and staff need to see what was sent and what was held back. |
+| 2026-12-12 | Added `payment_webhook_events` and section 6. | A gateway delivers an event more than once. Recording each under its identifier before it is applied keeps the ledger to one gift for each payment. |
