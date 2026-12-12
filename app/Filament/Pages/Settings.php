@@ -7,13 +7,23 @@ namespace App\Filament\Pages;
 use App\Actions\Organization\Data\ReceiptSettingsData;
 use App\Actions\Organization\UpdateOrganizationSettingsAction;
 use App\Actions\Organization\UpdateReceiptSettingsAction;
+use App\Actions\Payments\RetryWebhookEventAction;
+use App\Contracts\Payments\Data\GivingLinkRequest;
+use App\Contracts\Payments\PaymentGateway;
+use App\Enums\RecurringFrequency;
+use App\Enums\WebhookEventStatus;
+use App\Exceptions\GatewayUnavailableException;
 use App\Exceptions\InvariantViolationException;
 use App\Filament\Forms\MoneyInput;
+use App\Models\Campaign;
 use App\Models\Fund;
+use App\Models\PaymentWebhookEvent;
 use App\Services\Organization\OrganizationSettingsService;
+use App\Services\Payments\PaymentActivityService;
 use App\Services\Receipts\ReceiptRenderService;
 use BackedEnum;
 use Carbon\CarbonImmutable;
+use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -23,12 +33,14 @@ use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\View as ViewComponent;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\DB;
 
 /**
  * The organization's settings: its profile, which the Home page measures
- * revenue against, and what its receipts say about it.
+ * revenue against, what its receipts say about it, and how the payment
+ * gateway is connected.
  */
 final class Settings extends Page
 {
@@ -44,6 +56,11 @@ final class Settings extends Page
 
     /** @var array<string, mixed>|null */
     public ?array $data = [];
+
+    /**
+     * The giving link that was just created, shown until the page is left.
+     */
+    public ?string $givingLinkUrl = null;
 
     public function mount(OrganizationSettingsService $settings): void
     {
@@ -164,6 +181,127 @@ final class Settings extends Page
                             ->columnSpanFull(),
                     ]),
             ]);
+    }
+
+    /**
+     * Ask the gateway whether its credentials work, and say what it answered.
+     */
+    public function testConnectionAction(): Action
+    {
+        return Action::make('testConnection')
+            ->label('Test connection')
+            ->color('gray')
+            ->action(function (PaymentGateway $gateway): void {
+                $check = $gateway->testConnection();
+
+                Notification::make()
+                    ->title($check->ok ? 'The connection works' : 'Not connected')
+                    ->body($check->message)
+                    ->color($check->ok ? 'success' : 'warning')
+                    ->icon($check->ok ? Heroicon::OutlinedCheckCircle : Heroicon::OutlinedExclamationTriangle)
+                    ->send();
+            });
+    }
+
+    /**
+     * Work a failed event again. It is read back from the gateway, and an
+     * event that has since been dealt with is left alone.
+     */
+    public function retryEventAction(): Action
+    {
+        return Action::make('retryEvent')
+            ->label('Retry')
+            ->link()
+            ->size('sm')
+            ->action(function (array $arguments, RetryWebhookEventAction $retry): void {
+                $event = PaymentWebhookEvent::query()->whereKey($arguments['event'] ?? null)->firstOrFail();
+
+                try {
+                    $event = $retry->handle($event)->event;
+                } catch (InvariantViolationException $exception) {
+                    Notification::make()->warning()->title('The event could not be retried')->body($exception->getMessage())->send();
+
+                    return;
+                }
+
+                match ($event->status) {
+                    WebhookEventStatus::Processed => Notification::make()->success()->title('Event processed')->body($event->summary)->send(),
+                    WebhookEventStatus::Skipped => Notification::make()->info()->title('Nothing to record')->body($event->summary)->send(),
+                    default => Notification::make()->warning()->title('The event failed again')->body($event->error)->send(),
+                };
+            });
+    }
+
+    /**
+     * Create a page at the gateway where a donor can give to a fund. Its
+     * gifts arrive as events and are recorded on their own.
+     */
+    public function createGivingLinkAction(): Action
+    {
+        return Action::make('createGivingLink')
+            ->label('Create a giving link')
+            ->color('gray')
+            ->visible(fn (PaymentGateway $gateway): bool => $gateway->mode()->isConfigured())
+            ->modalWidth(Width::Large)
+            ->modalHeading('Create a giving link')
+            ->modalDescription('The gateway hosts the page and takes the payment. A gift made there is recorded here on its own, to the fund you choose.')
+            ->modalSubmitActionLabel('Create link')
+            ->schema([
+                MoneyInput::make('amount')
+                    ->required(),
+                Select::make('frequency')
+                    ->options(RecurringFrequency::class)
+                    ->placeholder('One time'),
+                Select::make('fund_id')
+                    ->label('Fund')
+                    ->options(fn (): array => Fund::query()->active()->orderBy('name')->pluck('name', 'id')->all())
+                    ->default(fn (OrganizationSettingsService $settings): ?int => $settings->current()->default_fund_id)
+                    ->required(),
+                Select::make('campaign_id')
+                    ->label('Campaign')
+                    ->options(fn (): array => Campaign::query()->active()->orderBy('name')->pluck('name', 'id')->all()),
+            ])
+            ->action(function (array $data, Action $action, PaymentGateway $gateway, OrganizationSettingsService $settings): void {
+                $frequency = $data['frequency'] ?? null;
+
+                try {
+                    $link = $gateway->createGivingLink(new GivingLinkRequest(
+                        amountCents: (int) $data['amount'],
+                        currency: $settings->currency(),
+                        fund: Fund::query()->active()->whereKey($data['fund_id'])->firstOrFail(),
+                        campaign: blank($data['campaign_id'] ?? null) ? null : Campaign::query()->active()->whereKey($data['campaign_id'])->firstOrFail(),
+                        frequency: match (true) {
+                            $frequency instanceof RecurringFrequency => $frequency,
+                            blank($frequency) => null,
+                            default => RecurringFrequency::from((string) $frequency),
+                        },
+                    ));
+                } catch (GatewayUnavailableException $exception) {
+                    Notification::make()->warning()->title('The link could not be created')->body($exception->getMessage())->send();
+
+                    $action->halt();
+
+                    return;
+                }
+
+                $this->givingLinkUrl = $link->url;
+
+                Notification::make()->success()->title('Giving link created')->body('Copy it from Payments and integrations.')->send();
+            });
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getViewData(): array
+    {
+        $payments = app(PaymentActivityService::class);
+
+        return [
+            'gateway' => $payments->status(),
+            'events' => $payments->recent(),
+            'failedEvents' => $payments->failedCount(),
+        ];
     }
 
     public function save(UpdateOrganizationSettingsAction $update, UpdateReceiptSettingsAction $updateReceipts): void

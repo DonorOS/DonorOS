@@ -40,6 +40,7 @@ use App\Enums\RecurringPlanStatus;
 use App\Enums\ReversalReason;
 use App\Enums\SoftCreditType;
 use App\Enums\TributeType;
+use App\Enums\WebhookEventStatus;
 use App\Models\Address;
 use App\Models\Affiliation;
 use App\Models\Campaign;
@@ -52,11 +53,13 @@ use App\Models\Gift;
 use App\Models\GiftBatch;
 use App\Models\Household;
 use App\Models\Interaction;
+use App\Models\PaymentWebhookEvent;
 use App\Models\PhoneNumber;
 use App\Models\Pledge;
 use App\Models\RecurringPlan;
 use App\Models\Tag;
 use App\Models\User;
+use App\Services\Money\MoneyService;
 use App\Services\Receipts\Data\ReceiptDocument;
 use App\Services\Receipts\ReceiptDocumentService;
 use Carbon\CarbonImmutable;
@@ -209,6 +212,8 @@ class DemoNonprofitSeeder extends Seeder
 
     private int $payments = 0;
 
+    private int $webhookEvents = 0;
+
     public function __construct(
         private readonly CreateConstituentAction $createConstituent,
         private readonly RecordGiftAction $recordGift,
@@ -221,6 +226,7 @@ class DemoNonprofitSeeder extends Seeder
         private readonly UpdateOrganizationSettingsAction $updateOrganizationSettings,
         private readonly UpdateReceiptSettingsAction $updateReceiptSettings,
         private readonly ManageGiftBatchAction $manageGiftBatch,
+        private readonly MoneyService $money,
     ) {}
 
     /**
@@ -254,6 +260,7 @@ class DemoNonprofitSeeder extends Seeder
             $this->seedReceipts();
             $this->seedInteractions();
             $this->seedLabels();
+            $this->seedWebhookActivity();
         });
     }
 
@@ -1481,6 +1488,73 @@ class DemoNonprofitSeeder extends Seeder
             'completed_at' => $completedAt,
             'created_by' => $this->staff->id,
         ]));
+    }
+
+    /**
+     * What the payment gateway reported lately, for the activity log in
+     * Settings: the latest monthly gifts, the payments that failed, an event
+     * with nothing to record, and one that is waiting for a person.
+     */
+    private function seedWebhookActivity(): void
+    {
+        $latest = Gift::query()
+            ->posted()
+            ->whereNotNull('recurring_plan_id')
+            ->where('amount_cents', '>', 0)
+            ->with(['donor', 'recurringPlan.fund'])
+            ->orderByDesc('gift_date')
+            ->orderByDesc('id')
+            ->limit(4)
+            ->get();
+
+        foreach ($latest as $gift) {
+            $this->webhookEvent(
+                'invoice.paid',
+                CarbonImmutable::parse($gift->created_at),
+                WebhookEventStatus::Processed,
+                "Recorded a {$this->money->format($gift->amount_cents, $gift->currency)} monthly gift from {$gift->donor->display_name} to {$gift->recurringPlan?->fund?->name}.",
+            );
+        }
+
+        foreach ($this->troubledPlans as [$plan, $donor]) {
+            $this->webhookEvent(
+                'invoice.payment_failed',
+                CarbonImmutable::parse($plan->last_failed_at),
+                WebhookEventStatus::Processed,
+                $plan->status === RecurringPlanStatus::Failed
+                    ? "A payment from {$donor->display_name} failed for the last time. The plan has stopped."
+                    : "A payment from {$donor->display_name} failed. The plan is past due.",
+            );
+        }
+
+        $this->webhookEvent('customer.updated', $this->now->subDays(3), WebhookEventStatus::Skipped, 'DonorOS does not act on this event.');
+        $this->webhookEvent(
+            'payment_intent.succeeded',
+            $this->now->subDay(),
+            WebhookEventStatus::Failed,
+            'The payment names no donor: it has no email address and no name. Record this gift by hand.',
+        );
+    }
+
+    /**
+     * One event in the gateway's activity log, with what it came to.
+     */
+    private function webhookEvent(string $type, CarbonImmutable $receivedAt, WebhookEventStatus $status, string $outcome): void
+    {
+        $id = sprintf('evt_demo_%04d', ++$this->webhookEvents);
+
+        (new PaymentWebhookEvent)->forceFill([
+            'provider' => 'stripe',
+            'external_event_id' => $id,
+            'type' => $type,
+            'status' => $status,
+            'payload_hash' => hash('sha256', $id),
+            'summary' => $status === WebhookEventStatus::Failed ? null : $outcome,
+            'error' => $status === WebhookEventStatus::Failed ? $outcome : null,
+            'attempts' => 1,
+            'received_at' => $receivedAt,
+            'processed_at' => $status->isSettled() ? $receivedAt : null,
+        ])->save();
     }
 
     /**

@@ -30,6 +30,9 @@ x-donoros: &donoros
         MAIL_PASSWORD: ${MAIL_PASSWORD:-}
         MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-hello@example.com}
         MAIL_FROM_NAME: ${MAIL_FROM_NAME:-DonorOS}
+        STRIPE_KEY: ${STRIPE_KEY:-}
+        STRIPE_SECRET: ${STRIPE_SECRET:-}
+        STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
 
 services:
     app:

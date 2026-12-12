@@ -16,6 +16,9 @@ use Database\Seeders\DemoNonprofitSeeder;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Testing\TestResponse;
+use Tests\Fixtures\FakeStripe;
+use Tests\Fixtures\StripeEvents;
 use Tests\TestCase;
 
 pest()->extend(TestCase::class)
@@ -109,4 +112,45 @@ function organizationReadyForReceipts(mixed ...$attributes): OrganizationSetting
 function expectDatabaseToRefuse(Closure $statement, ?string $because = null, string $exception = QueryException::class): void
 {
     expect(fn () => DB::transaction($statement))->toThrow($exception, $because);
+}
+
+/**
+ * Connect Stripe in test mode, with the signing secret the test events are
+ * signed with. The stand-in for Stripe's API is returned, so that a test
+ * can prepare what Stripe answers.
+ */
+function connectStripe(string $secret = 'sk_test_donoros', ?string $webhookSecret = StripeEvents::SECRET): FakeStripe
+{
+    config(['services.stripe.secret' => $secret, 'services.stripe.webhook_secret' => $webhookSecret]);
+
+    return FakeStripe::install();
+}
+
+/**
+ * Deliver an event to the webhook endpoint as Stripe does, signed just now.
+ *
+ * @param  array<string, mixed>  $object
+ */
+function stripeSends(string $type, array $object, string $id = 'evt_1'): TestResponse
+{
+    $payload = (string) json_encode(StripeEvents::event($type, $object, $id));
+
+    return test()->call('POST', '/webhooks/stripe', content: $payload, server: [
+        'CONTENT_TYPE' => 'application/json',
+        'HTTP_STRIPE_SIGNATURE' => StripeEvents::signature($payload),
+    ]);
+}
+
+/**
+ * Make a fund the organization's default, which a gateway payment goes to
+ * when it names no fund.
+ */
+function defaultFund(string $name = 'General Fund'): Fund
+{
+    $fund = Fund::factory()->create(['name' => $name]);
+
+    OrganizationSetting::factory()->create(['default_fund_id' => $fund->id]);
+    app(OrganizationSettingsService::class)->forget();
+
+    return $fund;
 }

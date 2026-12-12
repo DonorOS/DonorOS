@@ -18,6 +18,7 @@ use App\Models\GiftDesignation;
 use App\Models\Household;
 use App\Models\Interaction;
 use App\Models\OrganizationSetting;
+use App\Models\PaymentWebhookEvent;
 use App\Models\Pledge;
 use App\Models\Receipt;
 use App\Models\ReceiptRun;
@@ -146,7 +147,21 @@ it('refuses a row that breaks a rule of the schema', function (string $constrain
     'a run with a negative count' => ['receipt_runs_counts_non_negative', fn () => ReceiptRun::factory()->create(['held_count' => -1])],
     'a receipt emailed to no one' => ['receipts_emailed_pair', fn () => Receipt::factory()->create(['emailed_at' => now()])],
     'a receipt with an address it was never sent to' => ['receipts_emailed_pair', fn () => Receipt::factory()->create(['emailed_to' => 'ada@example.org'])],
+    'a webhook event with a negative count of attempts' => ['payment_webhook_events_attempts_non_negative', fn () => PaymentWebhookEvent::factory()->create(['attempts' => -1])],
+    'a processed webhook event with no time it was processed' => ['payment_webhook_events_processed_state', fn () => PaymentWebhookEvent::factory()->processed()->create(['processed_at' => null])],
+    'a failed webhook event marked as processed' => ['payment_webhook_events_processed_state', fn () => PaymentWebhookEvent::factory()->failed()->create(['processed_at' => now()])],
 ]);
+
+it('keeps one record of each event a gateway sends', function () {
+    PaymentWebhookEvent::factory()->create(['provider' => 'stripe', 'external_event_id' => 'evt_1']);
+
+    expectDatabaseToRefuse(
+        fn () => PaymentWebhookEvent::factory()->create(['provider' => 'stripe', 'external_event_id' => 'evt_1']),
+        'payment_webhook_events_provider_external_event_id_unique',
+    );
+
+    $this->assertDatabaseCount('payment_webhook_events', 1);
+});
 
 it('keeps one row of organization settings', function () {
     OrganizationSetting::factory()->withGoal(30_000_000)->create();
