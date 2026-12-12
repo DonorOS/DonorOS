@@ -14,7 +14,20 @@ Include:
 - steps to reproduce it, or a proof of concept
 - the affected version or commit
 
-We will acknowledge your report, keep you informed while we investigate, and credit you when a fix is released, unless you prefer otherwise. Please give us reasonable time to release a fix before disclosing the issue publicly.
+### What to expect
+
+| Step | Target |
+| --- | --- |
+| Acknowledgment of your report | Within 3 business days |
+| Triage and a severity assessment | Within 7 business days |
+| A fix for a critical or high severity issue | Within 30 days of triage |
+| A fix for a medium or low severity issue | Within 90 days of triage |
+
+These are targets set by a small team of maintainers, not guarantees. We will keep you informed while we investigate, tell you if a target will be missed, and credit you when a fix is released, unless you prefer otherwise.
+
+### Coordinated disclosure
+
+Please keep the issue private until a fix is released, or until 90 days after we acknowledge your report, whichever comes first. If a fix needs longer, we will agree a date with you. We publish an advisory with each security fix.
 
 ## Supported versions
 
