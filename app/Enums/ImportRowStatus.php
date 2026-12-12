@@ -49,6 +49,15 @@ enum ImportRowStatus: string implements HasColor, HasLabel
     /**
      * Whether the row passed the check and waits to be imported.
      */
+    /**
+     * Whether the row has a record of its own to show: one it created, or
+     * one it filled in.
+     */
+    public function isImported(): bool
+    {
+        return $this === self::Created || $this === self::Updated;
+    }
+
     public function isImportable(): bool
     {
         return $this === self::New || $this === self::Match;

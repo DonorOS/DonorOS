@@ -18,6 +18,10 @@ use Carbon\CarbonImmutable;
  */
 final class GiftRowInterpreter
 {
+    private const int CHECK_NUMBER_LIMIT = 32;
+
+    private const int LEGACY_ID_LIMIT = 255;
+
     /**
      * @var array<string, int>|null The id of each fund, by its name, code, and GL code as they are compared.
      */
@@ -62,6 +66,14 @@ final class GiftRowInterpreter
 
         if ($email !== null && filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
             $issues[] = "\"{$email}\" is not an email address.";
+        }
+
+        if (mb_strlen((string) $field('check_number')) > self::CHECK_NUMBER_LIMIT) {
+            $issues[] = 'The check or reference number can be at most '.self::CHECK_NUMBER_LIMIT.' characters.';
+        }
+
+        if (mb_strlen((string) $field('legacy_gift_id')) > self::LEGACY_ID_LIMIT) {
+            $issues[] = 'The gift\'s legacy ID can be at most '.self::LEGACY_ID_LIMIT.' characters.';
         }
 
         return new ParsedRow([

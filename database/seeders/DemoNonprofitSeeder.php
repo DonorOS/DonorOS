@@ -19,6 +19,8 @@ use App\Actions\Gifts\RecordGiftAction;
 use App\Actions\Gifts\ReverseGiftAction;
 use App\Actions\GivingPages\Data\GivingPageData;
 use App\Actions\GivingPages\ManageGivingPagesAction;
+use App\Actions\Imports\Data\ImportOptionsData;
+use App\Actions\Imports\StartImportAction;
 use App\Actions\Organization\Data\ReceiptSettingsData;
 use App\Actions\Organization\UpdateOrganizationSettingsAction;
 use App\Actions\Organization\UpdateReceiptSettingsAction;
@@ -33,6 +35,9 @@ use App\Enums\EmailType;
 use App\Enums\FundRestriction;
 use App\Enums\GiftEntryType;
 use App\Enums\HouseholdRole;
+use App\Enums\ImportRowStatus;
+use App\Enums\ImportRunStatus;
+use App\Enums\ImportType;
 use App\Enums\InteractionType;
 use App\Enums\PaymentMethod;
 use App\Enums\PhoneType;
@@ -57,6 +62,8 @@ use App\Models\Gift;
 use App\Models\GiftBatch;
 use App\Models\GivingPage;
 use App\Models\Household;
+use App\Models\ImportRun;
+use App\Models\ImportRunRow;
 use App\Models\Interaction;
 use App\Models\PaymentWebhookEvent;
 use App\Models\PhoneNumber;
@@ -64,6 +71,7 @@ use App\Models\Pledge;
 use App\Models\RecurringPlan;
 use App\Models\Tag;
 use App\Models\User;
+use App\Services\Imports\ImportMatcher;
 use App\Services\Money\MoneyService;
 use App\Services\Receipts\Data\ReceiptDocument;
 use App\Services\Receipts\ReceiptDocumentService;
@@ -71,6 +79,7 @@ use Carbon\CarbonImmutable;
 use Closure;
 use DateTimeInterface;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -248,6 +257,7 @@ class DemoNonprofitSeeder extends Seeder
         private readonly ManageGiftBatchAction $manageGiftBatch,
         private readonly CreateUserAction $createUser,
         private readonly ManageGivingPagesAction $manageGivingPages,
+        private readonly StartImportAction $startImport,
         private readonly MoneyService $money,
     ) {}
 
@@ -284,6 +294,7 @@ class DemoNonprofitSeeder extends Seeder
             $this->seedInteractions();
             $this->seedLabels();
             $this->seedWebhookActivity();
+            $this->seedImports();
         });
     }
 
@@ -1689,6 +1700,82 @@ class DemoNonprofitSeeder extends Seeder
                 'external_id' => sprintf('C-%04d', 1_001 + $n),
             ]);
         }
+    }
+
+    /**
+     * The import history under Settings: the file that brought in the
+     * donors who carry a legacy ID, and a file of their earlier gifts that
+     * was uploaded and is waiting for its columns to be matched.
+     */
+    private function seedImports(): void
+    {
+        $imported = Constituent::query()
+            ->whereHas('externalReferences', fn (Builder $query) => $query->where('source', ImportMatcher::SOURCE))
+            ->with(['externalReferences', 'primaryEmail'])
+            ->orderBy('id')
+            ->get();
+
+        $rows = $imported->map(fn (Constituent $donor): array => [
+            'cells' => [(string) $donor->externalReferences->firstWhere('source', ImportMatcher::SOURCE)?->external_id, (string) $donor->first_name, (string) $donor->last_name, (string) $donor->primaryEmail?->email],
+            'status' => ImportRowStatus::Created,
+            'message' => "Imported as {$donor->display_name}.",
+            'constituent_id' => $donor->id,
+        ])->all();
+        $rows[] = ['cells' => ['C-1013', '', '', 'office@example.org'], 'status' => ImportRowStatus::Issue, 'message' => 'This row has no name.', 'constituent_id' => null];
+        $rows[] = ['cells' => ['C-1014', 'Marisol', 'Quintero', 'marisol at example'], 'status' => ImportRowStatus::Issue, 'message' => '"marisol at example" is not an email address.', 'constituent_id' => null];
+
+        $this->at($this->moment($this->startOfHistory()->addDays(6)), function () use ($rows, $imported): void {
+            $run = ImportRun::create([
+                'type' => ImportType::Constituents,
+                'original_filename' => 'donor-list.csv',
+                'headers' => ['Donor ID', 'First Name', 'Last Name', 'Email'],
+                'mapping' => [0 => 'legacy_id', 1 => 'first_name', 2 => 'last_name', 3 => 'email'],
+                'options' => (new ImportOptionsData)->toArray(),
+                'created_by' => $this->staff->id,
+            ]);
+
+            $run->forceFill([
+                'status' => ImportRunStatus::Finished,
+                'row_count' => count($rows),
+                'new_count' => $imported->count(),
+                'issue_count' => 2,
+                'processed_count' => $imported->count(),
+                'created_count' => $imported->count(),
+                'checked_at' => now(),
+                'started_at' => now(),
+                'finished_at' => now(),
+            ])->save();
+
+            foreach ($rows as $n => $row) {
+                (new ImportRunRow)->forceFill(['import_run_id' => $run->id, 'row_number' => $n + 2, ...$row])->save();
+            }
+        });
+
+        $year = $this->years[0] - 1;
+        $gifts = ['Donor ID,Gift ID,Gift Date,Gift Amt,Payment Method,Check Number,Fund,Acknowledged'];
+
+        foreach ($imported->take(8) as $n => $donor) {
+            $gifts[] = implode(',', [
+                $donor->externalReferences->firstWhere('source', ImportMatcher::SOURCE)?->external_id,
+                sprintf('G-%04d', 501 + $n),
+                sprintf('%d/%d/%d', 3 + $n, 4 + 3 * $n, $year),
+                sprintf('"$%s.00"', number_format([250, 100, 1_500, 50, 500, 75, 2_500, 150][$n])),
+                $n % 3 === 0 ? 'Credit Card' : 'Check',
+                $n % 3 === 0 ? '' : (string) (2_040 + $n),
+                ['General Fund', '4000', 'Scholarship Fund', 'GEN'][$n % 4],
+                'Yes',
+            ]);
+        }
+
+        $gifts[] = 'C-1001,G-0509,11/30/'.$year.',one hundred,Check,2051,General Fund,Yes';
+        $gifts[] = 'C-1002,G-0510,12/15/'.$year.',$300.00,Check,2052,Capital Campaign,Yes';
+
+        $this->at($this->moment($this->today->subDays(2)), fn (): ImportRun => $this->startImport->handle(
+            ImportType::Gifts,
+            "gifts-{$year}.csv",
+            implode("\n", $gifts)."\n",
+            $this->staff,
+        ));
     }
 
     /**

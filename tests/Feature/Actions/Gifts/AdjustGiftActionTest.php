@@ -153,6 +153,15 @@ it('carries the details of the original over to the replacement', function () {
     expect($corrected->refresh()->custom_fields)->toBe(['appeal_code' => 'SPRING-26']);
 });
 
+it('leaves a corrected gift acknowledged when the original was acknowledged before it was imported', function () {
+    $gift = recordGift(Constituent::factory()->create(), 25_000, acknowledgedElsewhere: true);
+
+    $corrected = app(AdjustGiftAction::class)->handle($gift, ['giftDate' => '2026-03-16']);
+
+    expect($corrected->refresh()->acknowledged_elsewhere)->toBeTrue()
+        ->and(Gift::query()->unacknowledged()->count())->toBe(0);
+});
+
 it('keeps the rule the original used for the deductible amount', function (array $original, array $changes, int $expectedCents) {
     $gift = recordGift(Constituent::factory()->create(), 25_000, ...$original);
 

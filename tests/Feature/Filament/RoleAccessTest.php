@@ -16,6 +16,7 @@ use App\Models\Constituent;
 use App\Models\Fund;
 use App\Models\Gift;
 use App\Models\GiftBatch;
+use App\Models\ImportRun;
 use App\Models\Interaction;
 use App\Models\ReceiptRun;
 use App\Models\User;
@@ -68,6 +69,8 @@ it('opens each page to the roles that may use it', function (Closure $path, arra
     'a pinned view' => [fn () => '/reports/lybunt', UserRole::cases()],
     'Settings' => [fn () => '/settings', [UserRole::Admin]],
     'Team & Access' => [fn () => '/settings/team', [UserRole::Admin]],
+    'Imports' => [fn () => '/settings/imports', [UserRole::Admin]],
+    'an import' => [fn () => '/settings/imports/'.ImportRun::factory()->create()->id, [UserRole::Admin]],
 ]);
 
 it('refuses a run\'s packet to a viewer', function () {

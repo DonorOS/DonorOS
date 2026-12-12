@@ -152,7 +152,8 @@ final class CsvFileReader
     /**
      * A cell without the spaces around it. Spaces of every kind count, runs
      * of them become one, and a value a spreadsheet wrapped as ="00123" to
-     * keep it as text is unwrapped.
+     * keep it as text is unwrapped. So is the apostrophe an export puts
+     * before text that starts like a formula, as `CsvExportService` does.
      */
     private function clean(string $cell): string
     {
@@ -161,6 +162,10 @@ final class CsvFileReader
 
         if (preg_match('/^="(.*)"$/', $cell, $matches) === 1) {
             $cell = trim($matches[1]);
+        }
+
+        if (preg_match('/^\'[=+\-@]/', $cell) === 1) {
+            $cell = substr($cell, 1);
         }
 
         return $cell;

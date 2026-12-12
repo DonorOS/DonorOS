@@ -21,6 +21,30 @@ final class ConstituentRowInterpreter
         'church', 'group', 'government', 'school',
     ];
 
+    /**
+     * The longest each value can be, with the name it goes by in a message.
+     */
+    private const array LIMITS = [
+        'prefix' => ['The prefix', 32],
+        'first_name' => ['The first name', 100],
+        'middle_name' => ['The middle name', 100],
+        'last_name' => ['The last name', 100],
+        'suffix' => ['The suffix', 32],
+        'organization_name' => ['The organization name', 255],
+        'legacy_id' => ['The legacy ID', 255],
+        'household_key' => ['The household ID', 255],
+        'email' => ['The email address', 255],
+        'phone' => ['The phone number', 32],
+    ];
+
+    private const array ADDRESS_LIMITS = [
+        'line1' => ['The street address', 255],
+        'line2' => ['The second address line', 255],
+        'city' => ['The city', 120],
+        'region' => ['The state or province', 64],
+        'postal_code' => ['The postal code', 20],
+    ];
+
     public function __construct(
         private readonly ImportValueParser $parser,
         private readonly OrganizationSettingsService $settings,
@@ -90,7 +114,7 @@ final class ConstituentRowInterpreter
             'deceased' => $type === ConstituentType::Individual && $this->flag($field('deceased'), 'Deceased', $issues),
         ];
 
-        return new ParsedRow($values, $issues);
+        return new ParsedRow($values, [...$issues, ...$this->tooLong($values, self::LIMITS)]);
     }
 
     /**
@@ -160,7 +184,7 @@ final class ConstituentRowInterpreter
         $region = $field('region');
         $postalCode = $field('postal_code');
 
-        return [
+        $address = [
             'line1' => $line1,
             'line2' => $field('address_line2'),
             'city' => $field('city'),
@@ -168,6 +192,28 @@ final class ConstituentRowInterpreter
             'postal_code' => $postalCode === null ? null : $this->parser->postalCode($postalCode, $country),
             'country' => $country,
         ];
+
+        array_push($issues, ...$this->tooLong($address, self::ADDRESS_LIMITS));
+
+        return $address;
+    }
+
+    /**
+     * @param  array<string, mixed>  $values
+     * @param  array<string, array{string, int}>  $limits
+     * @return list<string>
+     */
+    private function tooLong(array $values, array $limits): array
+    {
+        $issues = [];
+
+        foreach ($limits as $key => [$name, $limit]) {
+            if (is_string($values[$key] ?? null) && mb_strlen($values[$key]) > $limit) {
+                $issues[] = "{$name} can be at most {$limit} characters.";
+            }
+        }
+
+        return $issues;
     }
 
     /**

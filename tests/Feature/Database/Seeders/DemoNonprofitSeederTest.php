@@ -2,9 +2,13 @@
 
 declare(strict_types=1);
 
+use App\Actions\Imports\Data\ImportOptionsData;
+use App\Actions\Imports\SaveImportMappingAction;
 use App\Enums\ConstituentType;
 use App\Enums\GiftBatchStatus;
 use App\Enums\GiftEntryType;
+use App\Enums\ImportRunStatus;
+use App\Enums\ImportType;
 use App\Enums\InteractionType;
 use App\Enums\PaymentMethod;
 use App\Enums\PledgeStatus;
@@ -14,6 +18,7 @@ use App\Models\Constituent;
 use App\Models\Fund;
 use App\Models\Gift;
 use App\Models\GivingPage;
+use App\Models\ImportRun;
 use App\Models\Interaction;
 use App\Models\Pledge;
 use App\Models\Receipt;
@@ -102,6 +107,34 @@ it('seeds giving pages the public can open, and gifts made on them', function ()
         ->and(Gift::query()->posted()->whereNotNull('giving_page_id')->count())->toBe(6);
 
     $this->get('/give')->assertOk()->assertSee('Give to Cedar Hollow Community Center');
+});
+
+it('seeds an import that finished, and a file of gifts that is ready to be matched and checked', function () {
+    seedDemoNonprofit();
+
+    $finished = ImportRun::query()->where('status', ImportRunStatus::Finished)->sole();
+    $waiting = ImportRun::query()->where('status', ImportRunStatus::Mapping)->sole();
+
+    expect($finished->only(['type', 'row_count', 'created_count', 'issue_count']))
+        ->toBe(['type' => ImportType::Constituents, 'row_count' => 14, 'created_count' => 12, 'issue_count' => 2])
+        ->and($finished->rows()->count())->toBe(14)
+        ->and($finished->rows()->where('status', 'created')->whereNotNull('constituent_id')->count())->toBe(12)
+        ->and($waiting->only(['type', 'original_filename', 'row_count']))->toBe(['type' => ImportType::Gifts, 'original_filename' => 'gifts-2023.csv', 'row_count' => 10])
+        ->and($waiting->mapping)->toBe([
+            0 => 'constituent_legacy_id', 1 => 'legacy_gift_id', 2 => 'gift_date', 3 => 'amount',
+            4 => 'payment_method', 5 => 'check_number', 6 => 'fund', 7 => 'acknowledged',
+        ]);
+
+    $gifts = Gift::query()->count();
+    $checked = app(SaveImportMappingAction::class)->handle($waiting, $waiting->mapping, ImportOptionsData::fromArray($waiting->options))->refresh();
+
+    expect($checked->only(['status', 'new_count', 'match_count', 'issue_count']))
+        ->toBe(['status' => ImportRunStatus::Ready, 'new_count' => 8, 'match_count' => 0, 'issue_count' => 2])
+        ->and($checked->rows()->where('status', 'issue')->orderBy('row_number')->pluck('message')->all())->toBe([
+            '"one hundred" is not an amount.',
+            'No fund is named "Capital Campaign". Add it under Campaigns & Funds, or correct the name.',
+        ])
+        ->and(Gift::query()->count())->toBe($gifts);
 });
 
 it('writes history up to the present and no further', function () {

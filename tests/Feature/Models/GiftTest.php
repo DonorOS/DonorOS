@@ -92,6 +92,16 @@ it('finds the gifts that still stand', function () {
     expect(Gift::query()->standing()->orderBy('id')->pluck('id')->all())->toBe([$posted->id, $partlyReversed->id]);
 });
 
+it('counts a gift that was acknowledged before it was imported as acknowledged, with no receipt', function () {
+    $donor = Constituent::factory()->create();
+    $imported = recordGift($donor, 10_000, acknowledgedElsewhere: true);
+    $waiting = recordGift($donor, 10_000);
+
+    expect(Gift::query()->unacknowledged()->pluck('id')->all())->toBe([$waiting->id])
+        ->and(Gift::query()->acknowledged()->pluck('id')->all())->toBe([$imported->id])
+        ->and($imported->receiptInForce())->toBeNull();
+});
+
 it('counts a gift as acknowledged only while a receipt for it is in force', function () {
     $donor = Constituent::factory()->create();
     $waiting = recordGift($donor, 10_000);

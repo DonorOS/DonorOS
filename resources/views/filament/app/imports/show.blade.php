@@ -1,0 +1,164 @@
+@php
+    use App\Enums\ImportRunStatus;
+@endphp
+
+<x-filament-panels::page>
+    <div class="flex flex-col gap-6" @if ($run->status->isWorking()) wire:poll.2s @endif data-import-status="{{ $run->status->value }}">
+        @if ($run->status !== ImportRunStatus::Canceled)
+            <ol class="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm" aria-label="Steps of an import">
+                @foreach ($steps as $number => $name)
+                    <li
+                        @class([
+                            'flex items-center gap-2',
+                            'text-ink font-medium' => $number === $step,
+                            'text-ink-soft' => $number < $step,
+                            'text-ink-muted' => $number > $step,
+                        ])
+                        @if ($number === $step) aria-current="step" @endif
+                    >
+                        <span
+                            @class([
+                                'flex size-6 items-center justify-center rounded-full text-xs font-semibold tabular-nums',
+                                'bg-primary-600 text-white dark:bg-primary-500' => $number === $step,
+                                'bg-success-600/15 text-success-700 dark:text-success-400' => $number < $step,
+                                'ring-hairline ring-1 ring-inset' => $number > $step,
+                            ])
+                        >{{ $number }}</span>
+                        {{ $name }}
+                    </li>
+                @endforeach
+            </ol>
+        @endif
+
+        @if ($run->failure_reason !== null)
+            <div class="dos-card border-warning-500 flex flex-col gap-1 border-l-4 p-4 text-sm" role="status" data-import-notice>
+                <p class="text-ink font-medium">{{ $run->status === ImportRunStatus::Failed ? 'The import stopped' : 'The check stopped' }}</p>
+                <p class="text-ink-soft">{{ $run->failure_reason }}</p>
+            </div>
+        @endif
+
+        @switch($run->status)
+            @case(ImportRunStatus::Mapping)
+                <form wire:submit="check" class="flex max-w-3xl flex-col gap-6">
+                    {{ $this->form }}
+
+                    <div class="flex flex-wrap items-center gap-3">
+                        <x-filament::button type="submit" icon="heroicon-o-clipboard-document-check">Check the file</x-filament::button>
+                        {{ $this->discardAction }}
+                    </div>
+
+                    <p class="text-ink-muted text-sm">Checking reads every row and saves nothing to your records.</p>
+                </form>
+                @break
+
+            @case(ImportRunStatus::Checking)
+            @case(ImportRunStatus::Importing)
+                <section class="dos-card flex max-w-3xl flex-col gap-3 p-5" aria-live="polite">
+                    <h2 class="font-display text-ink text-lg font-semibold tracking-tight">
+                        {{ $run->status === ImportRunStatus::Checking ? 'Checking the file' : 'Importing' }}
+                    </h2>
+                    <div class="dos-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ $progress['percent'] }}">
+                        <div class="dos-meter-fill" style="width: {{ $progress['percent'] }}%"></div>
+                    </div>
+                    <p class="text-ink-soft text-sm tabular-nums">
+                        {{ number_format($progress['done']) }} of {{ number_format($progress['total']) }} rows
+                    </p>
+                    <p class="text-ink-muted text-sm">
+                        @if ($run->status === ImportRunStatus::Checking)
+                            Nothing is saved to your records during the check. You can leave this page and come back.
+                        @else
+                            Each row is saved as it is imported. You can leave this page and come back.
+                        @endif
+                    </p>
+                </section>
+                @break
+
+            @case(ImportRunStatus::Canceled)
+                <section class="dos-card flex max-w-3xl flex-col gap-2 p-5 text-sm">
+                    <h2 class="font-display text-ink text-lg font-semibold tracking-tight">This import was discarded</h2>
+                    <p class="text-ink-soft">Nothing from this file was saved to your records. Upload the file again to import it.</p>
+                    <div><a href="{{ \App\Filament\Pages\Imports::getUrl() }}" class="dos-link">Back to imports</a></div>
+                </section>
+                @break
+
+            @default
+                <div @class(['grid gap-4', 'lg:grid-cols-3' => count($figures) === 3, 'sm:grid-cols-2 lg:grid-cols-4' => count($figures) === 4]) data-import-figures>
+                    @foreach ($figures as $figure)
+                        <section class="dos-card flex flex-col gap-1 p-5">
+                            <h2 class="dos-eyebrow">{{ $figure['label'] }}</h2>
+                            <p class="dos-figure text-2xl">{{ $figure['value'] }}</p>
+                            <p class="text-ink-soft text-sm">{{ $figure['note'] }}</p>
+                        </section>
+                    @endforeach
+                </div>
+
+                @if ($run->status === ImportRunStatus::Ready)
+                    <section class="dos-card flex max-w-3xl flex-col gap-4 p-5 text-sm">
+                        @if ($run->importableCount() === 0)
+                            <h2 class="font-display text-ink text-lg font-semibold tracking-tight">No row can be imported yet</h2>
+                            <p class="text-ink-soft">
+                                Every row has a problem. Download the rows with their reasons, fix them, and upload the file again,
+                                or change the matching if a column was read as the wrong field.
+                            </p>
+                        @else
+                            @if ($run->match_count > 0)
+                                <div class="flex flex-col gap-3">
+                                    <h2 class="font-display text-ink text-lg font-semibold tracking-tight">
+                                        {{ number_format($run->match_count) }} {{ $run->match_count === 1 ? 'row is' : 'rows are' }} already on file
+                                    </h2>
+                                    <p class="text-ink-soft">Choose what happens to {{ $run->match_count === 1 ? 'it' : 'them' }}. A legacy ID that is on file is never imported twice.</p>
+                                    {{ $this->policyForm }}
+                                </div>
+                            @else
+                                <h2 class="font-display text-ink text-lg font-semibold tracking-tight">Ready to import</h2>
+                            @endif
+
+                            @if ($acknowledgedCount > 0)
+                                <p class="text-ink-soft" data-import-acknowledged>
+                                    {{ number_format($acknowledgedCount) }} {{ $acknowledgedCount === 1 ? 'gift comes' : 'gifts come' }} in as already acknowledged,
+                                    and will not be added to the receipts still to send.
+                                </p>
+                            @endif
+
+                            @if ($run->issue_count > 0)
+                                <p class="text-ink-soft">
+                                    {{ number_format($run->issue_count) }} {{ $run->issue_count === 1 ? 'row needs' : 'rows need' }} attention. Fix the file and upload it again,
+                                    or import the rows that passed and download the rest to fix. A corrected file with the same columns keeps this matching.
+                                </p>
+                            @endif
+                        @endif
+
+                        <div class="flex flex-wrap items-center gap-3">
+                            @if ($this->importAction->isVisible())
+                                {{ $this->importAction }}
+                            @endif
+                            @if ($this->downloadErrorsAction->isVisible())
+                                {{ $this->downloadErrorsAction }}
+                            @endif
+                            {{ $this->changeMatchingAction }}
+                            {{ $this->discardAction }}
+                        </div>
+                    </section>
+                @else
+                    <div class="flex flex-wrap items-center gap-3">
+                        @if ($this->continueAction->isVisible())
+                            {{ $this->continueAction }}
+                        @endif
+                        @if ($this->downloadErrorsAction->isVisible())
+                            {{ $this->downloadErrorsAction }}
+                        @endif
+                        <x-filament::button tag="a" color="gray" :href="\App\Filament\Pages\Imports::getUrl()">Back to imports</x-filament::button>
+                    </div>
+                @endif
+        @endswitch
+
+        @if ($hasRows && $run->status !== ImportRunStatus::Importing)
+            <section class="flex flex-col gap-3" aria-labelledby="import-rows-heading">
+                <h2 id="import-rows-heading" class="dos-eyebrow">Rows</h2>
+                {{ $this->table }}
+            </section>
+        @endif
+    </div>
+
+    <x-filament-actions::modals />
+</x-filament-panels::page>

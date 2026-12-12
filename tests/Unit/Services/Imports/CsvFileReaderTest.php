@@ -35,6 +35,15 @@ it('reads a file however it was saved', function (string $contents) {
     'values wrapped to stay text' => ["Name,City\n=\"Zoë Müller\",Zürich\nAda,London\n"],
 ]);
 
+it('takes off the apostrophe an export puts before text that starts like a formula', function () {
+    $file = (new CsvFileReader)->read("Name,Phone,Amount,Note\nAda,'+1 541 555 0101,'-50,'=SUM(A1)\nO'Brien,'555,-50,it's fine\n");
+
+    expect($file->rows)->toBe([
+        2 => ['Ada', '+1 541 555 0101', '-50', '=SUM(A1)'],
+        3 => ["O'Brien", "'555", '-50', "it's fine"],
+    ]);
+});
+
 it('keeps commas, quotation marks, and line breaks that are inside quotation marks', function () {
     $file = (new CsvFileReader)->read("Name,Address,Note\n\"Lovelace, Ada\",\"12 Analytical Way\nFlat 2\",\"Said \"\"hello\"\"\"\nGrace,1 Navy Yard,\n");
 

@@ -1,0 +1,383 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Actions\Imports\CheckImportRunAction;
+use App\Actions\Imports\ProcessImportRunAction;
+use App\Actions\Imports\StartImportAction;
+use App\Enums\DuplicatePolicy;
+use App\Enums\ImportDateOrder;
+use App\Enums\ImportRunStatus;
+use App\Enums\ImportType;
+use App\Enums\PaymentMethod;
+use App\Enums\UserRole;
+use App\Filament\Pages\Imports;
+use App\Filament\Pages\ViewImport;
+use App\Models\Constituent;
+use App\Models\EmailAddress;
+use App\Models\ExternalReference;
+use App\Models\Fund;
+use App\Models\Gift;
+use App\Models\ImportRun;
+use App\Models\ImportRunRow;
+use App\Models\User;
+use Filament\Notifications\Notification;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use Livewire\Features\SupportTesting\Testable;
+use Livewire\Livewire;
+
+/*
+ * Settings → Imports: the history and the upload, and the page that takes
+ * one file from its columns to its outcome.
+ */
+
+const DONORS_CSV = "First Name,Last Name,Email,Shoe Size\nAda,Lovelace,ada@example.org,7\nGrace,Hopper,grace at example,8\nAlan,Turing,alan@example.org,9\n";
+
+/**
+ * An import's page, opened by an admin.
+ */
+function importPage(ImportRun $run, ?User $admin = null): Testable
+{
+    return Livewire::actingAs($admin ?? User::factory()->create())->test(ViewImport::class, ['run' => $run->id]);
+}
+
+/**
+ * The notice shown when a rule refuses a step of an import.
+ */
+function importRefusal(string $reason): Notification
+{
+    return Notification::make()->danger()->title('That could not be saved')->body($reason);
+}
+
+beforeEach(function () {
+    $this->travelTo('2026-12-12 10:00:00');
+    $this->general = defaultFund('General Operating Fund');
+    $this->admin = User::factory()->create(['name' => 'Ada Admin']);
+    Storage::fake('local');
+});
+
+describe('the history', function () {
+    it('lists every import with what became of it, newest first', function () {
+        $finished = ImportRun::factory()->status(ImportRunStatus::Finished)->create([
+            'original_filename' => 'donors-2024.csv', 'row_count' => 120, 'created_count' => 100, 'updated_count' => 5, 'skipped_count' => 10, 'issue_count' => 3, 'failed_count' => 2,
+            'created_by' => $this->admin->id,
+        ]);
+        $waiting = ImportRun::factory()->gifts()->create(['original_filename' => 'gifts-2023.csv', 'row_count' => 40]);
+
+        Livewire::actingAs($this->admin)->test(Imports::class)
+            ->assertCanSeeTableRecords([$waiting, $finished], inOrder: true)
+            ->assertSeeInOrder(['gifts-2023.csv', 'Historical gifts', 'Matching columns', '40'])
+            ->assertSeeInOrder(['donors-2024.csv', 'Constituents and households', 'Finished', '120', '105', '10', '5', 'Ada Admin']);
+    });
+
+    it('says what to do when nothing has been imported', function () {
+        Livewire::actingAs($this->admin)->test(Imports::class)
+            ->assertSee('Nothing has been imported yet');
+    });
+
+    it('stages an uploaded file and opens it for matching', function () {
+        $page = Livewire::actingAs($this->admin)->test(Imports::class)
+            ->callAction('newImport', data: [
+                'type' => ImportType::Constituents->value,
+                'file' => UploadedFile::fake()->createWithContent('Donors 2024.csv', DONORS_CSV),
+            ])
+            ->assertHasNoActionErrors();
+
+        $run = ImportRun::query()->sole();
+
+        $page->assertRedirect(ViewImport::getUrl(['run' => $run]));
+
+        expect($run->only(['type', 'status', 'original_filename', 'row_count', 'created_by', 'mapping']))->toBe([
+            'type' => ImportType::Constituents,
+            'status' => ImportRunStatus::Mapping,
+            'original_filename' => 'Donors 2024.csv',
+            'row_count' => 3,
+            'created_by' => $this->admin->id,
+            'mapping' => [0 => 'first_name', 1 => 'last_name', 2 => 'email'],
+        ])
+            ->and(Constituent::query()->count())->toBe(0);
+    });
+
+    it('says in plain words why a file cannot be read, and keeps the upload open', function () {
+        Livewire::actingAs($this->admin)->test(Imports::class)
+            ->callAction('newImport', data: [
+                'type' => ImportType::Constituents->value,
+                'file' => UploadedFile::fake()->createWithContent('donors.xlsx', "PK\x03\x04\x14\x00\x06\x00"),
+            ])
+            ->assertNotified(importRefusal('This looks like a spreadsheet workbook. Save it as CSV from your spreadsheet program, and upload that file.'))
+            ->assertActionMounted('newImport')
+            ->assertNoRedirect();
+
+        expect(ImportRun::query()->count())->toBe(0);
+    });
+
+    it('asks for a file', function () {
+        Livewire::actingAs($this->admin)->test(Imports::class)
+            ->callAction('newImport', data: ['type' => ImportType::Gifts->value])
+            ->assertHasActionErrors(['file' => 'required']);
+    });
+});
+
+describe('matching columns', function () {
+    it('shows each column with its suggestion and a few of its values', function () {
+        $run = app(StartImportAction::class)->handle(ImportType::Constituents, 'donors.csv', DONORS_CSV, $this->admin);
+
+        importPage($run, $this->admin)
+            ->assertOk()
+            ->assertSee('donors.csv')
+            ->assertSee('Match the columns')
+            ->assertSchemaStateSet(['mapping' => ['c0' => 'first_name', 'c1' => 'last_name', 'c2' => 'email', 'c3' => null]])
+            ->assertSeeInOrder(['First Name', 'Ada · Grace · Alan', 'Last Name', 'Lovelace · Hopper · Turing', 'Shoe Size', '7 · 8 · 9'])
+            ->assertSee('Checking reads every row and saves nothing to your records.')
+            ->assertDontSee('Where a row leaves a blank');
+    });
+
+    it('offers the choices a gift file leaves open', function () {
+        $run = app(StartImportAction::class)->handle(ImportType::Gifts, 'gifts.csv', "Donor ID,Amount,Date\nC-1,10,25/03/2024\n", $this->admin);
+
+        importPage($run, $this->admin)
+            ->assertSee('Where a row leaves a blank')
+            ->assertSchemaStateSet(['date_order' => ImportDateOrder::DayFirst, 'default_fund_id' => null, 'default_payment_method' => PaymentMethod::Other, 'mark_acknowledged' => true]);
+    });
+
+    it('keeps the matching and checks the file', function () {
+        $run = app(StartImportAction::class)->handle(ImportType::Constituents, 'donors.csv', DONORS_CSV, $this->admin);
+
+        importPage($run, $this->admin)
+            ->fillForm(['mapping.c3' => 'legacy_id'])
+            ->call('check')
+            ->assertHasNoFormErrors()
+            ->assertSee('Need attention')
+            ->assertDontSee('Match the columns');
+
+        expect($run->refresh()->only(['status', 'mapping', 'new_count', 'match_count', 'issue_count']))->toBe([
+            'status' => ImportRunStatus::Ready,
+            'mapping' => [0 => 'first_name', 1 => 'last_name', 2 => 'email', 3 => 'legacy_id'],
+            'new_count' => 2,
+            'match_count' => 0,
+            'issue_count' => 1,
+        ])
+            ->and(Constituent::query()->count())->toBe(0);
+    });
+
+    it('keeps the choices made for a gift file', function () {
+        $annual = Fund::factory()->create(['name' => 'Annual Fund']);
+        $run = app(StartImportAction::class)->handle(ImportType::Gifts, 'gifts.csv', "Donor ID,Amount,Date\nC-1,10,3/15/2024\n", $this->admin);
+
+        importPage($run, $this->admin)
+            ->fillForm(['date_order' => 'dmy', 'default_fund_id' => $annual->id, 'default_payment_method' => 'check', 'mark_acknowledged' => false])
+            ->call('check');
+
+        expect($run->refresh()->options)->toBe([
+            'date_order' => 'dmy',
+            'default_fund_id' => $annual->id,
+            'default_payment_method' => PaymentMethod::Check->value,
+            'mark_acknowledged' => false,
+        ]);
+    });
+
+    it('says what is wrong with a matching, and keeps what was chosen', function () {
+        $run = app(StartImportAction::class)->handle(ImportType::Constituents, 'donors.csv', DONORS_CSV, $this->admin);
+
+        importPage($run, $this->admin)
+            ->fillForm(['mapping.c0' => null, 'mapping.c1' => null, 'mapping.c3' => 'legacy_id'])
+            ->call('check')
+            ->assertNotified(importRefusal('Match a column to a name: first name, last name, full name, or organization name.'))
+            ->assertSee('Match the columns')
+            ->assertSchemaStateSet(['mapping' => ['c0' => null, 'c1' => null, 'c2' => 'email', 'c3' => 'legacy_id']]);
+
+        expect($run->refresh()->status)->toBe(ImportRunStatus::Mapping);
+    });
+
+    it('shows the check under way while the queue works on it', function () {
+        Queue::fake();
+        $run = app(StartImportAction::class)->handle(ImportType::Constituents, 'donors.csv', DONORS_CSV, $this->admin);
+
+        importPage($run, $this->admin)
+            ->call('check')
+            ->assertSee('Checking the file')
+            ->assertSee('0 of 3 rows')
+            ->assertSeeHtml('wire:poll.2s')
+            ->assertDontSee('Match the columns');
+    });
+
+    it('says when the check stopped, and offers it again', function () {
+        $run = ImportRun::factory()->create(['failure_reason' => 'The check stopped before it finished. Nothing was imported. Check the file again.']);
+
+        importPage($run, $this->admin)
+            ->assertSee('The check stopped')
+            ->assertSee('Nothing was imported. Check the file again.')
+            ->assertSee('Check the file');
+    });
+});
+
+describe('what the check found', function () {
+    beforeEach(function () {
+        $ada = Constituent::factory()->create(['first_name' => 'Ada', 'last_name' => 'Lovelace']);
+        EmailAddress::factory()->primary()->create(['constituent_id' => $ada->id, 'email' => 'ada@example.org']);
+
+        $this->run = checkImport(ImportType::Constituents, DONORS_CSV, by: $this->admin);
+    });
+
+    it('says how many rows are new, already on file, and in need of a fix', function () {
+        importPage($this->run, $this->admin)
+            ->assertSeeInOrder(['New', '1', 'New constituents to create.', 'Already on file', '1', 'Need attention', '1'])
+            ->assertSee('1 row is already on file')
+            ->assertSeeInOrder(['Skip them', 'Fill in what is blank', 'Create new records'])
+            ->assertSee('1 row needs attention.')
+            ->assertActionVisible('import')
+            ->assertActionHasLabel('import', 'Import 2 rows')
+            ->assertActionVisible('downloadErrors')
+            ->assertSeeHtml('data-import-status="ready"');
+    });
+
+    it('lists the rows with the ones to fix first, each with its row number and reason', function () {
+        $rows = ImportRunRow::query()->where('import_run_id', $this->run->id)->orderBy('row_number')->get();
+
+        importPage($this->run, $this->admin)
+            ->assertCanSeeTableRecords([$rows[1], $rows[0], $rows[2]], inOrder: true)
+            ->assertSeeInOrder(['Grace Hopper', 'Needs attention', '"grace at example" is not an email address.'])
+            ->assertSeeInOrder(['Ada Lovelace', 'Already on file', 'Already on file as Ada Lovelace, with the same email and name.'])
+            ->filterTable('status', 'issue')
+            ->assertCanSeeTableRecords([$rows[1]])
+            ->assertCanNotSeeTableRecords([$rows[0], $rows[2]]);
+    });
+
+    it('downloads the rows to fix as they were uploaded, each with its reason', function () {
+        $download = importPage($this->run, $this->admin)->callAction('downloadErrors');
+
+        $download->assertFileDownloaded('import-rows-to-fix.csv');
+
+        expect(base64_decode((string) data_get($download->effects, 'download.content'), true))
+            ->toBe("\"First Name\",\"Last Name\",Email,\"Shoe Size\",import_error\nGrace,Hopper,\"grace at example\",8,\"\"\"grace at example\"\" is not an email address.\"\n");
+    });
+
+    it('imports the rows that passed, doing with duplicates what was chosen', function (DuplicatePolicy $policy, int $created, int $updated, int $skipped, int $constituents) {
+        importPage($this->run, $this->admin)
+            ->fillForm(['policy' => $policy->value], 'policyForm')
+            ->callAction('import')
+            ->assertHasNoActionErrors()
+            ->assertSee('Imported')
+            ->assertSee('Back to imports')
+            ->assertActionHidden('import');
+
+        expect($this->run->refresh()->only(['status', 'duplicate_policy', 'created_count', 'updated_count', 'skipped_count', 'issue_count']))->toBe([
+            'status' => ImportRunStatus::Finished,
+            'duplicate_policy' => $policy,
+            'created_count' => $created,
+            'updated_count' => $updated,
+            'skipped_count' => $skipped,
+            'issue_count' => 1,
+        ])
+            ->and(Constituent::query()->count())->toBe($constituents);
+    })->with([
+        'skipping them' => [DuplicatePolicy::Skip, 1, 0, 1, 2],
+        'filling in what is blank' => [DuplicatePolicy::UpdateBlanks, 1, 0, 1, 2],
+        'creating new records' => [DuplicatePolicy::CreateNew, 2, 0, 0, 3],
+    ]);
+
+    it('goes back to the columns when the matching was wrong', function () {
+        importPage($this->run, $this->admin)
+            ->callAction('changeMatching')
+            ->assertSee('Match the columns')
+            ->assertSchemaStateSet(['mapping' => ['c0' => 'first_name', 'c1' => 'last_name', 'c2' => 'email', 'c3' => null]]);
+
+        expect($this->run->refresh()->status)->toBe(ImportRunStatus::Mapping);
+    });
+
+    it('discards an import that has not started', function () {
+        importPage($this->run, $this->admin)
+            ->callAction('discard')
+            ->assertNotified(Notification::make()->success()->title('Import discarded'))
+            ->assertRedirect(Imports::getUrl());
+
+        expect($this->run->refresh()->status)->toBe(ImportRunStatus::Canceled)
+            ->and(Constituent::query()->count())->toBe(1);
+
+        importPage($this->run, $this->admin)
+            ->assertSee('This import was discarded')
+            ->assertActionHidden('import')
+            ->assertActionHidden('discard');
+    });
+});
+
+it('offers nothing to import when every row has a problem', function () {
+    $run = checkImport(ImportType::Constituents, "First Name,Last Name,Email\n,,nobody@example.org\n", by: $this->admin);
+
+    importPage($run, $this->admin)
+        ->assertSee('No row can be imported yet')
+        ->assertActionHidden('import')
+        ->assertActionVisible('downloadErrors')
+        ->assertActionVisible('changeMatching');
+});
+
+it('says how many gifts come in as already acknowledged', function () {
+    $donor = Constituent::factory()->create();
+    ExternalReference::factory()->create(['referenceable_type' => 'constituent', 'referenceable_id' => $donor->id, 'source' => 'legacy_import', 'external_id' => 'C-1']);
+
+    $run = checkImport(ImportType::Gifts, "Donor ID,Amount,Date,Acknowledged\nC-1,100,3/15/2024,Yes\nC-1,200,3/16/2024,Yes\nC-1,300,3/17/2024,No\n", by: $this->admin);
+
+    $page = importPage($run, $this->admin)
+        ->assertSee('Ready to import')
+        ->assertSee('2 gifts come in as already acknowledged')
+        ->assertSeeInOrder(['$100.00 on 3/15/2024', '$200.00 on 3/16/2024', '$300.00 on 3/17/2024'])
+        ->assertDontSee('Fill in what is blank');
+
+    $page->callAction('import')->assertSee('Gifts created.');
+
+    expect(Gift::query()->count())->toBe(3)
+        ->and(Gift::query()->unacknowledged()->pluck('amount_cents')->all())->toBe([30000]);
+});
+
+it('shows an import under way, and lets one that stopped be continued', function () {
+    Queue::fake();
+    $run = checkImport(ImportType::Constituents, DONORS_CSV, by: $this->admin);
+    $run->forceFill(['status' => ImportRunStatus::Checking])->save();
+    app(CheckImportRunAction::class)->handle($run);
+
+    $page = importPage($run, $this->admin)->callAction('import');
+
+    $page->assertSee('Importing')
+        ->assertSee('0 of 2 rows')
+        ->assertSeeHtml('wire:poll.2s')
+        ->assertActionHidden('continue');
+
+    app(ProcessImportRunAction::class)->fail($run, 'The import stopped before it finished. The rows already imported are kept. Continue the import to bring in the rest.');
+
+    importPage($run, $this->admin)
+        ->assertSee('The import stopped')
+        ->assertSee('The rows already imported are kept.')
+        ->assertActionVisible('continue')
+        ->callAction('continue')
+        ->assertSee('Importing');
+
+    expect($run->refresh()->status)->toBe(ImportRunStatus::Importing);
+});
+
+it('links an imported row to the record it made', function () {
+    $run = runImport(checkImport(ImportType::Constituents, "First Name,Last Name\nAda,Lovelace\n", by: $this->admin));
+    $ada = Constituent::query()->sole();
+
+    importPage($run, $this->admin)
+        ->assertSeeInOrder(['Imported', '1', 'Constituents created.'])
+        ->assertSeeHtml("/people/{$ada->id}")
+        ->assertSee('Imported as Ada Lovelace.');
+});
+
+it('is closed to everyone but an admin', function (UserRole $role) {
+    $run = ImportRun::factory()->create();
+    $user = User::factory()->role($role)->create();
+
+    Livewire::actingAs($user)->test(Imports::class)->assertForbidden();
+    Livewire::actingAs($user)->test(ViewImport::class, ['run' => $run->id])->assertForbidden();
+})->with([
+    'development staff' => [UserRole::Development],
+    'finance' => [UserRole::Finance],
+    'a viewer' => [UserRole::Viewer],
+]);
+
+it('shows the Imports tab under Settings', function () {
+    $this->actingAs($this->admin)->get('/settings')->assertOk()->assertSeeInOrder(['Organization', 'Team &amp; Access', 'Imports'], false);
+});

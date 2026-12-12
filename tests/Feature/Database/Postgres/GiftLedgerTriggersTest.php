@@ -85,6 +85,7 @@ it('refuses a change to the accounting values of a posted gift', function (Closu
     'the description of what was given' => [fn () => ['asset_description' => 'A painting']],
     'the batch' => [fn () => ['batch_id' => GiftBatch::factory()->posted()->create()->id]],
     'the giving page it was made on' => [fn () => ['giving_page_id' => GivingPage::factory()->create()->id]],
+    'whether it was acknowledged before it was imported' => [fn () => ['acknowledged_elsewhere' => true]],
     'the kind of entry' => [fn () => ['entry_type' => 'reversal']],
     'back to a draft' => [fn () => ['status' => 'draft', 'posted_at' => null]],
     'the time it was posted' => [fn () => ['posted_at' => '2020-01-01 00:00:00+00']],
