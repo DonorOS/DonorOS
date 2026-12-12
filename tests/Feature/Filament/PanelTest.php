@@ -13,16 +13,22 @@ use Filament\Auth\Pages\Login;
 use Livewire\Livewire;
 
 it('redirects guests to the sign-in page', function () {
+    User::factory()->create();
+
     $this->get('/')->assertRedirect('/login');
 });
 
 it('renders the sign-in page', function () {
+    User::factory()->create();
+
     $this->get('/login')
         ->assertOk()
         ->assertSee('DonorOS');
 });
 
 it('serves the logo and icons from the application', function (string $file) {
+    User::factory()->create();
+
     $this->get('/login')
         ->assertOk()
         ->assertSee("/{$file}", false);
@@ -86,6 +92,8 @@ it('opens Campaigns & Funds on the campaigns list', function () {
 });
 
 it('keeps every page behind sign-in', function (string $path) {
+    User::factory()->create();
+
     $this->get($path)->assertRedirect('/login');
 })->with([
     'People & Households' => ['/people'],
@@ -97,6 +105,10 @@ it('keeps every page behind sign-in', function (string $path) {
     'Views & Reports' => ['/reports'],
     'a pinned view' => ['/reports/lybunt'],
     'Settings' => ['/settings'],
+    'Team & Access' => ['/settings/team'],
+    'Imports' => ['/settings/imports'],
+    'an import' => ['/settings/imports/1'],
+    'Giving pages' => ['/campaigns/giving-pages'],
 ]);
 
 it('renders the workspace against the demo data', function () {

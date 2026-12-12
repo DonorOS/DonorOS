@@ -35,6 +35,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $signer_title
  * @property string|null $receipt_closing
  * @property int|null $default_fund_id
+ * @property Carbon|null $setup_completed_at When first-run setup was finished. Null for an installation set up another way.
+ * @property Carbon|null $getting_started_dismissed_at When the Getting Started list on the Home page was put away.
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Fund|null $defaultFund
@@ -133,6 +135,8 @@ class OrganizationSetting extends Model
         return [
             'fiscal_year_start_month' => 'integer',
             'annual_goal_cents' => 'integer',
+            'setup_completed_at' => 'datetime',
+            'getting_started_dismissed_at' => 'datetime',
         ];
     }
 }

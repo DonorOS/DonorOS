@@ -7,16 +7,20 @@ namespace App\Filament\Pages;
 use App\Actions\Interactions\CompleteTaskAction;
 use App\Actions\Interactions\Data\InteractionData;
 use App\Actions\Interactions\LogInteractionAction;
+use App\Actions\Organization\DismissGettingStartedAction;
 use App\Enums\Ability;
 use App\Enums\InteractionType;
+use App\Filament\Clusters\CampaignsAndFunds\Resources\GivingPages\GivingPageResource;
 use App\Filament\Concerns\ReportsInvariantViolations;
 use App\Filament\Resources\Constituents\ConstituentResource;
+use App\Filament\Resources\GiftBatches\GiftBatchResource;
 use App\Filament\Resources\Gifts\GiftResource;
 use App\Models\Constituent;
 use App\Models\Interaction;
 use App\Models\User;
 use App\Services\Dashboard\HomeDashboardService;
 use App\Services\Money\MoneyService;
+use App\Services\Setup\GettingStartedService;
 use App\Services\Stewardship\StewardshipQueueService;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -28,6 +32,7 @@ use Filament\Panel;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\On;
 
 /**
@@ -82,6 +87,17 @@ final class Home extends Page
 
                 Notification::make()->success()->title('Task completed')->send();
             });
+    }
+
+    public function dismissGettingStartedAction(): Action
+    {
+        return Action::make('dismissGettingStarted')
+            ->authorize(Ability::ManageSettings)
+            ->label('Dismiss')
+            ->link()
+            ->size('sm')
+            ->color('gray')
+            ->action(fn (DismissGettingStartedAction $dismiss) => $dismiss->handle());
     }
 
     public function logOutreachAction(): Action
@@ -146,7 +162,39 @@ final class Home extends Page
                 : null,
             'canOpenPeople' => ConstituentResource::canAccess(),
             'canOpenGifts' => GiftResource::canAccess(),
+            'gettingStarted' => $this->gettingStarted(),
         ];
+    }
+
+    /**
+     * The Getting Started list, for an admin of an organization that has
+     * just been set up. Null once it is put away or everything is done.
+     *
+     * @return list<array{label: string, description: string, url: string, done: bool}>|null
+     */
+    private function gettingStarted(): ?array
+    {
+        $list = app(GettingStartedService::class);
+
+        if (Gate::denies(Ability::ManageSettings) || ! $list->isOpen()) {
+            return null;
+        }
+
+        $steps = [
+            GettingStartedService::IMPORT => ['Import existing donors', 'Bring constituents and past gifts in from a spreadsheet.', Imports::getUrl()],
+            GettingStartedService::BATCH => ['Record your first check batch', 'Key a day\'s checks, then post them together.', GiftBatchResource::getUrl('index')],
+            GettingStartedService::GIVING_PAGE => ['Set up a public giving page', 'A page where donors give once or monthly.', GivingPageResource::getUrl()],
+            GettingStartedService::GATEWAY => ['Connect Stripe', 'Take gifts online. DonorOS never sees a card number.', Settings::getUrl()],
+        ];
+
+        $items = [];
+
+        foreach ($list->steps() as $key => $done) {
+            [$label, $description, $url] = $steps[$key];
+            $items[] = ['label' => $label, 'description' => $description, 'url' => $url, 'done' => $done];
+        }
+
+        return $items;
     }
 
     /**

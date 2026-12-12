@@ -35,6 +35,8 @@ beforeEach(function () {
 });
 
 it('asks a visitor to sign in before serving a document', function (Closure $path) {
+    User::factory()->create();
+
     $this->get($path())->assertRedirect('/login');
 })->with([
     'a receipt' => [fn () => '/receipts/'.issuedReceipt()->id.'/pdf'],

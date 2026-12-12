@@ -11,6 +11,7 @@ use App\Http\Controllers\DepositSummaryController;
 use App\Http\Controllers\ReceiptPdfController;
 use App\Http\Controllers\ReceiptRunPacketController;
 use App\Http\Middleware\Authenticate;
+use App\Http\Middleware\RedirectToSetup;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
@@ -179,6 +180,9 @@ final class AppPanelProvider extends PanelProvider
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
                 StartSession::class,
+                // Before the sign-in check, which the framework runs ahead of
+                // everything listed after it.
+                RedirectToSetup::class,
                 ShareErrorsFromSession::class,
                 PreventRequestForgery::class,
                 AuthenticateSession::class,

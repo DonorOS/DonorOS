@@ -7,6 +7,39 @@
 @endphp
 
 <x-filament-panels::page>
+    @if ($gettingStarted !== null)
+        <section class="dos-card flex flex-col gap-4 p-5" aria-labelledby="getting-started-heading" data-getting-started>
+            <div class="flex items-start justify-between gap-4">
+                <div>
+                    <h2 id="getting-started-heading" class="font-display text-ink text-lg font-semibold tracking-tight">Getting started</h2>
+                    <p class="text-ink-soft text-sm">Four things most organizations do first. Take them in any order.</p>
+                </div>
+                {{ $this->dismissGettingStartedAction }}
+            </div>
+
+            <ul class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                @foreach ($gettingStarted as $step)
+                    <li>
+                        <a href="{{ $step['url'] }}" class="ring-hairline hover:bg-rail flex h-full items-start gap-3 rounded-lg p-3 ring-1 transition-colors ring-inset">
+                            @if ($step['done'])
+                                <x-filament::icon icon="heroicon-s-check-circle" class="text-success-600 dark:text-success-400 mt-0.5 size-5 shrink-0" />
+                            @else
+                                <span class="ring-hairline mt-0.5 size-5 shrink-0 rounded-full ring-1 ring-inset" aria-hidden="true"></span>
+                            @endif
+                            <span class="flex flex-col gap-0.5 text-sm">
+                                <span @class(['font-medium', 'text-ink' => ! $step['done'], 'text-ink-muted line-through' => $step['done']])>{{ $step['label'] }}</span>
+                                <span class="text-ink-muted">{{ $step['description'] }}</span>
+                                @if ($step['done'])
+                                    <span class="sr-only">Done</span>
+                                @endif
+                            </span>
+                        </a>
+                    </li>
+                @endforeach
+            </ul>
+        </section>
+    @endif
+
     {{-- KPI strip --}}
     <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Key figures">
         <article class="dos-card flex flex-col gap-3 p-5">
