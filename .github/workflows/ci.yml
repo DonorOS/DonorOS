@@ -95,6 +95,14 @@ jobs:
           POSTGRES_DB: donoros_test
           POSTGRES_USER: donoros
           POSTGRES_PASSWORD: donoros
+          # This database lasts for one job. Each test is rolled back, so
+          # autovacuum would record the tables as empty and the planner would
+          # then choose slow plans inside the larger tests. Nothing here has
+          # to survive a crash, so writes are not flushed to disk either.
+          POSTGRES_INITDB_ARGS: >-
+            --set autovacuum=off
+            --set fsync=off
+            --set synchronous_commit=off
         ports:
           - 5432:5432
         options: >-
