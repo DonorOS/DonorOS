@@ -136,6 +136,8 @@ it('issues nothing until the organization has a legal name and an EIN', function
 });
 
 it('shows the preview with a readiness note, or the receipt itself', function (array $view, array $seen, array $unseen) {
+    $this->actingAs(User::factory()->create());
+
     $page = $this->view('filament.app.receipts.preview', $view);
 
     foreach ($seen as $text) {

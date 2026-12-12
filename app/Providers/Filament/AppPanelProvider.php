@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace App\Providers\Filament;
 
+use App\Enums\Ability;
 use App\Filament\Avatars\InitialsAvatarProvider;
 use App\Filament\Search\WorkspaceSearchProvider;
 use App\Http\Controllers\DepositSummaryController;
 use App\Http\Controllers\ReceiptPdfController;
 use App\Http\Controllers\ReceiptRunPacketController;
-use Filament\Http\Middleware\Authenticate;
+use App\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
@@ -163,9 +164,11 @@ final class AppPanelProvider extends PanelProvider
             )
             ->defaultAvatarProvider(InitialsAvatarProvider::class)
             ->authenticatedRoutes(function (): void {
-                Route::get('/receipts/{receipt}/pdf', ReceiptPdfController::class)->name('receipts.pdf');
-                Route::get('/receipt-runs/{run}/packet', ReceiptRunPacketController::class)->name('receipt-runs.packet');
-                Route::get('/gift-batches/{batch}/deposit-summary', DepositSummaryController::class)->name('gift-batches.deposit-summary');
+                Route::middleware('can:'.Ability::ManageGifts->value)->group(function (): void {
+                    Route::get('/receipts/{receipt}/pdf', ReceiptPdfController::class)->name('receipts.pdf');
+                    Route::get('/receipt-runs/{run}/packet', ReceiptRunPacketController::class)->name('receipt-runs.packet');
+                    Route::get('/gift-batches/{batch}/deposit-summary', DepositSummaryController::class)->name('gift-batches.deposit-summary');
+                });
             })
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
@@ -184,6 +187,6 @@ final class AppPanelProvider extends PanelProvider
             ])
             ->authMiddleware([
                 Authenticate::class,
-            ]);
+            ], isPersistent: true);
     }
 }

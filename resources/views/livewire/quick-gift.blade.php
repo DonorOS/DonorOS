@@ -1,5 +1,7 @@
 <div class="flex items-center">
-    {{ $this->quickGiftAction }}
+    @if ($this->quickGiftAction->isVisible())
+        {{ $this->quickGiftAction }}
 
-    <x-filament-actions::modals />
+        <x-filament-actions::modals />
+    @endif
 </div>

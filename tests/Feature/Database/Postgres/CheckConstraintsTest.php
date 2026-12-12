@@ -24,6 +24,7 @@ use App\Models\Receipt;
 use App\Models\ReceiptRun;
 use App\Models\RecurringPlan;
 use App\Models\SoftCredit;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 /*
@@ -34,6 +35,7 @@ use Illuminate\Support\Facades\DB;
 it('refuses a row that breaks a rule of the schema', function (string $constraint, Closure $write) {
     expectDatabaseToRefuse($write, "violates check constraint \"{$constraint}\"");
 })->with([
+    'a user with a role that is not one' => ['users_role_known', fn () => DB::table('users')->where('id', User::factory()->create()->id)->update(['role' => 'owner'])],
     'an individual with no household' => ['constituents_type_shape', fn () => Constituent::factory()->create(['household_id' => null, 'household_role' => null])],
     'an individual with no name' => ['constituents_type_shape', fn () => Constituent::factory()->create(['first_name' => null, 'last_name' => null])],
     'an organization in a household' => ['constituents_type_shape', fn () => Constituent::factory()->organization()->create([

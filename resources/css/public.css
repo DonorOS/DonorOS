@@ -1,0 +1,160 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/bricolage-grotesque/opsz.css';
+
+@source '../views/components/public/**/*';
+@source '../views/public/**/*';
+@source '../views/livewire/setup.blade.php';
+
+/*
+ * The pages outside the workspace: first-run setup, an invitation, and the
+ * public giving pages. They carry none of the panel's styles.
+ *
+ * The tokens are the workspace's own, by the same names: a paper canvas,
+ * Ink for headings and figures, Emerald for the one action on the page. In
+ * dark mode the canvas is Obsidian and the green is Bright Emerald, as in
+ * the logo.
+ */
+:root {
+    --canvas: #ffffff;
+    --rail: #f6f7f5; /* Mist */
+    --hairline: #e3e6e1;
+    --ink: #111111;
+    --ink-soft: #2b3531;
+    --ink-muted: #5b6660;
+    --accent: #0e9a67; /* Emerald */
+    --action: oklch(0.515 0.112 161.5); /* Emerald, deep enough for white lettering */
+    --action-hover: oklch(0.46 0.1 161.5);
+    --on-action: #ffffff;
+    --danger: #b42318;
+    --danger-soft: #fef3f2;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --canvas: #0f1412; /* Obsidian */
+        --rail: #161c19;
+        --hairline: rgb(255 255 255 / 0.12);
+        --ink: #ffffff;
+        --ink-soft: #dfe5e1;
+        --ink-muted: #9aa6a0;
+        --accent: #2bc48a; /* Bright Emerald */
+        --action: #2bc48a;
+        --action-hover: #4fd6a2;
+        --on-action: #0f1412;
+        --danger: #fda29b;
+        --danger-soft: rgb(180 35 24 / 0.18);
+    }
+}
+
+@theme inline {
+    --color-canvas: var(--canvas);
+    --color-rail: var(--rail);
+    --color-hairline: var(--hairline);
+    --color-ink: var(--ink);
+    --color-ink-soft: var(--ink-soft);
+    --color-ink-muted: var(--ink-muted);
+    --color-accent: var(--accent);
+    --color-action: var(--action);
+    --color-action-hover: var(--action-hover);
+    --color-on-action: var(--on-action);
+    --color-danger: var(--danger);
+    --color-danger-soft: var(--danger-soft);
+
+    --font-sans:
+        'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI',
+        Helvetica, Arial, sans-serif;
+    --font-display:
+        'Bricolage Grotesque Variable', 'Inter Variable', ui-sans-serif,
+        system-ui, sans-serif;
+}
+
+@layer base {
+    html {
+        color-scheme: light dark;
+    }
+
+    body {
+        @apply bg-rail text-ink-soft font-sans antialiased;
+    }
+
+    :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+    }
+}
+
+@layer components {
+    .dos-card {
+        @apply border-hairline bg-canvas rounded-2xl border p-6 sm:p-8;
+    }
+
+    .dos-heading {
+        @apply font-display text-ink text-2xl font-semibold tracking-tight sm:text-3xl;
+    }
+
+    .dos-label {
+        @apply text-ink mb-1.5 block text-sm font-medium;
+    }
+
+    .dos-hint {
+        @apply text-ink-muted mt-1.5 text-sm;
+    }
+
+    .dos-input {
+        @apply border-hairline bg-canvas text-ink placeholder:text-ink-muted block w-full rounded-lg border px-3.5 py-2.5 text-base;
+    }
+
+    .dos-input:focus {
+        border-color: var(--accent);
+        outline: 2px solid color-mix(in oklab, var(--accent) 35%, transparent);
+        outline-offset: 0;
+    }
+
+    .dos-input[aria-invalid='true'] {
+        border-color: var(--danger);
+    }
+
+    .dos-error {
+        @apply text-danger mt-1.5 text-sm;
+    }
+
+    .dos-notice {
+        @apply border-hairline bg-rail text-ink-soft rounded-lg border px-4 py-3 text-sm;
+    }
+
+    .dos-notice-danger {
+        @apply bg-danger-soft text-danger rounded-lg px-4 py-3 text-sm;
+    }
+
+    .dos-button {
+        @apply bg-action text-on-action inline-flex w-full items-center justify-center rounded-lg px-5 py-3 text-base font-semibold transition-colors;
+    }
+
+    .dos-button:hover {
+        background: var(--action-hover);
+    }
+
+    .dos-button-quiet {
+        @apply border-hairline text-ink hover:bg-rail inline-flex items-center justify-center rounded-lg border px-4 py-2.5 text-sm font-medium transition-colors;
+    }
+
+    /* A choice drawn as a button: a radio or checkbox the label covers. */
+    .dos-choice {
+        @apply border-hairline bg-canvas text-ink relative flex cursor-pointer items-center justify-center rounded-lg border px-3 py-3 text-base font-semibold tabular-nums transition-colors;
+    }
+
+    .dos-choice:has(input:checked) {
+        border-color: var(--action);
+        background: color-mix(in oklab, var(--accent) 12%, var(--canvas));
+        box-shadow: inset 0 0 0 1px var(--action);
+    }
+
+    .dos-choice:has(input:focus-visible) {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+    }
+
+    .dos-choice input {
+        @apply sr-only;
+    }
+}

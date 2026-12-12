@@ -1,4 +1,5 @@
 @php
+    use App\Enums\Ability;
     use App\Enums\InteractionType;
     use App\Enums\TimelineEntryType;
     use App\Filament\Resources\Constituents\ConstituentResource;
@@ -88,7 +89,9 @@
             @if ($interaction->type === InteractionType::Task)
                 @if ($isOpenTask)
                     <span>· Due {{ $interaction->due_on?->format('M j, Y') ?? 'any time' }}</span>
-                    {{ ($this->completeTaskAction)(['task' => $interaction->id]) }}
+                    @can(Ability::ManageConstituents)
+                        {{ ($this->completeTaskAction)(['task' => $interaction->id]) }}
+                    @endcan
                 @else
                     <span>· Completed {{ $interaction->completed_at?->format('M j, Y') }}</span>
                 @endif

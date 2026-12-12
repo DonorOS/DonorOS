@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Clusters\CampaignsAndFunds\Resources\Campaigns;
 
 use App\Actions\Archiving\ArchiveRecordAction;
+use App\Enums\Ability;
 use App\Filament\Clusters\CampaignsAndFunds\CampaignsAndFundsCluster;
 use App\Filament\Clusters\CampaignsAndFunds\Resources\Campaigns\Pages\ManageCampaigns;
 use App\Filament\Forms\MoneyInput;
@@ -133,6 +134,7 @@ final class CampaignResource extends Resource
             ->recordActions([
                 EditAction::make(),
                 Action::make('archive')
+                    ->authorize(Ability::ManageCampaignsAndFunds)
                     ->icon(Heroicon::OutlinedArchiveBox)
                     ->color('gray')
                     ->visible(fn (Campaign $record): bool => ! $record->isArchived())
@@ -140,6 +142,7 @@ final class CampaignResource extends Resource
                     ->modalDescription('The campaign keeps its history and is no longer offered for new gifts.')
                     ->action(fn (Campaign $record, ArchiveRecordAction $archive) => $archive->archive($record)),
                 Action::make('restore')
+                    ->authorize(Ability::ManageCampaignsAndFunds)
                     ->icon(Heroicon::OutlinedArrowUturnLeft)
                     ->color('gray')
                     ->visible(fn (Campaign $record): bool => $record->isArchived())

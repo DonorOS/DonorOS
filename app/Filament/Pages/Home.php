@@ -7,8 +7,10 @@ namespace App\Filament\Pages;
 use App\Actions\Interactions\CompleteTaskAction;
 use App\Actions\Interactions\Data\InteractionData;
 use App\Actions\Interactions\LogInteractionAction;
+use App\Enums\Ability;
 use App\Enums\InteractionType;
 use App\Filament\Concerns\ReportsInvariantViolations;
+use App\Filament\Resources\Constituents\ConstituentResource;
 use App\Filament\Resources\Gifts\GiftResource;
 use App\Models\Constituent;
 use App\Models\Interaction;
@@ -68,6 +70,7 @@ final class Home extends Page
     public function completeTaskAction(): Action
     {
         return Action::make('completeTask')
+            ->authorize(Ability::ManageConstituents)
             ->label('Complete')
             ->icon(Heroicon::OutlinedCheckCircle)
             ->link()
@@ -84,6 +87,7 @@ final class Home extends Page
     public function logOutreachAction(): Action
     {
         return Action::make('logOutreach')
+            ->authorize(Ability::ManageConstituents)
             ->label('Log outreach')
             ->icon(Heroicon::OutlinedChatBubbleLeftEllipsis)
             ->link()
@@ -137,7 +141,11 @@ final class Home extends Page
             'queue' => app(StewardshipQueueService::class)->items(),
             'recentGifts' => $dashboard->recentGifts(),
             'money' => app(MoneyService::class),
-            'unacknowledgedUrl' => GiftResource::getUrl('index', ['filters' => ['acknowledgment' => ['value' => 'unacknowledged']]]),
+            'unacknowledgedUrl' => GiftResource::canAccess()
+                ? GiftResource::getUrl('index', ['filters' => ['acknowledgment' => ['value' => 'unacknowledged']]])
+                : null,
+            'canOpenPeople' => ConstituentResource::canAccess(),
+            'canOpenGifts' => GiftResource::canAccess(),
         ];
     }
 

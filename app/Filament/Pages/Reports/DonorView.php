@@ -28,7 +28,7 @@ abstract class DonorView extends OperationalView
     {
         return parent::table($table)
             ->defaultSort('period_cents', 'desc')
-            ->recordUrl(fn (Constituent $record): string => ConstituentResource::getUrl('view', ['record' => $record]));
+            ->recordUrl(fn (Constituent $record): ?string => ConstituentResource::profileUrl($record));
     }
 
     protected function columns(): array

@@ -38,7 +38,7 @@ final class RecurringAttention extends OperationalView
     {
         return parent::table($table)
             ->defaultSort('last_failed_at', 'desc')
-            ->recordUrl(fn (RecurringPlan $record): string => ConstituentResource::getUrl('view', ['record' => $record->constituent_id]));
+            ->recordUrl(fn (RecurringPlan $record): ?string => ConstituentResource::profileUrl($record->constituent_id));
     }
 
     protected function columns(): array

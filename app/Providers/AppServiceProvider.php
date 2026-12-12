@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Contracts\Payments\PaymentGateway;
+use App\Enums\Ability;
 use App\Models\Constituent;
 use App\Models\Gift;
 use App\Models\Household;
@@ -13,9 +14,14 @@ use App\Services\Money\MoneyService;
 use App\Services\Organization\OrganizationSettingsService;
 use App\Services\Payments\PaymentGatewayManager;
 use App\Services\Payments\StripePaymentGateway;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -50,5 +56,16 @@ class AppServiceProvider extends ServiceProvider
             'gift' => Gift::class,
             'user' => User::class,
         ]);
+
+        // Each ability is a gate, answered by the user's role. Policies and
+        // Filament actions ask for them by name.
+        foreach (Ability::cases() as $ability) {
+            Gate::define($ability->value, fn (User $user): bool => $user->allows($ability));
+        }
+
+        Password::defaults(fn (): Password => Password::min(8));
+
+        // The forms anyone can reach without signing in.
+        RateLimiter::for('public-forms', fn (Request $request): Limit => Limit::perMinute(20)->by((string) $request->ip()));
     }
 }

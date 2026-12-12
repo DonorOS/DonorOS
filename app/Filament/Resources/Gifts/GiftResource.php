@@ -75,6 +75,14 @@ final class GiftResource extends Resource
         ];
     }
 
+    /**
+     * The address of a gift, for someone who may open it.
+     */
+    public static function giftUrl(Gift|int $gift): ?string
+    {
+        return self::canAccess() ? self::getUrl('view', ['record' => $gift]) : null;
+    }
+
     public static function getPages(): array
     {
         return [

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Livewire;
 
 use App\Actions\Gifts\RecordGiftAction;
+use App\Enums\Ability;
 use App\Filament\Concerns\ReportsInvariantViolations;
 use App\Filament\Resources\Gifts\GiftResource;
 use App\Filament\Resources\Gifts\Schemas\GiftForm;
@@ -35,6 +36,7 @@ final class QuickGift extends Component implements HasActions, HasSchemas
     public function quickGiftAction(): Action
     {
         return Action::make('quickGift')
+            ->authorize(Ability::ManageGifts)
             ->label('Quick Gift')
             ->icon(Heroicon::Plus)
             ->size('sm')

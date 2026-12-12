@@ -62,6 +62,14 @@ final class ConstituentResource extends Resource
             ]);
     }
 
+    /**
+     * The address of a profile, for someone who may open it.
+     */
+    public static function profileUrl(Constituent|int $constituent): ?string
+    {
+        return self::canAccess() ? self::getUrl('view', ['record' => $constituent]) : null;
+    }
+
     public static function getPages(): array
     {
         return [

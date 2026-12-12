@@ -4,15 +4,39 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\Ability;
+use App\Enums\UserRole;
+use App\Enums\UserStatus;
 use Database\Factories\UserFactory;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Carbon;
 
+/**
+ * A member of staff, or a board member, with an account in the workspace.
+ *
+ * There is no public registration: the first account is made by the setup
+ * wizard and the rest are invited by an admin. A user's role decides what
+ * they may do, and is changed only by the actions in `App\Actions\Users`.
+ *
+ * @property int $id
+ * @property string $name
+ * @property string $email
+ * @property UserRole $role
+ * @property Carbon|null $invited_at Set while an invitation is waiting for the user to choose a password.
+ * @property Carbon|null $deactivated_at
+ * @property Carbon|null $last_login_at
+ * @property Carbon|null $email_verified_at
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ */
 #[Fillable(['name', 'email', 'password'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable implements FilamentUser
@@ -20,13 +44,69 @@ class User extends Authenticatable implements FilamentUser
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
+    /** @var array<string, mixed> */
+    protected $attributes = [
+        'role' => 'viewer',
+    ];
+
     /**
-     * Every user is a staff account created by an administrator; there is no
-     * public registration. Roles and permissions will narrow this later.
+     * A deactivated user keeps their account and their name on what they
+     * recorded, and can no longer sign in.
      */
     public function canAccessPanel(Panel $panel): bool
     {
-        return true;
+        return $this->isActive();
+    }
+
+    /**
+     * Whether the user may do something. Someone deactivated may do nothing.
+     */
+    public function allows(Ability $ability): bool
+    {
+        return $this->isActive() && $this->role->allows($ability);
+    }
+
+    public function isActive(): bool
+    {
+        return $this->deactivated_at === null;
+    }
+
+    public function isAdmin(): bool
+    {
+        return $this->role === UserRole::Admin;
+    }
+
+    public function status(): UserStatus
+    {
+        return match (true) {
+            ! $this->isActive() => UserStatus::Deactivated,
+            $this->invited_at !== null => UserStatus::Invited,
+            default => UserStatus::Active,
+        };
+    }
+
+    /**
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function active(Builder $query): void
+    {
+        $query->whereNull($this->qualifyColumn('deactivated_at'));
+    }
+
+    /**
+     * Admins who can sign in: active, and past their invitation. There is
+     * always at least one.
+     *
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function activeAdmins(Builder $query): void
+    {
+        $query
+            ->active()
+            ->whereNull($this->qualifyColumn('invited_at'))
+            ->where($this->qualifyColumn('role'), UserRole::Admin);
     }
 
     /**
@@ -39,6 +119,10 @@ class User extends Authenticatable implements FilamentUser
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'role' => UserRole::class,
+            'invited_at' => 'datetime',
+            'deactivated_at' => 'datetime',
+            'last_login_at' => 'datetime',
         ];
     }
 }

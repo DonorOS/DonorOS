@@ -1,4 +1,5 @@
 @php
+    use App\Enums\Ability;
     use App\Enums\ConstituentType;
     use App\Enums\ProfileScope;
     use App\Filament\Resources\Constituents\ConstituentResource;
@@ -175,12 +176,14 @@
                                     <span class="text-ink-muted text-xs">{{ $member->household_role?->getLabel() }}</span>
                                 </div>
 
-                                @if ($profile->hasHouseholdView)
-                                    <div class="flex shrink-0 items-center gap-2">
-                                        {{ ($this->changeHouseholdRoleAction)(['member' => $member->id]) }}
-                                        {{ ($this->removeHouseholdMemberAction)(['member' => $member->id]) }}
-                                    </div>
-                                @endif
+                                @can(Ability::ManageConstituents)
+                                    @if ($profile->hasHouseholdView)
+                                        <div class="flex shrink-0 items-center gap-2">
+                                            {{ ($this->changeHouseholdRoleAction)(['member' => $member->id]) }}
+                                            {{ ($this->removeHouseholdMemberAction)(['member' => $member->id]) }}
+                                        </div>
+                                    @endif
+                                @endcan
                             </li>
                         @endforeach
                     </ul>
@@ -223,7 +226,9 @@
             <section class="dos-card flex flex-col gap-3 p-5" aria-labelledby="addresses-heading">
                 <div class="flex items-baseline justify-between gap-3">
                     <h2 id="addresses-heading" class="dos-eyebrow">Addresses</h2>
-                    {{ $this->addAddressAction }}
+                    @can(Ability::ManageConstituents)
+                        {{ $this->addAddressAction }}
+                    @endcan
                 </div>
 
                 @if ($profile->addresses->isEmpty())
@@ -248,13 +253,15 @@
                                     @endif
                                 </p>
 
-                                <div class="flex items-center gap-3">
-                                    @unless ($address->is_primary)
-                                        {{ ($this->makeAddressPrimaryAction)(['address' => $address->id]) }}
-                                    @endunless
-                                    {{ ($this->editAddressAction)(['address' => $address->id]) }}
-                                    {{ ($this->removeAddressAction)(['address' => $address->id]) }}
-                                </div>
+                                @can(Ability::ManageConstituents)
+                                    <div class="flex items-center gap-3">
+                                        @unless ($address->is_primary)
+                                            {{ ($this->makeAddressPrimaryAction)(['address' => $address->id]) }}
+                                        @endunless
+                                        {{ ($this->editAddressAction)(['address' => $address->id]) }}
+                                        {{ ($this->removeAddressAction)(['address' => $address->id]) }}
+                                    </div>
+                                @endcan
                             </li>
                         @endforeach
                     </ul>
@@ -270,16 +277,18 @@
 
         {{-- Timeline --}}
         <section class="flex min-w-0 flex-col gap-4" aria-label="Timeline">
-            <form wire:submit="logInteraction" class="dos-card flex flex-col gap-3 p-4">
-                {{ $this->composer }}
+            @can(Ability::ManageConstituents)
+                <form wire:submit="logInteraction" class="dos-card flex flex-col gap-3 p-4">
+                    {{ $this->composer }}
 
-                <div class="flex items-center justify-between gap-3">
-                    <p class="text-ink-muted text-xs">
-                        {{ $isHouseholdView ? 'Saved to the household.' : 'Saved to '.$constituent->display_name.'.' }}
-                    </p>
-                    <x-filament::button type="submit" size="sm">Add to timeline</x-filament::button>
-                </div>
-            </form>
+                    <div class="flex items-center justify-between gap-3">
+                        <p class="text-ink-muted text-xs">
+                            {{ $isHouseholdView ? 'Saved to the household.' : 'Saved to '.$constituent->display_name.'.' }}
+                        </p>
+                        <x-filament::button type="submit" size="sm">Add to timeline</x-filament::button>
+                    </div>
+                </form>
+            @endcan
 
             <div class="flex flex-wrap items-center gap-1" role="tablist" aria-label="Show">
                 @foreach ($filters as $option)

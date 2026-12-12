@@ -38,7 +38,7 @@ final class UnacknowledgedGifts extends OperationalView
     {
         return parent::table($table)
             ->defaultSort(fn (Builder $query): Builder => $query->orderBy('gift_date')->orderBy('gifts.id'))
-            ->recordUrl(fn (Gift $record): string => GiftResource::getUrl('view', ['record' => $record]))
+            ->recordUrl(fn (Gift $record): ?string => GiftResource::giftUrl($record))
             ->emptyStateHeading('Every gift has been acknowledged');
     }
 

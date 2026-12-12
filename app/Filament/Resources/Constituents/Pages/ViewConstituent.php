@@ -13,6 +13,7 @@ use App\Actions\Households\ManageHouseholdMembersAction;
 use App\Actions\Interactions\CompleteTaskAction;
 use App\Actions\Interactions\Data\InteractionData;
 use App\Actions\Interactions\LogInteractionAction;
+use App\Enums\Ability;
 use App\Enums\AddressOwner;
 use App\Enums\AddressType;
 use App\Enums\ConstituentType;
@@ -63,6 +64,7 @@ use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Url;
 
@@ -177,6 +179,8 @@ final class ViewConstituent extends Page
      */
     public function logInteraction(LogInteractionAction $log): void
     {
+        Gate::authorize(Ability::ManageConstituents);
+
         $data = $this->getSchema('composer')?->getState() ?? [];
         $profile = $this->profile();
         $aboutHousehold = $profile->scope === ProfileScope::Household;
@@ -227,6 +231,7 @@ final class ViewConstituent extends Page
     public function completeTaskAction(): Action
     {
         return Action::make('completeTask')
+            ->authorize(Ability::ManageConstituents)
             ->label('Complete')
             ->icon(Heroicon::OutlinedCheckCircle)
             ->link()
@@ -243,6 +248,7 @@ final class ViewConstituent extends Page
     public function changeHouseholdRoleAction(): Action
     {
         return Action::make('changeHouseholdRole')
+            ->authorize(Ability::ManageConstituents)
             ->label('Change role')
             ->link()
             ->size('sm')
@@ -268,6 +274,7 @@ final class ViewConstituent extends Page
     public function removeHouseholdMemberAction(): Action
     {
         return Action::make('removeHouseholdMember')
+            ->authorize(Ability::ManageConstituents)
             ->label('Remove')
             ->link()
             ->size('sm')
@@ -285,6 +292,7 @@ final class ViewConstituent extends Page
     public function addAddressAction(): Action
     {
         return Action::make('addAddress')
+            ->authorize(Ability::ManageConstituents)
             ->label('Add address')
             ->link()
             ->size('sm')
@@ -319,6 +327,7 @@ final class ViewConstituent extends Page
     public function editAddressAction(): Action
     {
         return Action::make('editAddress')
+            ->authorize(Ability::ManageConstituents)
             ->label('Edit')
             ->link()
             ->size('sm')
@@ -337,6 +346,7 @@ final class ViewConstituent extends Page
     public function makeAddressPrimaryAction(): Action
     {
         return Action::make('makeAddressPrimary')
+            ->authorize(Ability::ManageConstituents)
             ->label('Make primary')
             ->link()
             ->size('sm')
@@ -351,6 +361,7 @@ final class ViewConstituent extends Page
     public function removeAddressAction(): Action
     {
         return Action::make('removeAddress')
+            ->authorize(Ability::ManageConstituents)
             ->label('Remove')
             ->link()
             ->size('sm')
@@ -412,6 +423,7 @@ final class ViewConstituent extends Page
     private function annualStatementAction(): Action
     {
         return Action::make('annualStatement')
+            ->authorize(Ability::ManageGifts)
             ->label('Annual statement')
             ->icon(Heroicon::OutlinedDocumentText)
             ->color('gray')
@@ -491,6 +503,7 @@ final class ViewConstituent extends Page
     private function editAction(): Action
     {
         return Action::make('edit')
+            ->authorize(Ability::ManageConstituents)
             ->label('Edit')
             ->icon(Heroicon::OutlinedPencilSquare)
             ->color('gray')
@@ -515,6 +528,7 @@ final class ViewConstituent extends Page
     private function addHouseholdMemberAction(): Action
     {
         return Action::make('addHouseholdMember')
+            ->authorize(Ability::ManageConstituents)
             ->label('Add household member')
             ->icon(Heroicon::OutlinedUserPlus)
             ->visible(fn (): bool => $this->constituent()->household_id !== null)
@@ -549,6 +563,7 @@ final class ViewConstituent extends Page
     private function mergeAction(): Action
     {
         return Action::make('merge')
+            ->authorize(Ability::ManageConstituents)
             ->label('Merge duplicates')
             ->icon(Heroicon::OutlinedArrowsRightLeft)
             ->visible(fn (): bool => ! $this->constituent()->isArchived())
@@ -577,6 +592,7 @@ final class ViewConstituent extends Page
     private function archiveAction(): Action
     {
         return Action::make('archive')
+            ->authorize(Ability::ManageConstituents)
             ->label('Archive')
             ->icon(Heroicon::OutlinedArchiveBox)
             ->visible(fn (): bool => ! $this->constituent()->isArchived())
@@ -593,6 +609,7 @@ final class ViewConstituent extends Page
     private function restoreAction(): Action
     {
         return Action::make('restore')
+            ->authorize(Ability::ManageConstituents)
             ->label('Restore')
             ->icon(Heroicon::OutlinedArrowUturnLeft)
             ->visible(fn (): bool => $this->constituent()->isArchived())

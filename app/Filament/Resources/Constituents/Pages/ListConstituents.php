@@ -7,6 +7,7 @@ namespace App\Filament\Resources\Constituents\Pages;
 use App\Actions\Addresses\ManageAddressesAction;
 use App\Actions\Constituents\CreateConstituentAction;
 use App\Actions\Constituents\SyncPrimaryContactAction;
+use App\Enums\Ability;
 use App\Enums\AddressType;
 use App\Enums\ConstituentType;
 use App\Filament\Concerns\ReportsInvariantViolations;
@@ -36,6 +37,7 @@ final class ListConstituents extends ListRecords
     {
         return [
             Action::make('create')
+                ->authorize(Ability::ManageConstituents)
                 ->label('New constituent')
                 ->icon(Heroicon::Plus)
                 ->modalWidth(Width::TwoExtraLarge)

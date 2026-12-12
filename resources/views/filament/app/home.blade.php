@@ -1,4 +1,5 @@
 @php
+    use App\Enums\Ability;
     use App\Enums\StewardshipItemType;
     use App\Filament\Pages\Settings;
     use App\Filament\Resources\Constituents\ConstituentResource;
@@ -21,7 +22,11 @@
                 </div>
             @else
                 <p class="text-ink-muted text-xs">
-                    <a class="dos-link" href="{{ Settings::getUrl() }}">Set an annual goal</a> to track progress.
+                    @can(Ability::ManageSettings)
+                        <a class="dos-link" href="{{ Settings::getUrl() }}">Set an annual goal</a> to track progress.
+                    @else
+                        No annual goal has been set.
+                    @endcan
                 </p>
             @endif
         </article>
@@ -46,13 +51,17 @@
             </p>
         </article>
 
-        <a href="{{ $unacknowledgedUrl }}" class="dos-card hover:ring-primary-600/40 flex flex-col gap-3 p-5 transition">
+        <x-optional-link :href="$unacknowledgedUrl" as="article" linked="hover:ring-primary-600/40 transition" class="dos-card flex flex-col gap-3 p-5">
             <h2 class="dos-eyebrow">Unacknowledged gifts</h2>
             <p class="dos-figure text-3xl">{{ number_format($kpis->unacknowledgedCount) }}</p>
             <p class="text-primary-600 dark:text-primary-400 text-xs font-medium">
-                {{ $kpis->unacknowledgedCount === 0 ? 'Every gift has been thanked' : 'Review the queue →' }}
+                {{ match (true) {
+                    $kpis->unacknowledgedCount === 0 => 'Every gift has been thanked',
+                    $unacknowledgedUrl === null => 'Waiting to be thanked',
+                    default => 'Review the queue →',
+                } }}
             </p>
-        </a>
+        </x-optional-link>
     </section>
 
     <div class="grid items-start gap-6 xl:grid-cols-5">
@@ -104,31 +113,41 @@
 
                                 <p class="text-ink-muted text-sm">
                                     @if ($item->constituent)
-                                        <a class="dos-link" href="{{ ConstituentResource::getUrl('view', ['record' => $item->constituent]) }}">{{ $item->constituent->display_name }}</a>
+                                        <x-optional-link
+                                            :href="$canOpenPeople ? ConstituentResource::getUrl('view', ['record' => $item->constituent]) : null"
+                                            as="span"
+                                            linked="dos-link"
+                                        >{{ $item->constituent->display_name }}</x-optional-link>
                                     @endif
                                     @if ($item->detail)
                                         <span>{{ $item->constituent ? '· ' : '' }}{{ $item->detail }}</span>
                                     @endif
                                 </p>
 
-                                <div class="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1">
-                                    @if ($item->task)
-                                        {{ ($this->completeTaskAction)(['task' => $item->task->id]) }}
-                                    @endif
+                                @if ($canOpenPeople)
+                                    <div class="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1">
+                                        @can(Ability::ManageConstituents)
+                                            @if ($item->task)
+                                                {{ ($this->completeTaskAction)(['task' => $item->task->id]) }}
+                                            @endif
 
-                                    @if ($item->constituent)
-                                        {{ ($this->logOutreachAction)(['constituent' => $item->constituent->id, 'subject' => $item->heading]) }}
+                                            @if ($item->constituent)
+                                                {{ ($this->logOutreachAction)(['constituent' => $item->constituent->id, 'subject' => $item->heading]) }}
+                                            @endif
+                                        @endcan
 
-                                        <x-filament::link
-                                            :href="ConstituentResource::getUrl('view', ['record' => $item->constituent])"
-                                            color="gray"
-                                            size="sm"
-                                            icon="heroicon-o-user"
-                                        >
-                                            Open profile
-                                        </x-filament::link>
-                                    @endif
-                                </div>
+                                        @if ($item->constituent)
+                                            <x-filament::link
+                                                :href="ConstituentResource::getUrl('view', ['record' => $item->constituent])"
+                                                color="gray"
+                                                size="sm"
+                                                icon="heroicon-o-user"
+                                            >
+                                                Open profile
+                                            </x-filament::link>
+                                        @endif
+                                    </div>
+                                @endif
                             </div>
                         </li>
                     @endforeach
@@ -140,7 +159,9 @@
         <section class="flex flex-col gap-3 xl:col-span-2" aria-labelledby="recent-gifts-heading">
             <div class="flex items-baseline justify-between gap-3">
                 <h2 id="recent-gifts-heading" class="font-display text-ink text-lg font-semibold">Recent gifts</h2>
-                <a class="dos-link text-sm" href="{{ GiftResource::getUrl() }}">All gifts</a>
+                @can(Ability::ManageGifts)
+                    <a class="dos-link text-sm" href="{{ GiftResource::getUrl() }}">All gifts</a>
+                @endcan
             </div>
 
             @if ($recentGifts->isEmpty())
@@ -149,7 +170,11 @@
                 <ul class="dos-card divide-hairline flex flex-col divide-y">
                     @foreach ($recentGifts as $gift)
                         <li wire:key="gift-{{ $gift->id }}">
-                            <a href="{{ GiftResource::getUrl('view', ['record' => $gift]) }}" class="flex flex-col gap-1.5 p-4 transition hover:bg-gray-950/[0.02] dark:hover:bg-white/[0.03]">
+                            <x-optional-link
+                                :href="$canOpenGifts ? GiftResource::getUrl('view', ['record' => $gift]) : null"
+                                linked="transition hover:bg-gray-950/[0.02] dark:hover:bg-white/[0.03]"
+                                class="flex flex-col gap-1.5 p-4"
+                            >
                                 <div class="flex items-baseline justify-between gap-3">
                                     <span class="text-ink truncate text-sm font-semibold">{{ $gift->donor->display_name }}</span>
                                     <span class="text-ink shrink-0 text-sm font-semibold tabular-nums">{{ $money->format($gift->amount_cents, $gift->currency) }}</span>
@@ -170,7 +195,7 @@
                                     </span>
                                     <time class="tabular-nums" datetime="{{ $gift->gift_date->toDateString() }}">{{ $gift->gift_date->format('M j, Y') }}</time>
                                 </div>
-                            </a>
+                            </x-optional-link>
                         </li>
                     @endforeach
                 </ul>

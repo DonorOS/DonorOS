@@ -29,6 +29,10 @@ final class WorkspaceSearchProvider extends DefaultGlobalSearchProvider
     {
         $results = parent::getResults($query) ?? GlobalSearchResults::make();
 
+        if (! ConstituentResource::canAccess()) {
+            return $results;
+        }
+
         $households = app(LiteralSearchService::class)
             ->whereContains(Household::query(), 'name', $query)
             ->has('members', '>', 1)

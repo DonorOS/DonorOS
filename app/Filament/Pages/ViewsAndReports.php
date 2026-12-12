@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Enums\Ability;
+use App\Filament\Concerns\RequiresAbility;
 use App\Filament\Pages\Reports\ActiveDonors;
 use App\Filament\Pages\Reports\Lybunt;
 use App\Filament\Pages\Reports\MajorDonors;
@@ -21,6 +23,8 @@ use Filament\Support\Icons\Heroicon;
  */
 final class ViewsAndReports extends Page
 {
+    use RequiresAbility;
+
     /**
      * The pinned views, in the order they are shown.
      *
@@ -44,6 +48,11 @@ final class ViewsAndReports extends Page
     protected static ?int $navigationSort = 5;
 
     protected string $view = 'filament.app.reports.hub';
+
+    protected static function ability(): Ability
+    {
+        return Ability::ViewReports;
+    }
 
     /**
      * Stay highlighted in the sidebar while one of the views is open.

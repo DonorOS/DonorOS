@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Filament\Pages;
 
 use App\Actions\Receipts\StartReceiptRunAction;
+use App\Enums\Ability;
 use App\Enums\ReceiptRunType;
 use App\Filament\Concerns\HasGiftsSubNavigation;
 use App\Filament\Concerns\ReportsInvariantViolations;
+use App\Filament\Concerns\RequiresAbility;
 use App\Filament\Resources\Gifts\GiftResource;
 use App\Models\GiftBatch;
 use App\Models\ReceiptRun;
@@ -37,6 +39,7 @@ final class Receipts extends Page
 {
     use HasGiftsSubNavigation;
     use ReportsInvariantViolations;
+    use RequiresAbility;
 
     protected static ?string $title = 'Receipts';
 
@@ -45,6 +48,11 @@ final class Receipts extends Page
     protected static bool $shouldRegisterNavigation = false;
 
     protected string $view = 'filament.app.receipts.hub';
+
+    protected static function ability(): Ability
+    {
+        return Ability::ManageGifts;
+    }
 
     /**
      * @return array<string, string>

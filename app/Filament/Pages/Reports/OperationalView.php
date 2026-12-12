@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages\Reports;
 
+use App\Enums\Ability;
+use App\Filament\Concerns\RequiresAbility;
 use App\Filament\Pages\ViewsAndReports;
 use App\Services\Export\CsvExportService;
 use Closure;
@@ -27,10 +29,16 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 abstract class OperationalView extends Page implements HasTable
 {
     use InteractsWithTable;
+    use RequiresAbility;
 
     protected static bool $shouldRegisterNavigation = false;
 
     protected string $view = 'filament.app.reports.view';
+
+    protected static function ability(): Ability
+    {
+        return Ability::ViewReports;
+    }
 
     /**
      * One sentence saying who or what the view lists.

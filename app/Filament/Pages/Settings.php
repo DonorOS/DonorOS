@@ -10,10 +10,13 @@ use App\Actions\Organization\UpdateReceiptSettingsAction;
 use App\Actions\Payments\RetryWebhookEventAction;
 use App\Contracts\Payments\Data\GivingLinkRequest;
 use App\Contracts\Payments\PaymentGateway;
+use App\Enums\Ability;
 use App\Enums\RecurringFrequency;
 use App\Enums\WebhookEventStatus;
 use App\Exceptions\GatewayUnavailableException;
 use App\Exceptions\InvariantViolationException;
+use App\Filament\Concerns\HasSettingsSubNavigation;
+use App\Filament\Concerns\RequiresAbility;
 use App\Filament\Forms\MoneyInput;
 use App\Models\Campaign;
 use App\Models\Fund;
@@ -45,6 +48,9 @@ use Illuminate\Support\Facades\DB;
  */
 final class Settings extends Page
 {
+    use HasSettingsSubNavigation;
+    use RequiresAbility;
+
     protected static ?string $title = 'Settings';
 
     protected static ?string $slug = 'settings';
@@ -54,6 +60,19 @@ final class Settings extends Page
     protected static ?int $navigationSort = 6;
 
     protected string $view = 'filament.app.settings';
+
+    protected static function ability(): Ability
+    {
+        return Ability::ManageSettings;
+    }
+
+    /**
+     * Stay highlighted in the sidebar on every page under Settings.
+     */
+    public static function getNavigationItemActiveRoutePattern(): string
+    {
+        return self::getRouteName().'*';
+    }
 
     /** @var array<string, mixed>|null */
     public ?array $data = [];

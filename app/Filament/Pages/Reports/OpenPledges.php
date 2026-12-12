@@ -48,7 +48,7 @@ final class OpenPledges extends OperationalView
     {
         return parent::table($table)
             ->defaultSort('pledged_on', 'desc')
-            ->recordUrl(fn (Pledge $record): string => ConstituentResource::getUrl('view', ['record' => $record->constituent_id]))
+            ->recordUrl(fn (Pledge $record): ?string => ConstituentResource::profileUrl($record->constituent_id))
             ->emptyStateHeading('No pledges are open');
     }
 

@@ -8,6 +8,7 @@ use App\Actions\Receipts\IssueReceiptAction;
 use App\Actions\Receipts\ReissueReceiptAction;
 use App\Actions\Receipts\SendReceiptAction;
 use App\Actions\Receipts\VoidReceiptAction;
+use App\Enums\Ability;
 use App\Enums\DeliveryMethod;
 use App\Enums\ReceiptChannel;
 use App\Exceptions\InvariantViolationException;
@@ -57,6 +58,7 @@ trait ManagesReceipts
     public function resendReceiptAction(): Action
     {
         return Action::make('resendReceipt')
+            ->authorize(Ability::ManageGifts)
             ->label('Resend email')
             ->link()
             ->size('sm')
@@ -76,6 +78,7 @@ trait ManagesReceipts
     public function voidReceiptAction(): Action
     {
         return Action::make('voidReceipt')
+            ->authorize(Ability::ManageGifts)
             ->label('Void or reissue')
             ->link()
             ->size('sm')

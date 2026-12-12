@@ -21,6 +21,7 @@ use App\Actions\Organization\Data\ReceiptSettingsData;
 use App\Actions\Organization\UpdateOrganizationSettingsAction;
 use App\Actions\Organization\UpdateReceiptSettingsAction;
 use App\Actions\Receipts\IssueReceiptAction;
+use App\Actions\Users\CreateUserAction;
 use App\Enums\AddressType;
 use App\Enums\AffiliationRole;
 use App\Enums\CustomFieldEntity;
@@ -40,6 +41,7 @@ use App\Enums\RecurringPlanStatus;
 use App\Enums\ReversalReason;
 use App\Enums\SoftCreditType;
 use App\Enums\TributeType;
+use App\Enums\UserRole;
 use App\Enums\WebhookEventStatus;
 use App\Models\Address;
 use App\Models\Affiliation;
@@ -143,6 +145,18 @@ class DemoNonprofitSeeder extends Seeder
         ['Albany', 'OR', '97321'], ['Cottage Grove', 'OR', '97424'], ['Junction City', 'OR', '97448'],
     ];
 
+    /**
+     * The demo accounts: name, email, and role.
+     *
+     * @var list<array{string, string, UserRole}>
+     */
+    private const array TEAM = [
+        ['Demo Admin', 'admin@example.org', UserRole::Admin],
+        ['Demo Development', 'development@example.org', UserRole::Development],
+        ['Demo Finance', 'finance@example.org', UserRole::Finance],
+        ['Demo Viewer', 'viewer@example.org', UserRole::Viewer],
+    ];
+
     private Randomizer $random;
 
     private CarbonImmutable $now;
@@ -226,6 +240,7 @@ class DemoNonprofitSeeder extends Seeder
         private readonly UpdateOrganizationSettingsAction $updateOrganizationSettings,
         private readonly UpdateReceiptSettingsAction $updateReceiptSettings,
         private readonly ManageGiftBatchAction $manageGiftBatch,
+        private readonly CreateUserAction $createUser,
         private readonly MoneyService $money,
     ) {}
 
@@ -290,16 +305,32 @@ class DemoNonprofitSeeder extends Seeder
     }
 
     /**
-     * Entries are attributed to the first staff account. If there is none,
-     * one is created with a password nobody knows.
+     * One account for each role, so that every role can be tried at once.
+     * Entries are attributed to the first account there is.
+     *
+     * The password is `password` on a development machine. Anywhere else it
+     * is made up, and shown once when the seeder is run from the console.
      */
     private function seedStaff(): void
     {
-        $this->staff = User::query()->orderBy('id')->first() ?? User::create([
-            'name' => 'Demo Staff',
-            'email' => 'staff@example.org',
-            'password' => Str::random(40),
-        ]);
+        $password = app()->environment('local', 'testing') ? 'password' : Str::password(20, symbols: false);
+        $created = [];
+
+        foreach (self::TEAM as [$name, $email, $role]) {
+            if (User::query()->where('email', $email)->doesntExist()) {
+                $created[] = $this->createUser->handle($name, $email, $role, $password);
+            }
+        }
+
+        $this->staff = User::query()->orderBy('id')->firstOrFail();
+
+        if ($created !== []) {
+            $this->command?->info("Demo accounts, each with the password {$password}:");
+            $this->command?->table(['Role', 'Email'], array_map(
+                fn (User $user): array => [(string) $user->role->getLabel(), $user->email],
+                $created,
+            ));
+        }
     }
 
     private function seedFunds(): void

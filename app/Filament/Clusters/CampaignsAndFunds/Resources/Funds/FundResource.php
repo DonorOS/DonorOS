@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Clusters\CampaignsAndFunds\Resources\Funds;
 
 use App\Actions\Archiving\ArchiveRecordAction;
+use App\Enums\Ability;
 use App\Enums\FundRestriction;
 use App\Filament\Clusters\CampaignsAndFunds\CampaignsAndFundsCluster;
 use App\Filament\Clusters\CampaignsAndFunds\Resources\Funds\Pages\ManageFunds;
@@ -124,6 +125,7 @@ final class FundResource extends Resource
             ->recordActions([
                 EditAction::make(),
                 Action::make('archive')
+                    ->authorize(Ability::ManageCampaignsAndFunds)
                     ->icon(Heroicon::OutlinedArchiveBox)
                     ->color('gray')
                     ->visible(fn (Fund $record): bool => ! $record->isArchived())
@@ -131,6 +133,7 @@ final class FundResource extends Resource
                     ->modalDescription('The fund keeps its history and is no longer offered for new gifts.')
                     ->action(fn (Fund $record, ArchiveRecordAction $archive) => $archive->archive($record)),
                 Action::make('restore')
+                    ->authorize(Ability::ManageCampaignsAndFunds)
                     ->icon(Heroicon::OutlinedArrowUturnLeft)
                     ->color('gray')
                     ->visible(fn (Fund $record): bool => $record->isArchived())
