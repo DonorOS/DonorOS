@@ -4,7 +4,7 @@
 | --- | --- |
 | Status | Accepted. Every recommendation was adopted, and the schema is implemented. |
 | Date | 2026-12-12 |
-| Scope | Version 1 schema: constituents, households, gifts, credit, commitments, receipts, and supporting records |
+| Scope | Version 1 schema: constituents, households, gifts, credit, commitments, receipts, giving pages, users and roles, imports, and supporting records |
 
 ## Summary
 
@@ -160,7 +160,7 @@ erDiagram
     }
 ```
 
-Not drawn: gift interactions, attribution links to `users`, receipt runs, the default fund and campaign on pledges, recurring plans, batches, and the organization's settings, and the tables without foreign keys (`custom_field_definitions`, `external_references`, `number_sequences`, `payment_webhook_events`).
+Not drawn: gift interactions, attribution links to `users`, receipt runs, giving pages, import runs and their rows, the default fund and campaign on pledges, recurring plans, batches, and the organization's settings, and the tables without foreign keys (`custom_field_definitions`, `external_references`, `number_sequences`, `payment_webhook_events`).
 
 ## 1. Constituents and households
 
@@ -349,9 +349,10 @@ Two alternatives were set aside. Editing a gift in place and keeping an audit lo
 | `gl_code` | `varchar(64)` | yes | | Account code in the accounting system |
 | `restriction` | `enum` | no | `unrestricted` | `unrestricted`, `restricted` |
 | `description` | `text` | yes | | |
+| `is_public` | `boolean` | no | `false` | Whether donors may choose the fund on a giving page |
 | `archived_at` | `timestamptz` | yes | | The active flag. Null means active |
 
-An archived fund stays on its gifts and in reports and is no longer offered for new gifts.
+An archived fund stays on its gifts and in reports and is no longer offered for new gifts. A fund is offered to the public only when it is marked public and is not archived (section 7).
 
 ### `campaigns`
 
@@ -397,6 +398,8 @@ The action that saves a campaign rejects a parent that would create a cycle.
 | `batch_id` | `bigint` | yes | | FK `gift_batches`, restrict |
 | `pledge_id` | `bigint` | yes | | FK `pledges`, restrict. Editable after posting |
 | `recurring_plan_id` | `bigint` | yes | | FK `recurring_plans`, restrict. Editable after posting |
+| `giving_page_id` | `bigint` | yes | | FK `giving_pages`, restrict. The giving page the gift was made on |
+| `acknowledged_elsewhere` | `boolean` | no | `false` | The gift was acknowledged before it was imported, and asks for no receipt |
 | `reverses_gift_id` | `bigint` | yes | | FK `gifts`, restrict. Set on reversals |
 | `reversal_reason` | `enum` | yes | | `entry_error`, `refund`, `returned_payment`, `chargeback`. Set on reversals |
 | `replaces_gift_id` | `bigint` | yes | | FK `gifts`, restrict. Set on a corrected re-entry |
@@ -418,13 +421,15 @@ Indexes:
 
 - `(donor_id, gift_date)` for giving history and donor totals.
 - `(gift_date)` for period reports; `(posted_at)` for accounting exports.
-- `(batch_id)`, `(pledge_id)`, `(recurring_plan_id)`, `(reverses_gift_id)`.
+- `(batch_id)`, `(pledge_id)`, `(recurring_plan_id)`, `(giving_page_id)`, `(reverses_gift_id)`.
 - Unique `(replaces_gift_id) WHERE replaces_gift_id IS NOT NULL`: an entry is replaced once.
 - Unique `(processor, processor_payment_id) WHERE processor_payment_id IS NOT NULL AND replaces_gift_id IS NULL`: a processor event creates one entry, however many times its webhook is delivered. A corrected re-entry repeats the original's payment identifier and is excluded.
 
 **Deductible amount.** `tax_deductible_cents` is stored, not generated. It defaults to the amount less the benefit value and may be set lower, down to zero, for a payment that is not deductible, such as a qualified charitable distribution or a raffle ticket. The check constraint stops it from ever being higher. It is frozen at posting.
 
 **Non-cash gifts.** For `stock` and `in_kind`, `amount_cents` is the value the organization records in its books and `asset_description` says what was given. Receipts describe the asset and do not state a value, as the IRS requires.
+
+**Acknowledged elsewhere.** A gift brought in by an import may have been thanked and receipted before it reached DonorOS. `acknowledged_elsewhere` says so. Such a gift counts as acknowledged without a receipt, and stays out of the unacknowledged queue and out of receipt runs. The flag is set when the gift is recorded and is frozen with it. A corrected re-entry keeps the flag of the gift it replaces.
 
 **Payment data.** No column holds a card number, bank account number, routing number, or security code, and none may be added. A check is identified by its number and date. The gateway's own identifiers are the only payment references stored, which keeps DonorOS out of PCI scope.
 
@@ -675,6 +680,7 @@ A reversal carries its original's `pledge_id`, so a refunded installment reopens
 | `fund_id` | `bigint` | yes | | FK `funds`, restrict. Default designation |
 | `campaign_id` | `bigint` | yes | | FK `campaigns`, restrict. Default designation |
 | `pledge_id` | `bigint` | yes | | FK `pledges`, restrict. The pledge this plan fulfils |
+| `giving_page_id` | `bigint` | yes | | FK `giving_pages`, restrict. The giving page the plan was started on |
 | `amount_cents` | `bigint` | no | | Positive |
 | `currency` | `char(3)` | no | `USD` | |
 | `frequency` | `enum` | no | | `weekly`, `monthly`, `quarterly`, `annual` |
@@ -690,7 +696,7 @@ A reversal carries its original's `pledge_id`, so a refunded installment reopens
 | `canceled_at` | `timestamptz` | yes | | |
 
 - Checks: `amount_cents > 0`; `failure_count >= 0`; `processor` and `processor_subscription_id` are both set or both null.
-- Indexes: `(constituent_id)`; `(status, next_charge_on)`; unique `(processor, processor_subscription_id) WHERE processor_subscription_id IS NOT NULL`.
+- Indexes: `(constituent_id)`; `(giving_page_id)`; `(status, next_charge_on)`; unique `(processor, processor_subscription_id) WHERE processor_subscription_id IS NOT NULL`.
 
 | Status | Meaning |
 | --- | --- |
@@ -956,6 +962,8 @@ Two identifiers stay on their own rows as typed columns: `gifts.processor_paymen
 | `receipt_disclosure` | `text` | yes | | The statement about goods and services. Null uses the standard wording |
 | `signer_name`, `signer_title` | `varchar(255)` | yes | | Who signs a receipt |
 | `receipt_closing` | `text` | yes | | A closing note printed on every receipt |
+| `setup_completed_at` | `timestamptz` | yes | | When first-run setup was finished. Null for an installation set up another way |
+| `getting_started_dismissed_at` | `timestamptz` | yes | | When the Getting Started list on the Home page was put away |
 | `created_at`, `updated_at` | `timestamptz` | yes | | |
 
 - Checks: `id = 1`; the month is from 1 to 12; the currency is three letters in upper case; the goal is null or greater than zero; the EIN is null or nine digits; the country is two letters in upper case; the tax status is not blank.
@@ -965,6 +973,8 @@ One database holds one organization (decision 5), so its settings are one row. T
 The tax status starts as the standard sentence for a 501(c)(3) public charity in the United States, and is the organization's to change. Saved blank, it returns to that sentence. It may ask for the legal name and the EIN to be filled in, and for nothing else.
 
 A receipt copies the organization's details into its snapshot when it is issued, the tax status as the sentence then read, so a later change to these settings alters no receipt already sent. Credentials are not settings: a gateway's keys stay in the environment and are never stored in the database.
+
+First-run setup writes this row together with the first admin and the default fund (section 8), and stamps `setup_completed_at`. The Home page then shows an admin a short Getting Started list until it is dismissed or everything on it is done. An installation without the stamp was set up before the wizard existed, or by a seeder, and is shown no list.
 
 ## 6. Gateway payments and webhook events
 
@@ -1020,7 +1030,172 @@ A gateway does not promise the order of its events. A failed charge that is repo
 
 The donor is the constituent who holds the gateway's customer identifier as an external reference, or failing that an active constituent with the payment's email address, or failing that a new individual. The fund and campaign are the ones the payment names in its metadata as `fund_id` and `campaign_id`. A payment that names no fund, or one that is archived, goes to the organization's default fund, and the event's summary says so. The gateway's other identifiers for a payment are kept as external references on the gift.
 
+A payment that began on a giving page carries what the donor said there, in metadata under DonorOS's own names: `giving_page_id`, `donor_first_name`, `donor_last_name`, `tribute_type`, `tribute_name`, the `address_*` fields, and `fee_covered_cents`. The gift, and a recurring plan with it, keeps the page. A tribute becomes the gift's tribute. A fee the donor chose to cover is part of the amount, and the gift's memo states how much it was. The donor's name is used only when a new constituent is created, and their mailing address is kept only when DonorOS has none for them or their household: nothing a donor types replaces what staff have on file.
+
 The payment method is the one the charge was made with. A hosted checkout or an invoice lists the methods it allowed, not the one the donor used, so the charge is read from the gateway unless every method allowed is recorded the same way. When the gateway has no charge to show, a checkout that cleared days later is taken for a bank debit and any other for a card, and a subscription charge keeps the method of its plan.
+
+## 7. Giving pages
+
+A giving page is a public page where a donor gives once or monthly. DonorOS shows the form and hands the donor to the gateway's hosted checkout to pay. It never sees a card or bank account number.
+
+### `giving_pages`
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `title` | `varchar(255)` | no | | The heading donors see |
+| `slug` | `varchar(80)` | no | | The page's address under `/give/`. Unique |
+| `intro` | `text` | yes | | A message above the form |
+| `fund_id` | `bigint` | yes | | FK `funds`, restrict. Set, every gift goes to this fund. Null, the donor chooses among the public funds |
+| `campaign_id` | `bigint` | yes | | FK `campaigns`, restrict. The campaign the page's gifts count toward |
+| `preset_amounts` | `jsonb` | no | `'[]'` | One to six amounts in cents, ascending, offered as buttons |
+| `allow_recurring` | `boolean` | no | `true` | Whether a monthly gift is offered |
+| `allow_fee_coverage` | `boolean` | no | `true` | Whether the donor may add the gateway's fee |
+| `is_published` | `boolean` | no | `false` | Whether the public can open the page |
+| `is_default` | `boolean` | no | `false` | The page that answers at `/give` |
+| `archived_at` | `timestamptz` | yes | | |
+
+- Checks: the slug is lower-case letters, digits, and single hyphens; the default page is published and not archived.
+- Indexes: unique `(slug)`; unique `(is_default) WHERE is_default`, so there is one default page; `(fund_id)`; `(campaign_id)`.
+
+A page is open to the public while it is published and not archived. Any other page answers as if it did not exist, except to staff who manage pages, who may preview a draft. Amounts are in the organization's base currency, between 1.00 and 999,999.99.
+
+Submitting the form starts a hosted checkout through `PaymentGateway::startCheckout()`, with the fund, the campaign, and the donor's details as metadata (section 6). The gift is recorded when the gateway reports the payment, by the same actions as any other gateway payment, so a payment that is reported twice is still one gift. The thank-you page does not depend on that event having arrived. Where no gateway is connected, the page says that online giving is not set up and offers no form.
+
+The fee a donor may cover is worked out in integer cents from the gateway's rate, which is configuration and not data: `(amount + fixed fee) / (1 - rate)`, rounded up, less the amount. The page shows the donor the total before they continue.
+
+## 8. Users and roles
+
+`users` is the framework's table. This RFC adds what a role and an invitation need.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `role` | `varchar(32)` | no | `viewer` | `admin`, `development`, `finance`, `viewer` |
+| `invited_at` | `timestamptz` | yes | | Set while an invitation is open. Cleared when the user chooses a password |
+| `deactivated_at` | `timestamptz` | yes | | Set, the user cannot sign in |
+| `last_login_at` | `timestamptz` | yes | | |
+
+- Check: `users_role_known`, the role is one of the four.
+
+A user has one role, and a role is a fixed list of abilities. There are no per-user permissions.
+
+| Ability | Admin | Development | Finance | Viewer |
+| --- | --- | --- | --- | --- |
+| View constituents and households | yes | yes | yes | |
+| Manage constituents and households | yes | yes | | |
+| Manage gifts, batches, and receipts | yes | yes | yes | |
+| View campaigns, funds, and giving pages | yes | yes | yes | yes |
+| Manage campaigns, funds, and giving pages | yes | yes | | |
+| View reports and export them | yes | yes | yes | yes |
+| Manage organization settings and the payment gateway | yes | | | |
+| Manage the team | yes | | | |
+| Manage imports | yes | | | |
+
+Each ability is a gate. Policies, page access, and the visibility of actions all ask the same gates, and the actions behind them are reached only through pages that have asked. Finance may add a donor while recording a gift, and changes nothing else about a constituent.
+
+A user's status is read from the row: deactivated, invited, or active. Users are never deleted, because the ledger refers to them. An installation always has at least one active admin: the last one cannot be demoted or deactivated, which the actions enforce under a lock on the admin rows.
+
+The first admin is created by first-run setup, which is open only while the table is empty and writes the admin, the organization's settings, and the default fund in one transaction. Everyone else is invited by an admin and chooses a password through a signed link that expires and is replaced when the invitation is sent again. Users who existed before roles were introduced became admins.
+
+## 9. Imports
+
+An import brings a CSV file of constituents or of historical gifts into the records. The file is staged in tables of its own, checked there without touching the records, and then imported on the queue through the same actions the workspace uses. The run and its rows remain as the history of what the file did.
+
+### `import_runs`
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `type` | `enum` | no | | `constituents`, `gifts` |
+| `status` | `enum` | no | `mapping` | See below |
+| `original_filename` | `varchar(255)` | no | | The file's name as it was uploaded. The file itself is not kept |
+| `headers` | `jsonb` | no | | The file's column names, in order |
+| `mapping` | `jsonb` | no | `'{}'` | The field each matched column holds, by the column's position. A column left out is ignored |
+| `options` | `jsonb` | no | `'{}'` | What a row takes where it leaves a blank: `date_order`, `default_fund_id`, `default_payment_method`, `mark_acknowledged` |
+| `duplicate_policy` | `enum` | no | `skip` | `skip`, `update_blanks`, `create_new` |
+| `row_count` | `integer` | no | `0` | Rows in the file, not counting the header |
+| `new_count`, `match_count`, `issue_count` | `integer` | no | `0` | What the check found |
+| `processed_count` | `integer` | no | `0` | Rows the check or the import has reached, for the progress shown |
+| `created_count`, `updated_count`, `skipped_count`, `failed_count` | `integer` | no | `0` | What the import did |
+| `failure_reason` | `text` | yes | | Why the check or the import stopped, in words safe to show |
+| `created_by` | `bigint` | yes | | FK `users`, restrict |
+| `checked_at`, `started_at`, `finished_at` | `timestamptz` | yes | | |
+
+- Index: `(created_by)`.
+
+| Status | Meaning |
+| --- | --- |
+| `mapping` | Uploaded. Its columns are being matched to fields |
+| `checking` | The check is on the queue. It reads every row and writes to no record |
+| `ready` | Checked. The findings are shown, and nothing has been imported |
+| `importing` | The import is on the queue |
+| `finished` | Every row that passed the check has been taken up |
+| `failed` | The import stopped part of the way. What it imported is kept, and it can be continued |
+| `canceled` | Discarded before anything was imported. Its staged rows are removed |
+
+### `import_run_rows`
+
+One row for each row of the file. It has no timestamps.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `import_run_id` | `bigint` | no | | FK `import_runs`, cascade |
+| `row_number` | `integer` | no | | The row's number as a spreadsheet shows it. The header is row 1 |
+| `cells` | `jsonb` | no | | The row as it was uploaded |
+| `parsed` | `jsonb` | yes | | The row's values as the check read them |
+| `status` | `enum` | no | `pending` | See below |
+| `message` | `text` | yes | | What the check found or the import did, in plain words |
+| `constituent_id` | `bigint` | yes | | FK `constituents`, set null. The match, the record created, or the donor |
+| `gift_id` | `bigint` | yes | | FK `gifts`, set null. The match, or the gift recorded |
+
+- Indexes: unique `(import_run_id, row_number)`; `(import_run_id, status)`; `(constituent_id)`; `(gift_id)`.
+
+| Status | Set by | Meaning |
+| --- | --- | --- |
+| `pending` | Upload | Not yet checked |
+| `new` | Check | Will create a record |
+| `match` | Check | Describes a record already on file, or an earlier row of the same file |
+| `issue` | Check | Has a problem, and is left out of the import |
+| `created`, `updated`, `skipped` | Import | A record was created, a record on file had a blank filled in, or the row was passed over as already on file |
+| `failed` | Import | A rule refused the row. Nothing was saved for it |
+
+The links are `SET NULL` because a duplicate constituent with no history can be merged away. The audit row outlives the record it names.
+
+### How a file is read
+
+- **The file.** A CSV file of up to 10 MB and 50,000 rows, in UTF-8 with or without a byte order mark, UTF-16, or Windows-1252, with any line ending, and delimited by commas, semicolons, tabs, or pipes. Space around a value is dropped. A row with more values than the file has columns is an issue, not a guess.
+- **Columns.** A field is suggested for each column from its header. The suggestion can be changed, and a column can be ignored. A file with the same headers as an earlier import starts from the matching chosen then.
+- **Amounts.** Read to integer cents with no floating point: `$1,250.00`, `1250`, and `1,250` are the same amount. A negative amount is an issue. A refund is recorded as a reversal after the gift is imported.
+- **Dates.** `2024-03-15`, `3/15/2024`, and `3/15/24` are read. Whether the day or the month comes first is a choice of the run, suggested from the dates in the file. A date that fits only the other order is an issue and is never swapped.
+- **Legacy identifiers.** A constituent's, a household's, and a gift's identifier in the previous system are kept as external references with the source `legacy_import`.
+
+### Matching
+
+A legacy identifier names one record and settles the question: a row whose identifier is on file is never imported a second time, whatever was chosen for duplicates. That makes a file safe to upload again.
+
+Without one, a constituent row matches a record when the email and the name agree, or the name and the postal code, and an organization when its name does. A name alone matches nothing. A gift row matches a posted gift from the same donor on the same date for the same amount. When the row has a check number, the gift on file has that number or none.
+
+The donor of a gift row is the constituent with its legacy identifier, or failing that the one with its email address. Constituents are therefore imported before their gifts. An email address shared by several constituents is narrowed by the row's first and last name, and a row that still fits more than one is an issue.
+
+Rows that share a household identifier join one household. A row that names two people is an issue: each person is a row of their own.
+
+What happens to a match is chosen before the import starts:
+
+| Policy | Constituents | Gifts |
+| --- | --- | --- |
+| `skip` | The record on file is left as it is | The gift on file is left as it is |
+| `update_blanks` | A blank name part, email, phone, address, or legacy identifier is filled in. An opt-out in the file is added. Nothing on file is replaced or removed | Not offered: a gift on file is never changed |
+| `create_new` | The row is imported as a new record beside the match | The row is recorded as a new gift |
+
+### The check and the import
+
+The check reads every row and writes only to `import_run_rows`. It finds each row new, a match, or an issue, and writes the reason beside the row. Nothing is imported until a person has seen the findings and confirmed.
+
+The import takes the rows that are `new` or `match`, in the order of the file, each in a transaction of its own. Constituent rows go through the constituent, contact, and address actions. Gift rows go through `RecordGiftAction` as posted gifts with one designation, so every ledger rule and trigger applies to them. A row a rule refuses is marked `failed` with the rule's own words, and the rows after it are still imported.
+
+A row's record and the row's new status are saved in the same transaction, under a lock on the row. A row is therefore imported once: an import that stopped is continued and not started over, and two workers that take up one run do not both import a row.
+
+Both the check and the import work through the file a slice at a time. A job takes the next rows, saves where the run stands, and queues the next job while rows are left. No job runs long enough for the queue to hand it to a second worker, and a job that is lost shows as a stopped run within the queue's retry interval.
+
+The rows that were not imported can be downloaded as they were uploaded, with an `import_error` column that gives each row's reason. A file that comes back with that column has it written over.
 
 ## Eloquent relationship map
 
@@ -1041,13 +1216,14 @@ Models live in `App\Models`, one per table except the two pivots and `number_seq
 | `Address` | `household`, `constituent` | BelongsTo | `Household`, `Constituent` |
 | `Affiliation` | `constituent`, `organization` | BelongsTo | `Constituent` |
 | `Fund` | `designations` | HasMany | `GiftDesignation` |
+| | `givingPages` | HasMany | `GivingPage` |
 | `Campaign` | `parent` | BelongsTo | `Campaign` |
 | | `children` | HasMany | `Campaign` |
 | | `designations` | HasMany | `GiftDesignation` |
 | `Gift` | `donor` | BelongsTo | `Constituent` |
 | | `designations`, `softCredits`, `interactions` | HasMany | `GiftDesignation`, `SoftCredit`, `Interaction` |
 | | `tribute` | HasOne | `GiftTribute` |
-| | `batch`, `pledge`, `recurringPlan` | BelongsTo | `GiftBatch`, `Pledge`, `RecurringPlan` |
+| | `batch`, `pledge`, `recurringPlan`, `givingPage` | BelongsTo | `GiftBatch`, `Pledge`, `RecurringPlan`, `GivingPage` |
 | | `reverses`, `replaces` | BelongsTo | `Gift` |
 | | `reversals` | HasMany | `Gift` (`reverses_gift_id`) |
 | | `replacement` | HasOne | `Gift` (`replaces_gift_id`) |
@@ -1057,7 +1233,7 @@ Models live in `App\Models`, one per table except the two pivots and `number_seq
 | `GiftTribute` | `gift`, `honoree` | BelongsTo | `Gift`, `Constituent` |
 | `Pledge` | `constituent`, `fund`, `campaign` | BelongsTo | `Constituent`, `Fund`, `Campaign` |
 | | `gifts`, `recurringPlans` | HasMany | `Gift`, `RecurringPlan` |
-| `RecurringPlan` | `constituent`, `fund`, `campaign`, `pledge` | BelongsTo | `Constituent`, `Fund`, `Campaign`, `Pledge` |
+| `RecurringPlan` | `constituent`, `fund`, `campaign`, `pledge`, `givingPage` | BelongsTo | `Constituent`, `Fund`, `Campaign`, `Pledge`, `GivingPage` |
 | | `gifts` | HasMany | `Gift` |
 | `GiftBatch` | `gifts` | HasMany | `Gift` |
 | | `defaultFund`, `defaultCampaign` | BelongsTo | `Fund`, `Campaign` |
@@ -1067,6 +1243,11 @@ Models live in `App\Models`, one per table except the two pivots and `number_seq
 | `ReceiptRun` | `batch`, `createdBy` | BelongsTo | `GiftBatch`, `User` |
 | | `receipts` | HasMany | `Receipt` |
 | `OrganizationSetting` | `defaultFund` | BelongsTo | `Fund` |
+| `GivingPage` | `fund`, `campaign` | BelongsTo | `Fund`, `Campaign` |
+| | `gifts`, `recurringPlans` | HasMany | `Gift`, `RecurringPlan` |
+| `ImportRun` | `rows` | HasMany | `ImportRunRow` |
+| | `createdBy` | BelongsTo | `User` |
+| `ImportRunRow` | `run`, `constituent`, `gift` | BelongsTo | `ImportRun`, `Constituent`, `Gift` |
 | `Interaction` | `constituent`, `household`, `gift` | BelongsTo | `Constituent`, `Household`, `Gift` |
 | | `assignee`, `author` | BelongsTo | `User` (`assigned_to`, `created_by`) |
 | `Tag` | `constituents`, `households`, `gifts` | MorphedByMany | `Constituent`, `Household`, `Gift` |
@@ -1103,6 +1284,12 @@ Each is a string-backed enum in `App\Enums`, cast on its model.
 | `ReceiptRunType` | `batch`, `unacknowledged`, `annual_statements` |
 | `ReceiptRunStatus` | `queued`, `running`, `finished`, `failed` |
 | `WebhookEventStatus` | `received`, `processed`, `skipped`, `failed` |
+| `UserRole` | `admin`, `development`, `finance`, `viewer` |
+| `ImportType` | `constituents`, `gifts` |
+| `ImportRunStatus` | `mapping`, `checking`, `ready`, `importing`, `finished`, `failed`, `canceled` |
+| `ImportRowStatus` | `pending`, `new`, `match`, `issue`, `created`, `updated`, `skipped`, `failed` |
+| `DuplicatePolicy` | `skip`, `update_blanks`, `create_new` |
+| `ImportDateOrder` | `mdy`, `dmy`. Kept in a run's options |
 | `InteractionType` | `call`, `email`, `meeting`, `note`, `task` |
 | `CustomFieldEntity` | `constituent`, `household`, `gift` |
 | `CustomFieldType` | `text`, `number`, `boolean`, `date`, `select`, `multi_select` |
@@ -1200,7 +1387,7 @@ CREATE TRIGGER gift_designations_guard
 
 Notes on the triggers:
 
-- **Frozen by default.** `gifts_guard` compares the whole row apart from a short list of editable columns. A column added to `gifts` later is frozen unless it is added to that list.
+- **Frozen by default.** `gifts_guard` compares the whole row apart from a short list of editable columns. A column added to `gifts` later is frozen unless it is added to that list. `giving_page_id` and `acknowledged_elsewhere` were added that way, and are frozen.
 - **The memo.** The memo of a gift is an internal note and is on the editable list. The memo of a reversal explains a correction, so it stays frozen.
 - **The row lock matters.** `FOR SHARE` makes a designation change wait for a posting that is in progress on the same gift, and the reverse. Without it, two sessions can each pass their check and leave a posted gift whose designations do not total its amount.
 - **What the triggers do not cover.** They guard against application defects and ad hoc edits made through the application's database role. They do not stop someone with administrative access to the database. That boundary is the operator's.
@@ -1215,7 +1402,8 @@ These belong to version 1 or soon after, and each needs its own design. None req
 
 - Accounting export, period locking, and an explicit accounting date.
 - The organization's time zone.
-- Roles and permissions.
+- Password reset by email, and a second factor at sign-in.
+- Import of two people from one row, and of soft credits, pledges, and recurring plans.
 - A history of changes to records outside the ledger, such as who changed an address.
 - A stored installment schedule for pledges, and pledges as receivables.
 - Relationships between two people outside a household.
@@ -1290,3 +1478,7 @@ Changes made to the accepted design after it was implemented. The sections above
 | 2026-12-12 | Added `payment_webhook_events` and section 6. | A gateway delivers an event more than once. Recording each under its identifier before it is applied keeps the ledger to one gift for each payment. |
 | 2026-12-12 | Added `receipt_tax_status` to `organization_settings`. | An organization that is not a 501(c)(3) public charity states its tax status in its own words. The default is the sentence receipts carried before. |
 | 2026-12-12 | A gateway payment's method is read from the charge that settled it. | A checkout or an invoice that allows a card and a bank debit does not say which was used. |
+| 2026-12-12 | Added `role`, `invited_at`, `deactivated_at`, and `last_login_at` to `users`, and section 8. Roles and permissions leave the deferred list. | Staff, finance, and board members need different access, and an organization must always keep an admin who can sign in. |
+| 2026-12-12 | Added `giving_pages`, `funds.is_public`, and `giving_page_id` on `gifts` and `recurring_plans`, and section 7. The page is frozen with a posted gift. | An organization takes gifts online from pages of its own, and each gift should say which page it came from. |
+| 2026-12-12 | Added `import_runs`, `import_run_rows`, and `gifts.acknowledged_elsewhere`, and section 9. The flag is frozen with a posted gift. | A file is checked in full before it changes a record, and what it did is kept. History that was receipted elsewhere must not ask for receipts again. |
+| 2026-12-12 | Added `setup_completed_at` and `getting_started_dismissed_at` to `organization_settings`. | A new installation is set up in the browser, and the Home page then points its admin to the first things to do. |

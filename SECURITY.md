@@ -46,8 +46,10 @@ DonorOS has not yet had a stable release. Security fixes are applied to the `mai
 
 | Threat | Safeguard |
 | --- | --- |
-| Unauthenticated access to the workspace | Every page requires sign-in. There is no public registration. Passwords are hashed, sign-in attempts are rate limited, and forms are protected against request forgery. |
-| Staff acting beyond their role | *Planned.* Role-based permissions. Until they ship, every account has full access, so create accounts only for trusted staff. |
+| Unauthenticated access to the workspace | Every page of the workspace requires sign-in. There is no public registration: an admin invites each user through a signed link that expires. First-run setup is open only while no account exists. Passwords are hashed, sign-in attempts are rate limited, and forms are protected against request forgery. |
+| Staff acting beyond their role | Each account has one of four roles. A role's access is checked when a page is opened, when an action is called, and by each record's policy, not only by what is shown. A deactivated account can neither sign in nor act, and the last admin cannot be demoted or deactivated. |
+| Abuse of the public pages | Giving pages, an invitation, and first-run setup are the only pages open without sign-in. Each is rate limited by address, protected against request forgery, and validates what is submitted. A giving page records nothing until the gateway reports a payment, and what a donor types never replaces a name or an address on file. |
+| Harmful files | An import reads a CSV file of up to 10 MB as data and does not store it. A value that a spreadsheet would run as a formula is marked as text when DonorOS exports it. |
 | Exposure of payment data | DonorOS never receives card or bank account numbers. See the payment data policy below. |
 | Forged or repeated payment notifications | A webhook is verified against the gateway's signing secret before its body is read, and a request that fails is refused. Each event is recorded under the gateway's identifier before it is applied, so one delivered twice changes nothing. |
 | Tampering with financial records | Posted gifts form an immutable ledger. Corrections are recorded as new entries, not edits, and PostgreSQL refuses a change to a posted gift. |
