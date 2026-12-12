@@ -269,6 +269,95 @@ it('continues an import that stopped, without importing a row twice', function (
         ->and(Constituent::query()->orderBy('id')->pluck('display_name')->all())->toBe(['Ada Lovelace', 'Grace Hopper', 'Alan Turing']);
 });
 
+it('checks a long file a slice at a time, and still knows the rows before', function (ImportType $type, string $csv, array $lastRow) {
+    importedDonor('C-1001');
+    Queue::fake();
+    $run = app(StartImportAction::class)->handle($type, 'long.csv', $csv);
+    $run = app(SaveImportMappingAction::class)->handle($run, $run->mapping, ImportOptionsData::fromArray($run->options));
+
+    (new CheckImportRun($run, 2))->handle(app(CheckImportRunAction::class));
+
+    expect($run->refresh()->only(['status', 'processed_count', 'new_count']))->toBe(['status' => ImportRunStatus::Checking, 'processed_count' => 2, 'new_count' => 2])
+        ->and(array_column(importRows($run), 0))->toBe(['new', 'new', 'pending']);
+    Queue::assertPushed(CheckImportRun::class, 2);
+    Queue::assertPushed(CheckImportRun::class, fn (CheckImportRun $job): bool => $job->run->is($run) && $job->rows === 2);
+
+    (new CheckImportRun($run, 2))->handle(app(CheckImportRunAction::class));
+
+    expect($run->refresh()->only(['status', 'processed_count']))->toBe(['status' => ImportRunStatus::Ready, 'processed_count' => 3])
+        ->and(importRows($run)[4])->toBe($lastRow);
+    Queue::assertPushed(CheckImportRun::class, 2);
+})->with([
+    'a person named twice' => [
+        ImportType::Constituents,
+        "First Name,Last Name,Email\nAda,Lovelace,ada@example.org\nGrace,Hopper,grace@example.org\nAda,Lovelace,ada@example.org\n",
+        ['match', 'The same as row 2 of this file.'],
+    ],
+    'a gift ID used twice' => [
+        ImportType::Gifts,
+        "Donor ID,Gift ID,Amount,Date\nC-1001,G-1,25,3/1/2024\nC-1001,G-2,50,3/2/2024\nC-1001,G-1,75,3/3/2024\n",
+        ['issue', 'Gift ID "G-1" is also on row 2 of this file. Each gift needs an ID of its own.'],
+    ],
+]);
+
+it('imports a long file a slice at a time, each job queueing the next', function () {
+    $run = checkImport(ImportType::Constituents, THREE_PEOPLE_CSV);
+    Queue::fake();
+    $run = app(ConfirmImportAction::class)->handle($run, DuplicatePolicy::Skip);
+
+    (new ProcessImportRun($run, 2))->handle(app(ProcessImportRunAction::class));
+
+    expect($run->refresh()->only(['status', 'created_count', 'processed_count']))->toBe(['status' => ImportRunStatus::Importing, 'created_count' => 2, 'processed_count' => 2])
+        ->and(array_column(importRows($run), 0))->toBe(['created', 'created', 'new']);
+    Queue::assertPushed(ProcessImportRun::class, 2);
+    Queue::assertPushed(ProcessImportRun::class, fn (ProcessImportRun $job): bool => $job->run->is($run) && $job->rows === 2);
+
+    (new ProcessImportRun($run, 2))->handle(app(ProcessImportRunAction::class));
+
+    expect($run->refresh()->only(['status', 'created_count', 'processed_count']))->toBe(['status' => ImportRunStatus::Finished, 'created_count' => 3, 'processed_count' => 3])
+        ->and(Constituent::query()->orderBy('id')->pluck('display_name')->all())->toBe(['Ada Lovelace', 'Grace Hopper', 'Alan Turing']);
+    Queue::assertPushed(ProcessImportRun::class, 2);
+});
+
+it('passes over a row that another worker imported in the meantime', function () {
+    $run = checkImport(ImportType::Constituents, THREE_PEOPLE_CSV);
+
+    // While the first row is imported here, another worker imports the second.
+    $taken = false;
+    Constituent::created(function () use ($run, &$taken): void {
+        if (! $taken) {
+            $taken = true;
+            $run->rows()->where('row_number', 3)->update(['status' => 'created', 'message' => 'Imported as Grace Hopper.']);
+        }
+    });
+
+    $run = runImport($run);
+
+    expect(Constituent::query()->orderBy('id')->pluck('display_name')->all())->toBe(['Ada Lovelace', 'Alan Turing'])
+        ->and(importRows($run)[3])->toBe(['created', 'Imported as Grace Hopper.'])
+        ->and($run->only(['status', 'created_count']))->toBe(['status' => ImportRunStatus::Finished, 'created_count' => 3]);
+});
+
+it('keeps a row\'s record only when what became of the row is saved with it', function () {
+    Exceptions::fake();
+    $run = checkImport(ImportType::Constituents, THREE_PEOPLE_CSV);
+
+    // The second row is imported, and its outcome cannot be written.
+    ImportRunRow::saving(function (ImportRunRow $row): void {
+        if ($row->row_number === 3) {
+            throw new RuntimeException('The row could not be saved.');
+        }
+    });
+
+    $run = runImport($run);
+
+    expect(importRows($run)[3])->toBe(['failed', 'Something unexpected kept this row from being imported. Nothing was saved for it.'])
+        ->and(Constituent::query()->orderBy('id')->pluck('display_name')->all())->toBe(['Ada Lovelace', 'Alan Turing'])
+        ->and(Household::query()->count())->toBe(2)
+        ->and($run->only(['status', 'created_count', 'failed_count']))->toBe(['status' => ImportRunStatus::Finished, 'created_count' => 2, 'failed_count' => 1]);
+    Exceptions::assertReportedCount(1);
+});
+
 it('leaves a run alone when its job arrives out of turn', function () {
     $run = runImport(checkImport(ImportType::Constituents, THREE_PEOPLE_CSV));
 

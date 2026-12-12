@@ -18,13 +18,22 @@ use App\Services\Organization\OrganizationSettingsService;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The dry run. Every row of the file is read, and each is found to be new,
- * to match a record already on file, or to have a problem, which is written
- * beside the row in plain words. The only tables written are the import's
- * own: no constituent, household, address, or gift is touched.
+ * The dry run. Every row of the file is read, a slice at a time, and each
+ * is found to be new, to match a record already on file, or to have a
+ * problem, which is written beside the row in plain words. The only tables
+ * written are the import's own: no constituent, household, address, or
+ * gift is touched.
  */
 final class CheckImportRunAction
 {
+    /**
+     * The most rows one call checks. The job that calls it is short enough
+     * for the queue never to hand it to a second worker.
+     */
+    public const int SLICE_ROWS = 2_000;
+
+    private const int SLICE_SECONDS = 30;
+
     private const int PROGRESS_EVERY = 100;
 
     public function __construct(
@@ -35,7 +44,11 @@ final class CheckImportRunAction
         private readonly OrganizationSettingsService $settings,
     ) {}
 
-    public function handle(ImportRun $run): ImportRun
+    /**
+     * Check the next rows of the run. It is ready when none are left, and
+     * is still being checked when there are more to read.
+     */
+    public function handle(ImportRun $run, int $rows = self::SLICE_ROWS): ImportRun
     {
         $run = ImportRun::query()->whereKey($run->getKey())->firstOrFail();
 
@@ -43,13 +56,20 @@ final class CheckImportRunAction
             return $run;
         }
 
-        $counts = ['new_count' => 0, 'match_count' => 0, 'issue_count' => 0];
+        $deadline = hrtime(true) + self::SLICE_SECONDS * 1_000_000_000;
         $columns = $run->columns();
         $width = count($run->headers);
-        $seen = [];
+        $seen = $this->seen($run);
+        $before = $run->processed_count;
         $checked = 0;
 
-        foreach ($run->rows()->orderBy('row_number')->lazy() as $row) {
+        $slice = $run->rows()
+            ->where('status', ImportRowStatus::Pending)
+            ->orderBy('row_number')
+            ->limit(max(1, $rows))
+            ->get();
+
+        foreach ($slice as $row) {
             [$status, $message, $parsed, $constituentId, $giftId] = $this->check($run, $row, $columns, $width, $seen);
 
             $row->forceFill([
@@ -60,23 +80,31 @@ final class CheckImportRunAction
                 'gift_id' => $giftId,
             ])->save();
 
-            $counts[match ($status) {
-                ImportRowStatus::New => 'new_count',
-                ImportRowStatus::Match => 'match_count',
-                default => 'issue_count',
-            }]++;
-
             if (++$checked % self::PROGRESS_EVERY === 0) {
-                $run->forceFill(['processed_count' => $checked])->save();
+                $run->forceFill(['processed_count' => $before + $checked])->save();
+            }
+
+            if (hrtime(true) >= $deadline) {
+                break;
             }
         }
 
-        return DB::transaction(function () use ($run, $counts, $checked): ImportRun {
+        return DB::transaction(function () use ($run): ImportRun {
             $run = ImportRun::query()->whereKey($run->getKey())->lockForUpdate()->firstOrFail();
 
-            if ($run->status === ImportRunStatus::Checking) {
-                $run->forceFill([...$counts, 'processed_count' => $checked, 'status' => ImportRunStatus::Ready, 'checked_at' => now()])->save();
+            if ($run->status !== ImportRunStatus::Checking) {
+                return $run;
             }
+
+            $counts = $this->counts($run);
+
+            $run->forceFill([
+                ...$counts,
+                'processed_count' => $counts['new_count'] + $counts['match_count'] + $counts['issue_count'],
+                ...($run->rows()->where('status', ImportRowStatus::Pending)->doesntExist()
+                    ? ['status' => ImportRunStatus::Ready, 'checked_at' => now()]
+                    : []),
+            ])->save();
 
             return $run;
         });
@@ -97,6 +125,57 @@ final class CheckImportRunAction
 
             return $run;
         });
+    }
+
+    /**
+     * What the check has found so far, counted from the run's rows.
+     *
+     * @return array{new_count: int, match_count: int, issue_count: int}
+     */
+    private function counts(ImportRun $run): array
+    {
+        $byStatus = $run->rows()->toBase()
+            ->selectRaw('status, count(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
+        return [
+            'new_count' => (int) ($byStatus[ImportRowStatus::New->value] ?? 0),
+            'match_count' => (int) ($byStatus[ImportRowStatus::Match->value] ?? 0),
+            'issue_count' => (int) ($byStatus[ImportRowStatus::Issue->value] ?? 0),
+        ];
+    }
+
+    /**
+     * The row each key was first seen on, among the rows already checked,
+     * so that a later slice still knows the rows before it.
+     *
+     * @return array<string, int>
+     */
+    private function seen(ImportRun $run): array
+    {
+        $seen = [];
+
+        $earlier = $run->rows()
+            ->whereIn('status', [ImportRowStatus::New, ImportRowStatus::Match])
+            ->lazyById(1_000, 'row_number');
+
+        foreach ($earlier as $row) {
+            $values = $row->parsed ?? [];
+            $legacyId = $values['legacy_gift_id'] ?? null;
+
+            $keys = match (true) {
+                $run->type === ImportType::Constituents => $this->matcher->constituentKeys($values),
+                is_string($legacyId) => ["gift:{$legacyId}"],
+                default => [],
+            };
+
+            foreach ($keys as $key) {
+                $seen[$key] ??= $row->row_number;
+            }
+        }
+
+        return $seen;
     }
 
     /**

@@ -5,13 +5,15 @@ declare(strict_types=1);
 namespace App\Jobs;
 
 use App\Actions\Imports\CheckImportRunAction;
+use App\Enums\ImportRunStatus;
 use App\Models\ImportRun;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Throwable;
 
 /**
- * Checks an uploaded file row by row, without importing any of it.
+ * Checks an uploaded file row by row, without importing any of it, a slice
+ * at a time. Each job is short, and queues the next while rows are left.
  */
 final class CheckImportRun implements ShouldQueue
 {
@@ -23,15 +25,24 @@ final class CheckImportRun implements ShouldQueue
      */
     public int $tries = 1;
 
-    public int $timeout = 3600;
+    /**
+     * Shorter than the queue's `retry_after`, so that a job still at work
+     * is never handed to a second worker.
+     */
+    public int $timeout = 75;
 
     public function __construct(
         public ImportRun $run,
+        public int $rows = CheckImportRunAction::SLICE_ROWS,
     ) {}
 
     public function handle(CheckImportRunAction $check): void
     {
-        $check->handle($this->run);
+        $run = $check->handle($this->run, $this->rows);
+
+        if ($run->status === ImportRunStatus::Checking) {
+            self::dispatch($run, $this->rows);
+        }
     }
 
     public function failed(?Throwable $exception): void

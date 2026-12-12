@@ -11,19 +11,29 @@ use App\Enums\ImportType;
 use App\Exceptions\InvariantViolationException;
 use App\Models\ImportRun;
 use App\Models\ImportRunRow;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
  * Imports the rows of a run that passed its check, in the order of the
- * file. Each row is imported in a transaction of its own, so a row that is
- * refused leaves the rest untouched, and its reason is kept beside it. A
- * row already imported is not taken up again, so a run that was interrupted
- * can be continued.
+ * file, a slice at a time. Each row is imported in a transaction of its
+ * own, so a row that is refused leaves the rest untouched, and its reason
+ * is kept beside it.
+ *
+ * A row's record and what became of the row are saved together, under a
+ * lock on the row. A row is therefore imported once, whether the run was
+ * interrupted and continued or two workers took it up at the same moment.
  */
 final class ProcessImportRunAction
 {
+    /**
+     * The most rows one call imports. The job that calls it is short
+     * enough for the queue never to hand it to a second worker.
+     */
+    public const int SLICE_ROWS = 250;
+
+    private const int SLICE_SECONDS = 30;
+
     private const int PROGRESS_EVERY = 25;
 
     public function __construct(
@@ -31,7 +41,11 @@ final class ProcessImportRunAction
         private readonly ImportGiftRowAction $gifts,
     ) {}
 
-    public function handle(ImportRun $run): ImportRun
+    /**
+     * Import the next rows of the run. It is finished when none are left,
+     * and is still importing when there are more to take up.
+     */
+    public function handle(ImportRun $run, int $rows = self::SLICE_ROWS): ImportRun
     {
         $run = ImportRun::query()->whereKey($run->getKey())->firstOrFail();
 
@@ -39,30 +53,43 @@ final class ProcessImportRunAction
             return $run;
         }
 
+        $deadline = hrtime(true) + self::SLICE_SECONDS * 1_000_000_000;
         $imported = 0;
 
-        $run->rows()
+        $slice = $run->rows()
             ->whereIn('status', ImportRowStatus::importableValues())
-            ->chunkById(200, function (Collection $rows) use ($run, &$imported): void {
-                foreach ($rows as $row) {
-                    $outcome = $this->import($run, $row);
+            ->orderBy('row_number')
+            ->limit(max(1, $rows))
+            ->get();
 
-                    $row->forceFill([
-                        'status' => $outcome->status,
-                        'message' => $outcome->message,
-                        'constituent_id' => $outcome->constituentId ?? $row->constituent_id,
-                        'gift_id' => $outcome->giftId,
-                    ])->save();
+        foreach ($slice as $row) {
+            $this->import($run, $row);
 
-                    if (++$imported % self::PROGRESS_EVERY === 0) {
-                        $run->forceFill($this->counts($run))->save();
-                    }
-                }
-            });
+            if (++$imported % self::PROGRESS_EVERY === 0) {
+                $run->forceFill($this->counts($run))->save();
+            }
 
-        $run->forceFill([...$this->counts($run), 'status' => ImportRunStatus::Finished, 'finished_at' => now()])->save();
+            if (hrtime(true) >= $deadline) {
+                break;
+            }
+        }
 
-        return $run;
+        return DB::transaction(function () use ($run): ImportRun {
+            $run = ImportRun::query()->whereKey($run->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($run->status !== ImportRunStatus::Importing) {
+                return $run;
+            }
+
+            $isFinished = $run->rows()->whereIn('status', ImportRowStatus::importableValues())->doesntExist();
+
+            $run->forceFill([
+                ...$this->counts($run),
+                ...($isFinished ? ['status' => ImportRunStatus::Finished, 'finished_at' => now()] : []),
+            ])->save();
+
+            return $run;
+        });
     }
 
     /**
@@ -88,23 +115,54 @@ final class ProcessImportRunAction
     }
 
     /**
-     * Import a row and say what became of it. A rule that refuses the row
-     * gives its own reason. Anything else is reported, and the row is told
-     * only that it was not saved.
+     * Import a row, and save what became of it with the record. A row that
+     * has been taken up since the slice was read is passed over.
+     *
+     * A rule that refuses the row gives its own reason. Anything else is
+     * reported, and the row is told only that it was not saved.
      */
-    private function import(ImportRun $run, ImportRunRow $row): ImportRowOutcome
+    private function import(ImportRun $run, ImportRunRow $row): void
     {
         try {
-            return $run->type === ImportType::Constituents
-                ? $this->constituents->handle($run, $row)
-                : $this->gifts->handle($run, $row);
+            DB::transaction(function () use ($run, $row): void {
+                $row = ImportRunRow::query()->whereKey($row->getKey())->lockForUpdate()->first();
+
+                if ($row === null || ! $row->status->isImportable()) {
+                    return;
+                }
+
+                $outcome = $run->type === ImportType::Constituents
+                    ? $this->constituents->handle($run, $row)
+                    : $this->gifts->handle($run, $row);
+
+                $row->forceFill([
+                    'status' => $outcome->status,
+                    'message' => $outcome->message,
+                    'constituent_id' => $outcome->constituentId ?? $row->constituent_id,
+                    'gift_id' => $outcome->giftId,
+                ])->save();
+            });
         } catch (InvariantViolationException $exception) {
-            return ImportRowOutcome::failed($exception->getMessage());
+            $this->refuse($row, $exception->getMessage());
         } catch (Throwable $exception) {
             report($exception);
 
-            return ImportRowOutcome::failed('Something unexpected kept this row from being imported. Nothing was saved for it.');
+            $this->refuse($row, 'Something unexpected kept this row from being imported. Nothing was saved for it.');
         }
+    }
+
+    /**
+     * Mark a row that could not be imported, unless it has been taken up
+     * since.
+     */
+    private function refuse(ImportRunRow $row, string $reason): void
+    {
+        $outcome = ImportRowOutcome::failed($reason);
+
+        ImportRunRow::query()
+            ->whereKey($row->getKey())
+            ->whereIn('status', ImportRowStatus::importableValues())
+            ->update(['status' => $outcome->status->value, 'message' => $outcome->message, 'gift_id' => null]);
     }
 
     /**
