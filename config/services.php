@@ -38,6 +38,11 @@ return [
         'key' => env('STRIPE_KEY'),
         'secret' => env('STRIPE_SECRET'),
         'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
+
+        // What Stripe keeps of a card payment: 2.9% and 30 cents unless the
+        // account has another rate. A donor who covers the fee is shown it.
+        'fee_basis_points' => env('STRIPE_FEE_BASIS_POINTS', 290),
+        'fee_fixed_cents' => env('STRIPE_FEE_FIXED_CENTS', 30),
     ],
 
     'slack' => [

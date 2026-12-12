@@ -23,12 +23,13 @@ use Illuminate\Support\Carbon;
  * @property string|null $gl_code
  * @property FundRestriction $restriction
  * @property string|null $description
+ * @property bool $is_public
  * @property Carbon|null $archived_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Collection<int, GiftDesignation> $designations
  */
-#[Fillable(['name', 'code', 'gl_code', 'restriction', 'description'])]
+#[Fillable(['name', 'code', 'gl_code', 'restriction', 'description', 'is_public'])]
 class Fund extends Model
 {
     use Archivable;
@@ -56,6 +57,7 @@ class Fund extends Model
     {
         return [
             'restriction' => FundRestriction::class,
+            'is_public' => 'boolean',
             'archived_at' => 'datetime',
         ];
     }

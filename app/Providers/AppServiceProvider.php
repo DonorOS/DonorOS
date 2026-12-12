@@ -39,6 +39,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(StripePaymentGateway::class, fn (): StripePaymentGateway => new StripePaymentGateway(
             config('services.stripe.secret'),
             config('services.stripe.webhook_secret'),
+            (int) config('services.stripe.fee_basis_points', 290),
+            (int) config('services.stripe.fee_fixed_cents', 30),
         ));
         $this->app->bind(PaymentGateway::class, fn (Application $app): PaymentGateway => $app->make(PaymentGatewayManager::class)->default());
     }
@@ -65,7 +67,9 @@ class AppServiceProvider extends ServiceProvider
 
         Password::defaults(fn (): Password => Password::min(8));
 
-        // The forms anyone can reach without signing in.
-        RateLimiter::for('public-forms', fn (Request $request): Limit => Limit::perMinute(20)->by((string) $request->ip()));
+        // The pages anyone can reach without signing in: opening one, and
+        // submitting its form.
+        RateLimiter::for('public-pages', fn (Request $request): Limit => Limit::perMinute(120)->by((string) $request->ip()));
+        RateLimiter::for('public-forms', fn (Request $request): Limit => Limit::perMinute(10)->by((string) $request->ip()));
     }
 }

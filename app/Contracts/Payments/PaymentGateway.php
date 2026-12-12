@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Contracts\Payments;
 
+use App\Contracts\Payments\Data\CheckoutRequest;
+use App\Contracts\Payments\Data\CheckoutSession;
 use App\Contracts\Payments\Data\ConnectionCheck;
+use App\Contracts\Payments\Data\FeeSchedule;
 use App\Contracts\Payments\Data\GatewayNotification;
 use App\Contracts\Payments\Data\GivingLink;
 use App\Contracts\Payments\Data\GivingLinkRequest;
@@ -90,4 +93,19 @@ interface PaymentGateway
      * @throws GatewayUnavailableException
      */
     public function createGivingLink(GivingLinkRequest $request): GivingLink;
+
+    /**
+     * Open a hosted payment page for a gift chosen on a giving page. The
+     * payment, or the subscription, carries the fund, the campaign, and the
+     * donor's details, and its events hand them back.
+     *
+     * @throws GatewayUnavailableException
+     */
+    public function startCheckout(CheckoutRequest $request): CheckoutSession;
+
+    /**
+     * What the gateway keeps of a card payment, for a donor who offers to
+     * cover it.
+     */
+    public function feeSchedule(): FeeSchedule;
 }

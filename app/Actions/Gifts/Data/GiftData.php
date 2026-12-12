@@ -9,6 +9,7 @@ use App\Enums\ReversalReason;
 use App\Models\Constituent;
 use App\Models\Gift;
 use App\Models\GiftBatch;
+use App\Models\GivingPage;
 use App\Models\Pledge;
 use App\Models\RecurringPlan;
 use App\Models\User;
@@ -67,6 +68,7 @@ final readonly class GiftData
         public ?GiftBatch $batch = null,
         public ?Pledge $pledge = null,
         public ?RecurringPlan $recurringPlan = null,
+        public ?GivingPage $givingPage = null,
         public array $softCredits = [],
         public ?TributeData $tribute = null,
         public array $customFields = [],

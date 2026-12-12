@@ -323,6 +323,7 @@ final class RecordGiftAction
             'batch_id' => $data->batch?->id,
             'pledge_id' => ($data->pledge ?? $data->recurringPlan?->pledge)?->id,
             'recurring_plan_id' => $data->recurringPlan?->id,
+            'giving_page_id' => $data->givingPage?->id,
             'reverses_gift_id' => $data->reverses?->id,
             'reversal_reason' => $data->reversalReason,
             'replaces_gift_id' => $data->replaces?->id,

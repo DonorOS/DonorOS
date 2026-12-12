@@ -18,6 +18,7 @@ final readonly class InstallmentPaid implements GatewayNotification
      * @param  string  $subscriptionId  The gateway's identifier for the subscription the charge belongs to.
      * @param  PaymentMethod|null  $paymentMethod  Null when the gateway does not say. The plan's own is then used.
      * @param  list<string>  $references  The gateway's other identifiers for the same charge.
+     * @param  GivingDetails|null  $details  What the donor said on a giving page, when the subscription came from one.
      */
     public function __construct(
         public string $paymentId,
@@ -32,5 +33,6 @@ final readonly class InstallmentPaid implements GatewayNotification
         public ?int $fundId = null,
         public ?int $campaignId = null,
         public array $references = [],
+        public ?GivingDetails $details = null,
     ) {}
 }

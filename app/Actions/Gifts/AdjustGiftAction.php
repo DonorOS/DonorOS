@@ -117,6 +117,7 @@ final class AdjustGiftAction
             isAnonymous: $original->is_anonymous,
             pledge: $original->pledge,
             recurringPlan: $original->recurringPlan,
+            givingPage: $original->givingPage,
             softCredits: array_values($reversal->softCredits
                 ->map(fn ($row): SoftCreditData => new SoftCreditData($row->constituent, $row->type, -$row->amount_cents))
                 ->all()),

@@ -17,6 +17,8 @@ use App\Actions\Gifts\ManageGiftBatchAction;
 use App\Actions\Gifts\PostGiftBatchAction;
 use App\Actions\Gifts\RecordGiftAction;
 use App\Actions\Gifts\ReverseGiftAction;
+use App\Actions\GivingPages\Data\GivingPageData;
+use App\Actions\GivingPages\ManageGivingPagesAction;
 use App\Actions\Organization\Data\ReceiptSettingsData;
 use App\Actions\Organization\UpdateOrganizationSettingsAction;
 use App\Actions\Organization\UpdateReceiptSettingsAction;
@@ -53,6 +55,7 @@ use App\Models\ExternalReference;
 use App\Models\Fund;
 use App\Models\Gift;
 use App\Models\GiftBatch;
+use App\Models\GivingPage;
 use App\Models\Household;
 use App\Models\Interaction;
 use App\Models\PaymentWebhookEvent;
@@ -174,6 +177,9 @@ class DemoNonprofitSeeder extends Seeder
     /** @var array<string, Campaign> */
     private array $campaigns = [];
 
+    /** @var array<string, GivingPage> */
+    private array $givingPages = [];
+
     /** @var array<string, Tag> */
     private array $tags = [];
 
@@ -241,6 +247,7 @@ class DemoNonprofitSeeder extends Seeder
         private readonly UpdateReceiptSettingsAction $updateReceiptSettings,
         private readonly ManageGiftBatchAction $manageGiftBatch,
         private readonly CreateUserAction $createUser,
+        private readonly ManageGivingPagesAction $manageGivingPages,
         private readonly MoneyService $money,
     ) {}
 
@@ -259,6 +266,7 @@ class DemoNonprofitSeeder extends Seeder
             $this->seedFunds();
             $this->seedOrganization();
             $this->seedCampaigns();
+            $this->seedGivingPages();
             $this->seedTagsAndCustomFields();
             $this->seedPeople();
             $this->seedOrganizations();
@@ -337,10 +345,10 @@ class DemoNonprofitSeeder extends Seeder
     {
         $this->at($this->startOfHistory()->subYears(3), function (): void {
             $this->funds = [
-                'general' => Fund::create(['name' => 'General Fund', 'code' => 'GEN', 'gl_code' => '4000', 'description' => 'Unrestricted operating support.']),
+                'general' => Fund::create(['name' => 'General Fund', 'code' => 'GEN', 'gl_code' => '4000', 'description' => 'Unrestricted operating support.', 'is_public' => true]),
                 'building' => Fund::create(['name' => 'Building Fund', 'code' => 'BLDG', 'gl_code' => '4100', 'restriction' => FundRestriction::Restricted, 'description' => 'Renovation and expansion of the community center.']),
-                'scholarship' => Fund::create(['name' => 'Scholarship Fund', 'code' => 'SCHOL', 'gl_code' => '4200', 'restriction' => FundRestriction::Restricted, 'description' => 'Program fee assistance for families.']),
-                'youth' => Fund::create(['name' => 'Youth Programs', 'code' => 'YOUTH', 'gl_code' => '4300', 'restriction' => FundRestriction::Restricted, 'description' => 'After-school and summer programs.']),
+                'scholarship' => Fund::create(['name' => 'Scholarship Fund', 'code' => 'SCHOL', 'gl_code' => '4200', 'restriction' => FundRestriction::Restricted, 'description' => 'Program fee assistance for families.', 'is_public' => true]),
+                'youth' => Fund::create(['name' => 'Youth Programs', 'code' => 'YOUTH', 'gl_code' => '4300', 'restriction' => FundRestriction::Restricted, 'description' => 'After-school and summer programs.', 'is_public' => true]),
                 'relief' => Fund::create(['name' => "Flood Relief {$this->years[0]}", 'code' => 'RELIEF', 'gl_code' => '4900', 'restriction' => FundRestriction::Restricted, 'description' => 'Emergency appeal. Closed to new gifts.']),
             ];
         });
@@ -379,6 +387,54 @@ class DemoNonprofitSeeder extends Seeder
                 ->forceFill(['archived_at' => CarbonImmutable::parse("{$this->years[1]}-02-15 12:00:00")])
                 ->save();
         }
+    }
+
+    /**
+     * The public giving pages: the default page, where the donor chooses
+     * among the funds offered to the public, a page for each appeal that is
+     * running, and a draft that is not yet open.
+     */
+    private function seedGivingPages(): void
+    {
+        $year = $this->years[2];
+
+        $this->at($this->moment(CarbonImmutable::parse("{$year}-01-02")), function () use ($year): void {
+            $this->givingPages = [
+                'give' => $this->manageGivingPages->create(new GivingPageData(
+                    title: 'Give to '.self::ORGANIZATION,
+                    slug: 'give',
+                    intro: "Your gift keeps the doors open for after-school programs, senior lunches, and a place where neighbors meet.\n\nThank you for being part of it.",
+                    campaign: $this->campaigns["annual-{$year}"],
+                    isPublished: true,
+                    isDefault: true,
+                )),
+                'year-end' => $this->manageGivingPages->create(new GivingPageData(
+                    title: "Year-End Appeal {$year}",
+                    slug: 'year-end',
+                    intro: 'Help us finish the year strong. Every gift made by December 31 goes straight to next year\'s programs.',
+                    fund: $this->funds['general'],
+                    campaign: $this->campaigns["year-end-{$year}"],
+                    isPublished: true,
+                )),
+                'building' => $this->manageGivingPages->create(new GivingPageData(
+                    title: 'Building for Tomorrow',
+                    slug: 'building-for-tomorrow',
+                    intro: 'The new program wing adds four classrooms and an accessible entrance. Your gift builds it.',
+                    fund: $this->funds['building'],
+                    campaign: $this->campaigns['capital'],
+                    presetAmounts: [10_000, 25_000, 50_000, 100_000, 250_000],
+                    allowRecurring: false,
+                    isPublished: true,
+                )),
+                'gala' => $this->manageGivingPages->create(new GivingPageData(
+                    title: 'Harvest Gala Sponsorships',
+                    slug: 'gala-sponsorships',
+                    fund: $this->funds['general'],
+                    presetAmounts: [50_000, 100_000, 250_000],
+                    allowRecurring: false,
+                )),
+            ];
+        });
     }
 
     private function seedTagsAndCustomFields(): void
@@ -1110,7 +1166,13 @@ class DemoNonprofitSeeder extends Seeder
                         continue;
                     }
 
-                    $gift = $this->record($this->gift($donor, $date, $amountCents, $method, [new DesignationData($this->funds['general'], campaign: $campaign)]));
+                    $page = match (true) {
+                        $method !== PaymentMethod::Card || $year !== $this->years[2] => null,
+                        $date->month >= 11 => $this->givingPages['year-end'],
+                        default => $this->givingPages['give'],
+                    };
+
+                    $gift = $this->record($this->gift($donor, $date, $amountCents, $method, [new DesignationData($this->funds['general'], campaign: $campaign)], givingPage: $page));
 
                     if ($method === PaymentMethod::Card) {
                         $this->cardGifts[] = $gift;

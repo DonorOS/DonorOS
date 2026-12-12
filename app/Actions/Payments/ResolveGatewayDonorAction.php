@@ -9,6 +9,7 @@ use App\Actions\Constituents\Data\ConstituentData;
 use App\Actions\Constituents\SyncPrimaryContactAction;
 use App\Actions\Payments\Concerns\KeepsGatewayReferences;
 use App\Contracts\Payments\Data\GatewayDonor;
+use App\Contracts\Payments\Data\GivingDetails;
 use App\Exceptions\InvariantViolationException;
 use App\Models\Constituent;
 use App\Models\EmailAddress;
@@ -34,14 +35,14 @@ final class ResolveGatewayDonorAction
     /**
      * @throws InvariantViolationException
      */
-    public function handle(string $provider, GatewayDonor $donor): Constituent
+    public function handle(string $provider, GatewayDonor $donor, ?GivingDetails $details = null): Constituent
     {
-        return DB::transaction(function () use ($provider, $donor): Constituent {
+        return DB::transaction(function () use ($provider, $donor, $details): Constituent {
             $email = filled($donor->email) ? mb_strtolower(trim((string) $donor->email)) : null;
 
             $constituent = $this->byCustomer($provider, $donor->customerId)
                 ?? $this->byEmail($email)
-                ?? $this->create($email, $donor->name);
+                ?? $this->create($email, $donor->name, $details);
 
             if ($donor->customerId !== null) {
                 $this->keepReferences($provider, $constituent, [$donor->customerId]);
@@ -78,8 +79,16 @@ final class ResolveGatewayDonorAction
     /**
      * @throws InvariantViolationException
      */
-    private function create(?string $email, ?string $name): Constituent
+    private function create(?string $email, ?string $name, ?GivingDetails $details): Constituent
     {
+        // A donor who gave their name on a giving page is taken at their
+        // word. The gateway's single name has to be split, which guesses.
+        if ($details?->firstName !== null || $details?->lastName !== null) {
+            $constituent = $this->create->handle(ConstituentData::individual($details->firstName, $details->lastName));
+
+            return $email === null ? $constituent : $this->syncContact->handle($constituent, $email);
+        }
+
         $name = filled($name) ? trim((string) preg_replace('/\s+/', ' ', (string) $name)) : null;
 
         if ($email === null && $name === null) {

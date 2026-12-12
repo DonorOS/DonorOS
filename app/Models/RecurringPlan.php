@@ -27,6 +27,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $fund_id
  * @property int|null $campaign_id
  * @property int|null $pledge_id
+ * @property int|null $giving_page_id
  * @property int $amount_cents
  * @property string $currency
  * @property RecurringFrequency $frequency
@@ -43,6 +44,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Constituent $constituent
+ * @property-read GivingPage|null $givingPage
  * @property-read Fund|null $fund
  * @property-read Campaign|null $campaign
  * @property-read Pledge|null $pledge
@@ -53,6 +55,7 @@ use Illuminate\Support\Carbon;
     'fund_id',
     'campaign_id',
     'pledge_id',
+    'giving_page_id',
     'amount_cents',
     'currency',
     'frequency',
@@ -119,6 +122,16 @@ class RecurringPlan extends Model
     public function gifts(): HasMany
     {
         return $this->hasMany(Gift::class);
+    }
+
+    /**
+     * The giving page the plan was started on, if it was started on one.
+     *
+     * @return BelongsTo<GivingPage, $this>
+     */
+    public function givingPage(): BelongsTo
+    {
+        return $this->belongsTo(GivingPage::class);
     }
 
     /**

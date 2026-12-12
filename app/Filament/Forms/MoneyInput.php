@@ -26,7 +26,11 @@ final class MoneyInput extends TextInput
             ->inputMode('decimal')
             ->placeholder('0.00')
             ->autocomplete(false)
-            ->formatStateUsing(fn (mixed $state): mixed => is_int($state) ? app(MoneyService::class)->toDecimal($state) : $state)
+            ->afterStateHydrated(function (MoneyInput $component, mixed $state): void {
+                if (is_int($state)) {
+                    $component->state(app(MoneyService::class)->toDecimal($state));
+                }
+            })
             ->rule(fn (): Closure => function (string $attribute, mixed $value, Closure $fail): void {
                 if (filled($value) && ! app(MoneyService::class)->isValid((string) $value)) {
                     $fail('Enter an amount such as 1,250.00.');

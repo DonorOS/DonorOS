@@ -55,6 +55,7 @@ use Illuminate\Support\Facades\DB;
  * @property int|null $batch_id
  * @property int|null $pledge_id
  * @property int|null $recurring_plan_id
+ * @property int|null $giving_page_id
  * @property int|null $reverses_gift_id
  * @property ReversalReason|null $reversal_reason
  * @property int|null $replaces_gift_id
@@ -72,6 +73,7 @@ use Illuminate\Support\Facades\DB;
  * @property-read GiftBatch|null $batch
  * @property-read Pledge|null $pledge
  * @property-read RecurringPlan|null $recurringPlan
+ * @property-read GivingPage|null $givingPage
  * @property-read Gift|null $reverses
  * @property-read Gift|null $replaces
  * @property-read Collection<int, Gift> $reversals
@@ -99,6 +101,7 @@ use Illuminate\Support\Facades\DB;
     'batch_id',
     'pledge_id',
     'recurring_plan_id',
+    'giving_page_id',
     'reverses_gift_id',
     'reversal_reason',
     'replaces_gift_id',
@@ -326,6 +329,16 @@ class Gift extends Model
     public function recurringPlan(): BelongsTo
     {
         return $this->belongsTo(RecurringPlan::class);
+    }
+
+    /**
+     * The giving page the gift was made on, if it was made on one.
+     *
+     * @return BelongsTo<GivingPage, $this>
+     */
+    public function givingPage(): BelongsTo
+    {
+        return $this->belongsTo(GivingPage::class);
     }
 
     /**

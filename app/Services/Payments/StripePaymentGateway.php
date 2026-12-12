@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace App\Services\Payments;
 
+use App\Contracts\Payments\Data\CheckoutRequest;
+use App\Contracts\Payments\Data\CheckoutSession;
 use App\Contracts\Payments\Data\ConnectionCheck;
+use App\Contracts\Payments\Data\FeeSchedule;
 use App\Contracts\Payments\Data\GatewayDonor;
 use App\Contracts\Payments\Data\GatewayNotification;
+use App\Contracts\Payments\Data\GivingDetails;
 use App\Contracts\Payments\Data\GivingLink;
 use App\Contracts\Payments\Data\GivingLinkRequest;
 use App\Contracts\Payments\Data\InstallmentFailed;
@@ -71,9 +75,15 @@ final class StripePaymentGateway implements PaymentGateway
         'customer.subscription.resumed',
     ];
 
+    /**
+     * @param  int  $feeBasisPoints  Stripe's share of a card payment, in hundredths of a percent.
+     * @param  int  $feeFixedCents  Stripe's fixed charge for a card payment.
+     */
     public function __construct(
         private readonly ?string $secret,
         private readonly ?string $webhookSecret,
+        private readonly int $feeBasisPoints = 290,
+        private readonly int $feeFixedCents = 30,
     ) {}
 
     public function provider(): string
@@ -207,12 +217,7 @@ final class StripePaymentGateway implements PaymentGateway
             $parameters['payment_intent_data'] = ['metadata' => $metadata];
         } else {
             $parameters['subscription_data'] = ['metadata' => $metadata];
-            $price['recurring'] = match ($request->frequency) {
-                RecurringFrequency::Weekly => ['interval' => 'week', 'interval_count' => 1],
-                RecurringFrequency::Monthly => ['interval' => 'month', 'interval_count' => 1],
-                RecurringFrequency::Quarterly => ['interval' => 'month', 'interval_count' => 3],
-                RecurringFrequency::Annual => ['interval' => 'year', 'interval_count' => 1],
-            };
+            $price['recurring'] = $this->recurring($request->frequency);
         }
 
         $parameters['line_items'] = [['quantity' => 1, 'price_data' => $price]];
@@ -220,6 +225,55 @@ final class StripePaymentGateway implements PaymentGateway
         $link = $this->ask(fn (StripeClient $stripe): array => $stripe->paymentLinks->create($parameters)->toArray());
 
         return new GivingLink((string) ($link['id'] ?? ''), (string) ($link['url'] ?? ''));
+    }
+
+    public function startCheckout(CheckoutRequest $request): CheckoutSession
+    {
+        $metadata = [
+            'fund_id' => (string) $request->fund->id,
+            ...($request->campaign === null ? [] : ['campaign_id' => (string) $request->campaign->id]),
+            ...$request->details->toMetadata(),
+        ];
+
+        $price = [
+            'currency' => strtolower($request->currency),
+            'unit_amount' => $request->amountCents,
+            'product_data' => ['name' => $request->description],
+        ];
+
+        $parameters = [
+            'mode' => $request->frequency === null ? 'payment' : 'subscription',
+            'success_url' => $request->successUrl,
+            'cancel_url' => $request->cancelUrl,
+            'customer_email' => $request->donorEmail,
+            'metadata' => $metadata,
+        ];
+
+        // As with a giving link, the metadata is set where each kind of
+        // payment will carry it.
+        if ($request->frequency === null) {
+            $parameters['submit_type'] = 'donate';
+            $parameters['payment_intent_data'] = ['metadata' => $metadata];
+        } else {
+            $parameters['subscription_data'] = ['metadata' => $metadata];
+            $price['recurring'] = $this->recurring($request->frequency);
+        }
+
+        $parameters['line_items'] = [['quantity' => 1, 'price_data' => $price]];
+
+        $session = $this->ask(fn (StripeClient $stripe): array => $stripe->checkout->sessions->create($parameters)->toArray());
+        $url = $this->text($session['url'] ?? null);
+
+        if ($url === null) {
+            throw new GatewayUnavailableException('Stripe did not return a payment page. Try again shortly.');
+        }
+
+        return new CheckoutSession((string) ($session['id'] ?? ''), $url);
+    }
+
+    public function feeSchedule(): FeeSchedule
+    {
+        return new FeeSchedule(max(0, $this->feeBasisPoints), max(0, $this->feeFixedCents));
     }
 
     /**
@@ -264,6 +318,7 @@ final class StripePaymentGateway implements PaymentGateway
             fundId: $this->metadataId($session, 'fund_id'),
             campaignId: $this->metadataId($session, 'campaign_id'),
             references: $this->references($session['id'] ?? null, $session['invoice'] ?? null),
+            details: GivingDetails::fromMetadata((array) ($session['metadata'] ?? [])),
         );
     }
 
@@ -363,6 +418,7 @@ final class StripePaymentGateway implements PaymentGateway
                 $invoice['payment_intent'] ?? data_get($invoice, 'payments.data.0.payment.payment_intent'),
                 $invoice['charge'] ?? data_get($invoice, 'payments.data.0.payment.charge'),
             ),
+            details: GivingDetails::fromMetadata($metadata),
         );
     }
 
@@ -657,6 +713,21 @@ final class StripePaymentGateway implements PaymentGateway
         return is_int($start) && is_int($end)
             ? $this->frequencyOfDays(intdiv($end - $start, 86_400))
             : RecurringFrequency::Monthly;
+    }
+
+    /**
+     * How Stripe is told to repeat a price.
+     *
+     * @return array{interval: string, interval_count: int}
+     */
+    private function recurring(RecurringFrequency $frequency): array
+    {
+        return match ($frequency) {
+            RecurringFrequency::Weekly => ['interval' => 'week', 'interval_count' => 1],
+            RecurringFrequency::Monthly => ['interval' => 'month', 'interval_count' => 1],
+            RecurringFrequency::Quarterly => ['interval' => 'month', 'interval_count' => 3],
+            RecurringFrequency::Annual => ['interval' => 'year', 'interval_count' => 1],
+        };
     }
 
     private function frequencyOfInterval(string $interval, int $count): RecurringFrequency

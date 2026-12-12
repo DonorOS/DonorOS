@@ -37,6 +37,7 @@ final class RecordInstallmentAction
         private readonly ResolveGatewayDonorAction $resolveDonor,
         private readonly GatewayDesignationService $designations,
         private readonly RecordGiftAction $record,
+        private readonly ApplyGivingDetailsAction $giving,
         private readonly MoneyService $money,
     ) {}
 
@@ -67,10 +68,14 @@ final class RecordInstallmentAction
                 $designation = $this->designations->for($installment->fundId, $installment->campaignId);
                 $notes = $designation->notes;
 
+                $donor = $this->resolveDonor->handle($provider, $installment->donor, $installment->details);
+                $notes[] = $this->giving->keepAddress($donor, $installment->details);
+
                 $plan = RecurringPlan::create([
-                    'constituent_id' => $this->resolveDonor->handle($provider, $installment->donor)->id,
+                    'constituent_id' => $donor->id,
                     'fund_id' => $designation->fund->id,
                     'campaign_id' => $designation->campaign?->id,
+                    'giving_page_id' => $this->giving->page($installment->details)?->id,
                     'amount_cents' => $installment->amountCents,
                     'currency' => $installment->currency,
                     'frequency' => $installment->frequency,
@@ -100,7 +105,7 @@ final class RecordInstallmentAction
                 $notes[] = 'The plan names no fund that is in use, so the default fund was used.';
             }
 
-            $gift = $this->record->handle(new GiftData(
+            $gift = $this->record->handle($this->giving->toGift(new GiftData(
                 donor: $plan->constituent,
                 giftDate: $installment->paidAt->toDateString(),
                 amountCents: $installment->amountCents,
@@ -110,13 +115,14 @@ final class RecordInstallmentAction
                 processor: $provider,
                 processorPaymentId: $installment->paymentId,
                 recurringPlan: $plan,
-            ));
+                givingPage: $plan->givingPage,
+            ), $installment->details));
 
             $this->keepReferences($provider, $gift, $installment->references);
 
             return WebhookOutcome::processed(implode(' ', [
                 "Recorded a {$this->money->format($gift->amount_cents, $gift->currency)} ".mb_strtolower($plan->frequency->getLabel())." gift from {$plan->constituent->display_name} to {$fund->name}.",
-                ...$notes,
+                ...array_filter($notes),
             ]));
         });
     }

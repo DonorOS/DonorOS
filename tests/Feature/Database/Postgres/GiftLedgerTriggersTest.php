@@ -13,6 +13,7 @@ use App\Models\Gift;
 use App\Models\GiftBatch;
 use App\Models\GiftDesignation;
 use App\Models\GiftTribute;
+use App\Models\GivingPage;
 use App\Models\Pledge;
 use App\Models\RecurringPlan;
 use App\Models\SoftCredit;
@@ -83,6 +84,7 @@ it('refuses a change to the accounting values of a posted gift', function (Closu
     'the processor identifiers' => [fn () => ['processor' => 'stripe', 'processor_payment_id' => 'pi_example_2']],
     'the description of what was given' => [fn () => ['asset_description' => 'A painting']],
     'the batch' => [fn () => ['batch_id' => GiftBatch::factory()->posted()->create()->id]],
+    'the giving page it was made on' => [fn () => ['giving_page_id' => GivingPage::factory()->create()->id]],
     'the kind of entry' => [fn () => ['entry_type' => 'reversal']],
     'back to a draft' => [fn () => ['status' => 'draft', 'posted_at' => null]],
     'the time it was posted' => [fn () => ['posted_at' => '2020-01-01 00:00:00+00']],

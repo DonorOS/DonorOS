@@ -31,6 +31,7 @@ final class RecordGatewayGiftAction
         private readonly ResolveGatewayDonorAction $resolveDonor,
         private readonly GatewayDesignationService $designations,
         private readonly RecordGiftAction $record,
+        private readonly ApplyGivingDetailsAction $giving,
         private readonly MoneyService $money,
     ) {}
 
@@ -54,10 +55,10 @@ final class RecordGatewayGiftAction
                 return WebhookOutcome::skipped("Already recorded as gift {$existing->id}.");
             }
 
-            $donor = $this->resolveDonor->handle($provider, $payment->donor);
+            $donor = $this->resolveDonor->handle($provider, $payment->donor, $payment->details);
             $designation = $this->designations->for($payment->fundId, $payment->campaignId);
 
-            $gift = $this->record->handle(new GiftData(
+            $gift = $this->record->handle($this->giving->toGift(new GiftData(
                 donor: $donor,
                 giftDate: $payment->paidAt->toDateString(),
                 amountCents: $payment->amountCents,
@@ -66,14 +67,15 @@ final class RecordGatewayGiftAction
                 currency: $payment->currency,
                 processor: $provider,
                 processorPaymentId: $payment->paymentId,
-            ));
+            ), $payment->details));
 
             $this->keepReferences($provider, $gift, $payment->references);
 
-            return WebhookOutcome::processed(implode(' ', [
+            return WebhookOutcome::processed(implode(' ', array_filter([
                 "Recorded a {$this->money->format($gift->amount_cents, $gift->currency)} gift from {$donor->display_name} to {$designation->fund->name}.",
                 ...$designation->notes,
-            ]));
+                $this->giving->keepAddress($donor, $payment->details),
+            ])));
         });
     }
 }

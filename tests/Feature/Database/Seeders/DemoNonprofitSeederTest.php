@@ -11,7 +11,9 @@ use App\Enums\PledgeStatus;
 use App\Enums\RecurringPlanStatus;
 use App\Enums\SoftCreditType;
 use App\Models\Constituent;
+use App\Models\Fund;
 use App\Models\Gift;
+use App\Models\GivingPage;
 use App\Models\Interaction;
 use App\Models\Pledge;
 use App\Models\Receipt;
@@ -87,6 +89,19 @@ it('seeds the situations a development office handles', function () {
         ->and($draftsIn(GiftBatchStatus::Open))->toBe(4)
         ->and(Interaction::query()->where('type', InteractionType::Note)->count())->toBe(12)
         ->and(Interaction::query()->where('type', InteractionType::Task)->whereNull('completed_at')->count())->toBe(9);
+});
+
+it('seeds giving pages the public can open, and gifts made on them', function () {
+    seedDemoNonprofit();
+
+    expect(GivingPage::query()->orderBy('slug')->pluck('is_published', 'slug')->all())
+        ->toBe(['building-for-tomorrow' => true, 'gala-sponsorships' => false, 'give' => true, 'year-end' => true])
+        ->and(GivingPage::query()->where('is_default', true)->sole()->slug)->toBe('give')
+        ->and(Fund::query()->where('is_public', true)->orderBy('name')->pluck('name')->all())
+        ->toBe(['General Fund', 'Scholarship Fund', 'Youth Programs'])
+        ->and(Gift::query()->posted()->whereNotNull('giving_page_id')->count())->toBe(6);
+
+    $this->get('/give')->assertOk()->assertSee('Give to Cedar Hollow Community Center');
 });
 
 it('writes history up to the present and no further', function () {

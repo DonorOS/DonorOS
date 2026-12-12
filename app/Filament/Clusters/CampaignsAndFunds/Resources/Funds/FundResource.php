@@ -17,6 +17,7 @@ use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Forms\Components\ToggleButtons;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -76,6 +77,10 @@ final class FundResource extends Resource
                 Textarea::make('description')
                     ->rows(2)
                     ->maxLength(2000)
+                    ->columnSpanFull(),
+                Toggle::make('is_public')
+                    ->label('Offer on giving pages')
+                    ->helperText('Donors may choose this fund on a giving page that is not tied to one fund.')
                     ->columnSpanFull(),
             ]);
     }

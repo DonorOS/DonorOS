@@ -33,6 +33,16 @@ class FundFactory extends Factory
         ]);
     }
 
+    /**
+     * A fund donors may choose on a giving page.
+     */
+    public function public(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'is_public' => true,
+        ]);
+    }
+
     public function archived(): static
     {
         return $this->state(fn (array $attributes) => [

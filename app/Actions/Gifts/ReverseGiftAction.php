@@ -101,6 +101,7 @@ final class ReverseGiftAction
                 isAnonymous: $original->is_anonymous,
                 pledge: $original->pledge,
                 recurringPlan: $original->recurringPlan,
+                givingPage: $original->givingPage,
                 softCredits: $this->softCredits($original, $earlier, $amountCents, $remainingCents),
                 recordedBy: $reversedBy,
                 reverses: $original,

@@ -18,6 +18,7 @@ final readonly class PaymentSucceeded implements GatewayNotification
      * @param  int|null  $fundId  The fund the payment's metadata names, if any.
      * @param  int|null  $campaignId  The campaign the payment's metadata names, if any.
      * @param  list<string>  $references  The gateway's other identifiers for the same payment, kept with the gift.
+     * @param  GivingDetails|null  $details  What the donor said on a giving page, when the payment came from one.
      */
     public function __construct(
         public string $paymentId,
@@ -29,5 +30,6 @@ final readonly class PaymentSucceeded implements GatewayNotification
         public ?int $fundId = null,
         public ?int $campaignId = null,
         public array $references = [],
+        public ?GivingDetails $details = null,
     ) {}
 }

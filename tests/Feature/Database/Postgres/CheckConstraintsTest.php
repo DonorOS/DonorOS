@@ -15,6 +15,7 @@ use App\Models\Constituent;
 use App\Models\Gift;
 use App\Models\GiftBatch;
 use App\Models\GiftDesignation;
+use App\Models\GivingPage;
 use App\Models\Household;
 use App\Models\Interaction;
 use App\Models\OrganizationSetting;
@@ -36,6 +37,10 @@ it('refuses a row that breaks a rule of the schema', function (string $constrain
     expectDatabaseToRefuse($write, "violates check constraint \"{$constraint}\"");
 })->with([
     'a user with a role that is not one' => ['users_role_known', fn () => DB::table('users')->where('id', User::factory()->create()->id)->update(['role' => 'owner'])],
+    'a giving page at an address with capitals' => ['giving_pages_slug_format', fn () => GivingPage::factory()->create(['slug' => 'Spring-Appeal'])],
+    'a giving page at an address that ends in a hyphen' => ['giving_pages_slug_format', fn () => GivingPage::factory()->create(['slug' => 'spring-'])],
+    'a default giving page that is a draft' => ['giving_pages_default_is_public', fn () => GivingPage::factory()->unpublished()->create(['is_default' => true])],
+    'a default giving page that is archived' => ['giving_pages_default_is_public', fn () => GivingPage::factory()->default()->archived()->create()],
     'an individual with no household' => ['constituents_type_shape', fn () => Constituent::factory()->create(['household_id' => null, 'household_role' => null])],
     'an individual with no name' => ['constituents_type_shape', fn () => Constituent::factory()->create(['first_name' => null, 'last_name' => null])],
     'an organization in a household' => ['constituents_type_shape', fn () => Constituent::factory()->organization()->create([
