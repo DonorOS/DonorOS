@@ -136,7 +136,7 @@ final class AppPanelProvider extends PanelProvider
             ->brandName('DonorOS')
             ->brandLogo(fn (): string => asset('brand/donoros-logo.svg'))
             ->darkModeBrandLogo(fn (): string => asset('brand/donoros-logo-dark-bg.svg'))
-            ->brandLogoHeight('1.75rem')
+            ->brandLogoHeight('1.6rem')
             ->favicon(fn (): string => asset('favicon.svg'))
             ->renderHook(PanelsRenderHook::HEAD_END, fn (): View => view('filament.app.icons'))
             ->viteTheme('resources/css/filament/app/theme.css')
