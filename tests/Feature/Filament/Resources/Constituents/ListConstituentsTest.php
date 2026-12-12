@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 use App\Actions\Gifts\Data\SoftCreditData;
 use App\Actions\Gifts\ReverseGiftAction;
+use App\Enums\AddressType;
 use App\Enums\ConstituentType;
 use App\Enums\HouseholdRole;
 use App\Enums\ReversalReason;
 use App\Enums\SoftCreditType;
 use App\Filament\Resources\Constituents\ConstituentResource;
 use App\Filament\Resources\Constituents\Pages\ListConstituents;
+use App\Models\Address;
 use App\Models\Constituent;
 use App\Models\EmailAddress;
 use App\Models\Household;
@@ -134,6 +136,7 @@ it('creates a person with a household of their own', function () {
         ->and($ada->household?->members()->count())->toBe(1)
         ->and($ada->primaryEmail?->email)->toBe('ada@example.org')
         ->and($ada->primaryPhone?->number)->toBe('+15035550100');
+    $this->assertDatabaseCount('addresses', 0);
 });
 
 it('creates an organization without a household', function () {
@@ -151,6 +154,76 @@ it('creates an organization without a household', function () {
         'household_id' => null,
     ]);
     $this->assertDatabaseCount('households', 0);
+});
+
+it('gives a new person\'s household the mailing address', function () {
+    listConstituents()
+        ->callAction('create', data: [
+            'type' => ConstituentType::Individual->value,
+            'first_name' => 'Ada',
+            'last_name' => 'Lovelace',
+            'address' => ['line1' => '12 Analytical Way', 'line2' => 'Unit 3', 'city' => 'Portland', 'region' => 'OR', 'postal_code' => '97205'],
+        ])
+        ->assertHasNoErrors();
+
+    expect(Address::query()->sole()->only(['household_id', 'constituent_id', 'type', 'line1', 'line2', 'city', 'region', 'postal_code', 'country', 'is_primary']))->toBe([
+        'household_id' => Constituent::query()->sole()->household_id,
+        'constituent_id' => null,
+        'type' => AddressType::Home,
+        'line1' => '12 Analytical Way',
+        'line2' => 'Unit 3',
+        'city' => 'Portland',
+        'region' => 'OR',
+        'postal_code' => '97205',
+        'country' => 'US',
+        'is_primary' => true,
+    ]);
+});
+
+it('gives a new organization its own mailing address', function () {
+    listConstituents()
+        ->callAction('create', data: [
+            'type' => ConstituentType::Organization->value,
+            'organization_name' => 'Summit Path Credit Union',
+            'address' => ['line1' => '1 Office Park', 'city' => 'Toronto', 'region' => 'ON', 'postal_code' => 'M5V 2T6', 'country' => 'ca'],
+        ])
+        ->assertHasNoErrors();
+
+    expect(Address::query()->sole()->only(['household_id', 'constituent_id', 'type', 'line1', 'country', 'is_primary']))->toBe([
+        'household_id' => null,
+        'constituent_id' => Constituent::query()->sole()->id,
+        'type' => AddressType::Work,
+        'line1' => '1 Office Park',
+        'country' => 'CA',
+        'is_primary' => true,
+    ]);
+});
+
+it('needs a whole mailing address or none', function (array $address, array $errors) {
+    listConstituents()
+        ->callAction('create', data: ['type' => ConstituentType::Individual->value, 'last_name' => 'Lovelace', 'address' => $address])
+        ->assertHasFormErrors($errors);
+
+    $this->assertDatabaseCount('constituents', 0);
+    $this->assertDatabaseCount('addresses', 0);
+})->with([
+    'a city without a street address' => [['city' => 'Portland'], ['address.line1' => 'required_with']],
+    'a country that is not a two-letter code' => [['line1' => '12 Analytical Way', 'country' => 'USA'], ['address.country' => 'size']],
+]);
+
+it('creates no one when the mailing address is refused', function () {
+    listConstituents()
+        ->callAction('create', data: [
+            'type' => ConstituentType::Individual->value,
+            'last_name' => 'Lovelace',
+            'address' => ['line1' => '12 Analytical Way', 'country' => 'éé'],
+        ])
+        ->assertNotified('That could not be saved')
+        ->assertActionHalted('create');
+
+    $this->assertDatabaseCount('constituents', 0);
+    $this->assertDatabaseCount('households', 0);
+    $this->assertDatabaseCount('addresses', 0);
 });
 
 it('needs a name before it creates anyone', function (array $data, array $errors) {

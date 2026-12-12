@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\Constituents\Pages;
 
+use App\Actions\Addresses\ManageAddressesAction;
 use App\Actions\Archiving\ArchiveRecordAction;
 use App\Actions\Constituents\MergeConstituentsAction;
 use App\Actions\Constituents\SyncPrimaryContactAction;
@@ -12,6 +13,8 @@ use App\Actions\Households\ManageHouseholdMembersAction;
 use App\Actions\Interactions\CompleteTaskAction;
 use App\Actions\Interactions\Data\InteractionData;
 use App\Actions\Interactions\LogInteractionAction;
+use App\Enums\AddressOwner;
+use App\Enums\AddressType;
 use App\Enums\ConstituentType;
 use App\Enums\HouseholdRole;
 use App\Enums\InteractionType;
@@ -21,9 +24,13 @@ use App\Exceptions\InvariantViolationException;
 use App\Filament\Concerns\ReportsInvariantViolations;
 use App\Filament\Forms\ConstituentSelect;
 use App\Filament\Resources\Constituents\ConstituentResource;
+use App\Filament\Resources\Constituents\Schemas\AddressForm;
+use App\Filament\Resources\Constituents\Schemas\AddressFormState;
 use App\Filament\Resources\Constituents\Schemas\ConstituentForm;
 use App\Filament\Resources\Constituents\Schemas\ConstituentFormState;
+use App\Models\Address;
 use App\Models\Constituent;
+use App\Models\Household;
 use App\Models\Interaction;
 use App\Models\User;
 use App\Services\Money\MoneyService;
@@ -36,6 +43,8 @@ use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Forms\Components\ToggleButtons;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\Concerns\InteractsWithRecord;
 use Filament\Resources\Pages\Page;
@@ -44,6 +53,7 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\On;
@@ -265,6 +275,89 @@ final class ViewConstituent extends Page
             });
     }
 
+    public function addAddressAction(): Action
+    {
+        return Action::make('addAddress')
+            ->label('Add address')
+            ->link()
+            ->size('sm')
+            ->modalWidth(Width::TwoExtraLarge)
+            ->modalHeading('Add an address')
+            ->modalSubmitActionLabel('Add address')
+            ->schema(fn (): array => [
+                ToggleButtons::make('owner')
+                    ->label('Who receives mail here?')
+                    ->helperText('Mail to one person goes to their own primary address when they have one, and to the household\'s otherwise.')
+                    ->options(AddressOwner::class)
+                    ->default(AddressOwner::Household)
+                    ->inline()
+                    ->required()
+                    ->visible(fn (): bool => $this->choosesAddressOwner()),
+                ...AddressForm::components($this->constituent()->isOrganization() ? AddressType::Work : AddressType::Home),
+                Toggle::make('is_primary')
+                    ->label('Make this the primary address')
+                    ->helperText('The first address is always the primary one.'),
+            ])
+            ->action(function (array $data, Action $action, ManageAddressesAction $addresses): void {
+                $this->attempt($action, fn () => $addresses->add(
+                    $this->addressOwner($data),
+                    AddressFormState::toData($data),
+                    (bool) ($data['is_primary'] ?? false),
+                ));
+
+                $this->reloadRecord('Address added');
+            });
+    }
+
+    public function editAddressAction(): Action
+    {
+        return Action::make('editAddress')
+            ->label('Edit')
+            ->link()
+            ->size('sm')
+            ->color('gray')
+            ->modalWidth(Width::TwoExtraLarge)
+            ->modalHeading('Edit address')
+            ->schema(AddressForm::components())
+            ->fillForm(fn (array $arguments): array => AddressFormState::fromAddress($this->address($arguments)))
+            ->action(function (array $data, array $arguments, Action $action, ManageAddressesAction $addresses): void {
+                $this->attempt($action, fn () => $addresses->update($this->address($arguments), AddressFormState::toData($data)));
+
+                $this->reloadRecord('Address saved');
+            });
+    }
+
+    public function makeAddressPrimaryAction(): Action
+    {
+        return Action::make('makeAddressPrimary')
+            ->label('Make primary')
+            ->link()
+            ->size('sm')
+            ->color('gray')
+            ->action(function (array $arguments, Action $action, ManageAddressesAction $addresses): void {
+                $this->attempt($action, fn () => $addresses->makePrimary($this->address($arguments)));
+
+                $this->reloadRecord('Primary address changed');
+            });
+    }
+
+    public function removeAddressAction(): Action
+    {
+        return Action::make('removeAddress')
+            ->label('Remove')
+            ->link()
+            ->size('sm')
+            ->color('gray')
+            ->requiresConfirmation()
+            ->modalHeading('Remove this address?')
+            ->modalDescription('If it is the primary address, the oldest address that remains takes its place.')
+            ->action(function (array $arguments, Action $action, ManageAddressesAction $addresses): void {
+                $this->attempt($action, fn () => $addresses->remove($this->address($arguments)));
+
+                $this->reloadRecord('Address removed');
+            });
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -442,6 +535,61 @@ final class ViewConstituent extends Page
             ->where('household_id', $this->constituent()->household_id)
             ->whereKey($arguments['member'] ?? null)
             ->firstOrFail();
+    }
+
+    /**
+     * The address an action was called for: one of the constituent's own, or
+     * one of their household's.
+     *
+     * @param  array<string, mixed>  $arguments
+     */
+    private function address(array $arguments): Address
+    {
+        $constituent = $this->constituent();
+
+        return Address::query()
+            ->whereKey($arguments['address'] ?? null)
+            ->where(fn (Builder $owned) => $owned
+                ->where('constituent_id', $constituent->id)
+                ->when(
+                    $constituent->household_id !== null,
+                    fn (Builder $owned) => $owned->orWhere('household_id', $constituent->household_id),
+                ))
+            ->firstOrFail();
+    }
+
+    /**
+     * Who a new address belongs to. An organization keeps its own. A person's
+     * is their household's, unless it was entered for the person alone.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function addressOwner(array $data): Household|Constituent
+    {
+        $constituent = $this->constituent();
+        $household = $constituent->household;
+
+        if ($household === null) {
+            return $constituent;
+        }
+
+        $owner = $data['owner'] ?? AddressOwner::Household;
+        $owner = $owner instanceof AddressOwner ? $owner : AddressOwner::from((string) $owner);
+
+        return $owner === AddressOwner::Constituent && $this->choosesAddressOwner()
+            ? $constituent
+            : $household;
+    }
+
+    /**
+     * Whether a new address can be the person's alone: only when they are
+     * viewed as an individual and share their household with someone.
+     */
+    private function choosesAddressOwner(): bool
+    {
+        $profile = $this->profile();
+
+        return $profile->hasHouseholdView && $profile->scope === ProfileScope::Individual;
     }
 
     private function constituent(): Constituent

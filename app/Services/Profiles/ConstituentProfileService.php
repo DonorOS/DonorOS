@@ -84,7 +84,7 @@ final class ConstituentProfileService
             tags: $scope === ProfileScope::Household
                 ? $constituent->tags->toBase()->concat($household->tags)->unique('id')->values()
                 : $constituent->tags->toBase(),
-            address: $this->address($constituent),
+            addresses: $this->addresses($constituent, $scope),
         );
     }
 
@@ -163,12 +163,22 @@ final class ConstituentProfileService
     }
 
     /**
-     * The constituent's own primary address, or the household's.
+     * The addresses mail can reach the profile at: a constituent's own, then
+     * their household's. The household view has the household's alone. The
+     * primary address of each comes first.
+     *
+     * @return Collection<int, Address>
      */
-    private function address(Constituent $constituent): ?Address
+    private function addresses(Constituent $constituent, ProfileScope $scope): Collection
     {
-        return $constituent->addresses()->orderByDesc('is_primary')->orderBy('id')->first()
-            ?? $constituent->household?->addresses()->orderByDesc('is_primary')->orderBy('id')->first();
+        $own = $scope === ProfileScope::Household
+            ? new Collection
+            : $constituent->addresses()->orderByDesc('is_primary')->orderBy('id')->get()->toBase();
+
+        $shared = $constituent->household?->addresses()->orderByDesc('is_primary')->orderBy('id')->get()->toBase()
+            ?? new Collection;
+
+        return $own->concat($shared)->values();
     }
 
     private function nothing(string $currency): GivingSummary

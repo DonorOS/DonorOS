@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Actions\Gifts\Data\SoftCreditData;
+use App\Enums\AddressOwner;
+use App\Enums\AddressType;
 use App\Enums\HouseholdRole;
 use App\Enums\InteractionType;
 use App\Enums\ProfileScope;
@@ -10,6 +12,7 @@ use App\Enums\SoftCreditType;
 use App\Enums\TimelineFilter;
 use App\Filament\Resources\Constituents\ConstituentResource;
 use App\Filament\Resources\Constituents\Pages\ViewConstituent;
+use App\Models\Address;
 use App\Models\Constituent;
 use App\Models\EmailAddress;
 use App\Models\Gift;
@@ -402,4 +405,183 @@ it('does not offer household actions on an organization', function () {
     viewProfile(Constituent::factory()->organization()->create())
         ->assertActionHidden('addHouseholdMember')
         ->assertActionVisible('merge');
+});
+
+it('lists a person\'s own addresses, then the household\'s, with the primary of each first', function () {
+    [$ada, $william] = lovelaces();
+    Address::factory()->create(['household_id' => $ada->household_id, 'line1' => '8 Lake Road', 'city' => 'Bend', 'region' => 'OR', 'postal_code' => '97701', 'type' => AddressType::Seasonal]);
+    Address::factory()->primary()->create(['household_id' => $ada->household_id, 'line1' => '12 Analytical Way', 'line2' => 'Unit 3', 'city' => 'Portland', 'region' => 'OR', 'postal_code' => '97205']);
+    Address::factory()->ownedBy($ada)->primary()->create(['line1' => '1 Office Park', 'city' => 'Toronto', 'region' => 'ON', 'postal_code' => 'M5V 2T6', 'country' => 'CA', 'type' => AddressType::Work]);
+
+    viewProfile($ada)->assertSeeInOrder([
+        'Addresses',
+        '1 Office Park', 'Toronto, ON M5V 2T6', 'CA', 'Work', 'Primary', 'This person only',
+        '12 Analytical Way', 'Unit 3', 'Portland, OR 97205', 'Home', 'Primary', 'Household',
+        '8 Lake Road', 'Bend, OR 97701', 'Seasonal', 'Household', 'Make primary',
+    ]);
+
+    viewProfile($ada, ProfileScope::Household)->assertSeeInOrder(['12 Analytical Way', '8 Lake Road'])->assertDontSee('1 Office Park');
+    viewProfile($william)->assertSeeInOrder(['12 Analytical Way', '8 Lake Road'])->assertDontSee('1 Office Park');
+});
+
+it('adds a person\'s first address to their household as its primary address', function () {
+    $ada = Constituent::factory()->create();
+
+    viewProfile($ada)
+        ->assertSee('No address on file')
+        ->mountAction('addAddress')
+        ->assertFormFieldHidden('owner')
+        ->fillForm(['line1' => '12 Analytical Way', 'line2' => 'Unit 3', 'city' => 'Portland', 'region' => 'OR', 'postal_code' => '97205', 'country' => 'us'])
+        ->callMountedAction()
+        ->assertHasNoErrors()
+        ->assertNotified('Address added')
+        ->assertRedirect(ConstituentResource::getUrl('view', ['record' => $ada, 'scope' => 'individual']));
+
+    expect(Address::query()->sole()->only(['household_id', 'constituent_id', 'type', 'line1', 'line2', 'city', 'region', 'postal_code', 'country', 'is_primary']))->toBe([
+        'household_id' => $ada->household_id,
+        'constituent_id' => null,
+        'type' => AddressType::Home,
+        'line1' => '12 Analytical Way',
+        'line2' => 'Unit 3',
+        'city' => 'Portland',
+        'region' => 'OR',
+        'postal_code' => '97205',
+        'country' => 'US',
+        'is_primary' => true,
+    ]);
+});
+
+it('adds an address for the household or for one of its members', function () {
+    [$ada] = lovelaces();
+
+    viewProfile($ada)
+        ->callAction('addAddress', data: ['line1' => '12 Analytical Way'])
+        ->assertHasNoErrors();
+    viewProfile($ada)
+        ->callAction('addAddress', data: ['owner' => AddressOwner::Constituent->value, 'line1' => '1 Office Park', 'type' => AddressType::Work->value])
+        ->assertHasNoErrors();
+
+    expect($ada->household?->addresses()->sole()->only(['line1', 'type', 'is_primary']))->toBe(['line1' => '12 Analytical Way', 'type' => AddressType::Home, 'is_primary' => true])
+        ->and($ada->addresses()->sole()->only(['line1', 'type', 'is_primary']))->toBe(['line1' => '1 Office Park', 'type' => AddressType::Work, 'is_primary' => true]);
+});
+
+it('adds an address to the household from the household view', function () {
+    [$ada] = lovelaces();
+
+    viewProfile($ada, ProfileScope::Household)
+        ->mountAction('addAddress')
+        ->assertFormFieldHidden('owner')
+        ->fillForm(['line1' => '12 Analytical Way'])
+        ->callMountedAction()
+        ->assertHasNoErrors()
+        ->assertRedirect(ConstituentResource::getUrl('view', ['record' => $ada, 'scope' => 'household']));
+
+    expect(Address::query()->sole()->household_id)->toBe($ada->household_id);
+});
+
+it('keeps an organization\'s addresses on the organization', function () {
+    $employer = Constituent::factory()->organization()->create();
+
+    viewProfile($employer)
+        ->mountAction('addAddress')
+        ->assertFormFieldHidden('owner')
+        ->fillForm(['line1' => '1 Office Park'])
+        ->callMountedAction()
+        ->assertHasNoErrors();
+
+    expect(Address::query()->sole()->only(['household_id', 'constituent_id', 'type', 'is_primary']))->toBe([
+        'household_id' => null,
+        'constituent_id' => $employer->id,
+        'type' => AddressType::Work,
+        'is_primary' => true,
+    ]);
+});
+
+it('edits an address', function () {
+    $ada = Constituent::factory()->create();
+    $home = Address::factory()->primary()->create(['household_id' => $ada->household_id, 'line1' => '12 Analytical Way', 'city' => 'Portland', 'region' => 'OR', 'postal_code' => '97205']);
+
+    viewProfile($ada)
+        ->mountAction('editAddress', ['address' => $home->id])
+        ->assertSchemaStateSet(['line1' => '12 Analytical Way', 'city' => 'Portland', 'region' => 'OR', 'postal_code' => '97205', 'country' => 'US'])
+        ->fillForm(['line1' => '14 Analytical Way', 'line2' => 'Unit 3', 'city' => 'Salem', 'postal_code' => '97301', 'type' => AddressType::Other->value])
+        ->callMountedAction()
+        ->assertHasNoErrors()
+        ->assertNotified('Address saved');
+
+    expect($home->refresh()->only(['household_id', 'type', 'line1', 'line2', 'city', 'region', 'postal_code', 'country', 'is_primary']))->toBe([
+        'household_id' => $ada->household_id,
+        'type' => AddressType::Other,
+        'line1' => '14 Analytical Way',
+        'line2' => 'Unit 3',
+        'city' => 'Salem',
+        'region' => 'OR',
+        'postal_code' => '97301',
+        'country' => 'US',
+        'is_primary' => true,
+    ]);
+});
+
+it('adds a primary address, switches the primary address back, and removes it', function () {
+    $ada = Constituent::factory()->create();
+    $home = Address::factory()->primary()->create(['household_id' => $ada->household_id, 'line1' => '12 Analytical Way']);
+
+    viewProfile($ada)
+        ->callAction('addAddress', data: ['line1' => '8 Lake Road', 'type' => AddressType::Seasonal->value, 'is_primary' => true])
+        ->assertHasNoErrors();
+
+    $cabin = Address::query()->where('line1', '8 Lake Road')->sole();
+
+    expect([$home->refresh()->is_primary, $cabin->is_primary])->toBe([false, true]);
+
+    viewProfile($ada)
+        ->callAction('makeAddressPrimary', arguments: ['address' => $home->id])
+        ->assertNotified('Primary address changed');
+
+    expect([$home->refresh()->is_primary, $cabin->refresh()->is_primary])->toBe([true, false]);
+
+    viewProfile($ada)
+        ->callAction('removeAddress', arguments: ['address' => $home->id])
+        ->assertNotified('Address removed');
+
+    $this->assertModelMissing($home);
+    expect($cabin->refresh()->is_primary)->toBeTrue();
+});
+
+it('needs a street address and a two-letter country', function (array $data, array $errors) {
+    $ada = Constituent::factory()->create();
+
+    viewProfile($ada)
+        ->callAction('addAddress', data: $data)
+        ->assertHasFormErrors($errors);
+
+    $this->assertDatabaseCount('addresses', 0);
+})->with([
+    'no street address' => [['city' => 'Portland'], ['line1' => 'required']],
+    'a country name' => [['line1' => '12 Analytical Way', 'country' => 'Canada'], ['country' => 'size']],
+    'a country code with a digit' => [['line1' => '12 Analytical Way', 'country' => 'U1'], ['country' => 'alpha']],
+    'no country' => [['line1' => '12 Analytical Way', 'country' => ''], ['country' => 'required']],
+    'a postal code that is too long' => [['line1' => '12 Analytical Way', 'postal_code' => str_repeat('9', 21)], ['postal_code' => 'max']],
+]);
+
+it('shows why an address was refused', function () {
+    $ada = Constituent::factory()->create();
+
+    viewProfile($ada)
+        ->callAction('addAddress', data: ['line1' => '12 Analytical Way', 'country' => 'éé'])
+        ->assertNotified('That could not be saved')
+        ->assertActionHalted('addAddress');
+
+    $this->assertDatabaseCount('addresses', 0);
+});
+
+it('does not act on an address that belongs to someone else', function () {
+    $ada = Constituent::factory()->create();
+    $strangers = Address::factory()->create(['line1' => '99 Elsewhere Road']);
+
+    viewProfile($ada)->mountAction('makeAddressPrimary', ['address' => $strangers->id]);
+    viewProfile($ada)->mountAction('editAddress', ['address' => $strangers->id]);
+    viewProfile($ada)->callAction('removeAddress', arguments: ['address' => $strangers->id]);
+
+    expect($strangers->refresh()->only(['line1', 'is_primary']))->toBe(['line1' => '99 Elsewhere Road', 'is_primary' => false]);
 });

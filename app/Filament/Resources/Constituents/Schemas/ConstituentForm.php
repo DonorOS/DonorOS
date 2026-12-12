@@ -16,8 +16,9 @@ use Filament\Schemas\Components\Utilities\Get;
 /**
  * The form for creating or editing a constituent.
  *
- * A new record chooses its type. An existing one keeps it: pass the type and
- * the choice is left out.
+ * A new record chooses its type and can be given a mailing address. An
+ * existing one keeps its type: pass it and the choice is left out. Its
+ * addresses are kept on its profile.
  */
 final class ConstituentForm
 {
@@ -62,6 +63,11 @@ final class ConstituentForm
                     ->tel()
                     ->maxLength(50),
             ]),
+            Fieldset::make('Mailing address')
+                ->statePath('address')
+                ->columns(1)
+                ->schema(AddressForm::components(type: null, optional: true))
+                ->visible($type === null),
             Fieldset::make('Preferences')
                 ->columns(2)
                 ->schema([

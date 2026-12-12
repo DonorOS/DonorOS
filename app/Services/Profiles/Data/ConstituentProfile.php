@@ -30,6 +30,7 @@ final readonly class ConstituentProfile
      * @param  Collection<int, RecurringPlan>  $recurringPlans  Plans that have not been canceled.
      * @param  Collection<int, PledgeProgress>  $pledges  Pledges still being paid.
      * @param  Collection<int, Tag>  $tags
+     * @param  Collection<int, Address>  $addresses  A constituent's own addresses, then the household's, the primary of each first.
      */
     public function __construct(
         public Constituent $constituent,
@@ -46,6 +47,6 @@ final readonly class ConstituentProfile
         public Collection $recurringPlans,
         public Collection $pledges,
         public Collection $tags,
-        public ?Address $address,
+        public Collection $addresses,
     ) {}
 }

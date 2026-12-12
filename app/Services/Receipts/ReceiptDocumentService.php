@@ -167,15 +167,6 @@ final class ReceiptDocumentService
             return null;
         }
 
-        return array_values(array_filter([
-            $address->line1,
-            $address->line2,
-            trim(implode(' ', array_filter([
-                $address->city === null ? null : $address->city.',',
-                $address->region,
-                $address->postal_code,
-            ], filled(...)))),
-            $address->country === 'US' ? null : $address->country,
-        ], filled(...)));
+        return $address->lines();
     }
 }

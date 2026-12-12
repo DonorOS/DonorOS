@@ -7,6 +7,7 @@ use App\Actions\Gifts\Data\SoftCreditData;
 use App\Enums\PledgeStatus;
 use App\Enums\ProfileScope;
 use App\Enums\SoftCreditType;
+use App\Models\Address;
 use App\Models\Affiliation;
 use App\Models\Constituent;
 use App\Models\Fund;
@@ -120,4 +121,25 @@ it('lists the household\'s members with the primary member first, and a person\'
     expect($service->for($spouse)->members->pluck('id')->all())->toBe([$primary->id, $spouse->id])
         ->and($service->for($spouse)->affiliations->sole()->organization_id)->toBe($employer->id)
         ->and($service->for($employer)->affiliations->sole()->constituent_id)->toBe($spouse->id);
+});
+
+it('lists a person\'s own addresses before the household\'s, and the household\'s alone in its view', function () {
+    [$primary, $spouse] = couple();
+    $cabin = Address::factory()->create(['household_id' => $primary->household_id]);
+    $home = Address::factory()->primary()->create(['household_id' => $primary->household_id]);
+    $office = Address::factory()->ownedBy($primary)->primary()->create();
+    Address::factory()->primary()->create();
+
+    $service = app(ConstituentProfileService::class);
+
+    expect($service->for($primary)->addresses->pluck('id')->all())->toBe([$office->id, $home->id, $cabin->id])
+        ->and($service->for($primary, ProfileScope::Household)->addresses->pluck('id')->all())->toBe([$home->id, $cabin->id])
+        ->and($service->for($spouse)->addresses->pluck('id')->all())->toBe([$home->id, $cabin->id]);
+});
+
+it('lists an organization\'s own addresses', function () {
+    $employer = Constituent::factory()->organization()->create();
+    $office = Address::factory()->ownedBy($employer)->primary()->create();
+
+    expect(app(ConstituentProfileService::class)->for($employer)->addresses->pluck('id')->all())->toBe([$office->id]);
 });

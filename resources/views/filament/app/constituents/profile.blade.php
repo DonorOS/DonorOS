@@ -217,18 +217,48 @@
                         <dt><x-filament::icon icon="heroicon-o-phone" class="text-ink-muted mt-0.5 size-4" /><span class="sr-only">Phone</span></dt>
                         <dd class="text-ink-soft tabular-nums">{{ $constituent->primaryPhone?->number ?? 'No phone on file' }}</dd>
                     </div>
-                    <div class="flex items-start gap-2">
-                        <dt><x-filament::icon icon="heroicon-o-map-pin" class="text-ink-muted mt-0.5 size-4" /><span class="sr-only">Address</span></dt>
-                        <dd class="text-ink-soft">
-                            @if ($profile->address)
-                                {{ $profile->address->line1 }}@if ($profile->address->line2), {{ $profile->address->line2 }}@endif<br>
-                                {{ collect([$profile->address->city, $profile->address->region])->filter()->join(', ') }} {{ $profile->address->postal_code }}
-                            @else
-                                No address on file
-                            @endif
-                        </dd>
-                    </div>
                 </dl>
+            </section>
+
+            <section class="dos-card flex flex-col gap-3 p-5" aria-labelledby="addresses-heading">
+                <div class="flex items-baseline justify-between gap-3">
+                    <h2 id="addresses-heading" class="dos-eyebrow">Addresses</h2>
+                    {{ $this->addAddressAction }}
+                </div>
+
+                @if ($profile->addresses->isEmpty())
+                    <p class="text-ink-muted text-sm">No address on file</p>
+                @else
+                    <ul class="divide-hairline flex flex-col divide-y text-sm">
+                        @foreach ($profile->addresses as $address)
+                            <li class="flex flex-col gap-1.5 py-3 first:pt-0 last:pb-0">
+                                <address class="text-ink-soft not-italic">
+                                    @foreach ($address->lines() as $line)
+                                        <span class="block">{{ $line }}</span>
+                                    @endforeach
+                                </address>
+
+                                <p class="text-ink-muted flex flex-wrap items-center gap-x-1.5 text-xs">
+                                    <span>{{ $address->type->getLabel() }}</span>
+                                    @if ($address->is_primary)
+                                        <span class="dos-pill">Primary</span>
+                                    @endif
+                                    @if ($profile->hasHouseholdView)
+                                        <span>· {{ $address->household_id === null ? 'This person only' : 'Household' }}</span>
+                                    @endif
+                                </p>
+
+                                <div class="flex items-center gap-3">
+                                    @unless ($address->is_primary)
+                                        {{ ($this->makeAddressPrimaryAction)(['address' => $address->id]) }}
+                                    @endunless
+                                    {{ ($this->editAddressAction)(['address' => $address->id]) }}
+                                    {{ ($this->removeAddressAction)(['address' => $address->id]) }}
+                                </div>
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
             </section>
         </aside>
 

@@ -72,6 +72,26 @@ class Address extends Model
     }
 
     /**
+     * The address as the lines of a mailing label. The country is left off
+     * an address in the United States.
+     *
+     * @return list<string>
+     */
+    public function lines(): array
+    {
+        return array_values(array_filter([
+            $this->line1,
+            $this->line2,
+            trim(implode(' ', array_filter([
+                $this->city === null ? null : $this->city.',',
+                $this->region,
+                $this->postal_code,
+            ], filled(...)))),
+            $this->country === 'US' ? null : $this->country,
+        ], filled(...)));
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
