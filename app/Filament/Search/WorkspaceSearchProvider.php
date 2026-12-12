@@ -9,6 +9,7 @@ use App\Enums\ProfileScope;
 use App\Filament\Resources\Constituents\ConstituentResource;
 use App\Models\Constituent;
 use App\Models\Household;
+use App\Services\Search\LiteralSearchService;
 use Filament\GlobalSearch\GlobalSearchResult;
 use Filament\GlobalSearch\GlobalSearchResults;
 use Filament\GlobalSearch\Providers\DefaultGlobalSearchProvider;
@@ -28,8 +29,8 @@ final class WorkspaceSearchProvider extends DefaultGlobalSearchProvider
     {
         $results = parent::getResults($query) ?? GlobalSearchResults::make();
 
-        $households = Household::query()
-            ->whereLike('name', '%'.trim($query).'%')
+        $households = app(LiteralSearchService::class)
+            ->whereContains(Household::query(), 'name', $query)
             ->has('members', '>', 1)
             ->with(['members' => fn ($members) => $members->orderBy('id')])
             ->orderBy('name')

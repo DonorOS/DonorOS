@@ -8,6 +8,7 @@ use App\Enums\ConstituentType;
 use App\Enums\HouseholdRole;
 use App\Models\Concerns\Archivable;
 use App\Services\Giving\Data\Period;
+use App\Services\Search\LiteralSearchService;
 use Database\Factories\ConstituentFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -115,20 +116,20 @@ class Constituent extends Model
     }
 
     /**
-     * Constituents whose name or email address contains the text.
+     * Constituents whose name or email address contains the text, read as
+     * it was typed: `%` and `_` are not wildcards.
      *
      * @param  Builder<static>  $query
      */
     #[Scope]
     protected function search(Builder $query, string $term): void
     {
-        $like = '%'.trim($term).'%';
+        $search = app(LiteralSearchService::class);
 
-        $query->where(function (Builder $query) use ($like): void {
-            $query
-                ->whereLike($this->qualifyColumn('display_name'), $like)
-                ->orWhereLike($this->qualifyColumn('sort_name'), $like)
-                ->orWhereHas('emailAddresses', fn (Builder $emails) => $emails->whereLike('email', $like));
+        $query->where(function (Builder $query) use ($search, $term): void {
+            $search->whereContains($query, $this->qualifyColumn('display_name'), $term);
+            $search->whereContains($query, $this->qualifyColumn('sort_name'), $term, 'or');
+            $query->orWhereHas('emailAddresses', fn (Builder $emails) => $search->whereContains($emails, 'email', $term));
         });
     }
 
