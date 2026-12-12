@@ -14,7 +14,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        // The framework's TrustProxies middleware is in the global stack. It
+        // takes its proxies from TRUSTED_PROXIES through config/trustedproxy.php,
+        // not from here, because this runs before the environment file is read.
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

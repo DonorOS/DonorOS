@@ -69,6 +69,7 @@ Use the services in `App\Services\Giving` and `App\Services\Receipts`. They foll
 - Prefer Laravel 13's PHP attributes to the equivalent properties where idiomatic, as `App\Models\User` does with `#[Fillable]` and `#[Hidden]`.
 - Model fixed sets of values as backed enums in `App\Enums`.
 - Put business logic in Action or Service classes. Filament resources, pages, and Livewire components stay thin: they take input, call an action, and present the result.
+- Forwarded headers are trusted only from the proxies named in `TRUSTED_PROXIES`, read through `config/trustedproxy.php`. Unset, none are trusted.
 - Cover every change in behavior with a Pest test.
 
 ## Interface

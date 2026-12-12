@@ -66,6 +66,8 @@ docker compose exec app php artisan make:filament-user
 
 Open <http://localhost:8000>. On each start, the application container applies pending migrations and caches configuration, routes, and views. The image runs as an unprivileged user and reports its health at `/up`.
 
+To serve DonorOS behind a reverse proxy or load balancer that terminates TLS, set `APP_URL` to the public address and `TRUSTED_PROXIES` to the proxy's addresses or CIDR ranges, separated by commas. `*` trusts whichever host connects, which is safe only when the application cannot be reached except through the proxy. Until `TRUSTED_PROXIES` is set, forwarded headers are ignored.
+
 ## Quality checks
 
 Every change must pass formatting, static analysis, and tests:
