@@ -80,3 +80,11 @@ See [SECURITY.md](SECURITY.md) for the threat model, payment data policy, and ho
 ## License
 
 DonorOS is released under the [MIT License](LICENSE).
+
+## Trademark
+
+The MIT License applies to the code, not to the DonorOS name or branding. Forks distributed as separate products, and hosted services run by third parties, must use their own name and branding.
+
+---
+
+Created and sponsored by 143 Labs LLC.

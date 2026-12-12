@@ -53,6 +53,12 @@ vendor/bin/pest
 - Use tabular numerals (`tabular-nums`) wherever figures are compared.
 - Serve fonts, avatars, and other assets from the application. Do not load them from third-party hosts.
 
+## Branding and attribution
+
+- The product is branded DonorOS only. Interface footers, documentation, email and PDF templates, and the setup wizard carry no other brand.
+- Copyright notices name `DonorOS Contributors`, as `LICENSE` does.
+- 143 Labs LLC created and sponsors the project. Mention it only as a brief stewardship credit, as at the end of the README, and never as a co-brand or copyright holder.
+
 ===
 
 <laravel-boost-guidelines>

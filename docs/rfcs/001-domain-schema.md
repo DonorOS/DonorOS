@@ -1,0 +1,1132 @@
+# RFC 001: Core domain schema and gift ledger
+
+| | |
+| --- | --- |
+| Status | Proposed. Awaiting maintainer approval. |
+| Date | 2026-12-12 |
+| Scope | Version 1 schema: constituents, households, gifts, credit, commitments, receipts, and supporting records |
+
+## Summary
+
+This RFC proposes the version 1 data model for DonorOS. It is a design only. Migrations, models, factories, and actions are written after it is approved.
+
+The main choices:
+
+- People and organizations are **constituents**. **Households** group individuals and hold the shared address and salutations. Two spouses are always two constituents.
+- A **gift** is a ledger entry. It can be edited while it is a draft and is frozen once posted. A correction reverses the entry and, where needed, records a new one.
+- Every gift is split into one or more **designations** whose amounts total the gift amount. The posting action checks this, and PostgreSQL checks it again.
+- The legal donor holds the **hard credit**. **Soft credits** are separate rows that never enter revenue or tax receipts.
+- PostgreSQL is the system of record and enforces the financial rules in the database. SQLite runs the same schema without those guards, for fast local tests.
+
+Five choices need a decision before implementation. They are listed under [Decisions for review](#decisions-for-review).
+
+## Scope
+
+In scope: the tables, constraints, indexes, relationships, and reporting rules for the areas above.
+
+Out of scope for version 1: event ticketing, volunteer scheduling, grant pipelines, and email campaigns. Items that belong to version 1 but to a later design are listed under [Deferred](#deferred).
+
+## Conventions
+
+These apply to every table in this RFC.
+
+- **One organization per database.** There is no tenant column. See decision 5.
+- **Keys.** Each table has a `bigint` identity primary key named `id`, and foreign keys are `bigint` with a declared constraint. See decision 1. PostgreSQL does not index foreign key columns automatically, so each index is listed.
+- **Standard columns.** Every table has `id`, `created_at`, and `updated_at` unless stated otherwise. They are not repeated in the tables below.
+- **Money.** Amounts are `bigint` cents. The ISO 4217 code is a `char(3)` column named `currency`, default `USD`, on the row that owns the amount: gifts, pledges, recurring plans, batches, campaigns, and receipts. Designations and soft credits are denominated in their gift's currency and have no currency column, so a child row cannot disagree with its gift. Reports group by currency. Version 1 does not convert between currencies.
+- **Dates and times.** A moment in time is `timestamptz` and is stored in UTC. Laravel writes timestamps without an offset, so the `pgsql` connection pins its session time zone to UTC. A business date, such as `gift_date`, is a `date` in the organization's own time zone. A gift's tax year therefore never depends on a time zone conversion.
+- **Enums.** A fixed set of values is a `varchar` column with a `CHECK` listing the values, written with the schema builder's `enum()`, and a backed enum in `App\Enums`. Native PostgreSQL enum types are not used: they are harder to change and SQLite has none. Columns of this kind are shown below with the type `enum`.
+- **Removal.** Records are archived with `archived_at`, not soft deleted. A record that financial history refers to cannot be deleted. See decision 4.
+- **Attribution.** Columns such as `created_by` and `posted_by` refer to `users.id` with `ON DELETE RESTRICT`. They are null when the system created the row, for example from a gateway webhook or an import.
+- **Custom data.** Tables that accept organization-defined fields have `custom_fields jsonb NOT NULL DEFAULT '{}'`.
+
+## Patterns in established systems
+
+The design draws on the published data models and API schemas of several widely used nonprofit CRMs, from small-office products to enterprise platforms, and on IRS guidance for acknowledging contributions.
+
+| Area | What established systems do | What this design does |
+| --- | --- | --- |
+| Households | Three models are in use: one donor record that also holds a spouse; a household record that is the donor, with people inside it; and person records that are the donors, grouped by a household created automatically or on request. | Person records are the donors. Every individual belongs to a household. |
+| Splits | One payment is divided into designation rows that must total the payment. Fund, campaign, and appeal are recorded per designation. | The same. |
+| Soft credits | Separate rows with an amount and a role, each capped at the gift amount. Some systems create them automatically for household members. | Explicit rows only. Household recognition is derived from membership. |
+| Corrections | Approaches range from editing a gift in place and flagging it as refunded, to append-only ledgers in which a posted entry is locked and every change is a new entry. | Append-only. |
+| Commitments | Pledges and recurring schedules are kept apart from the payments that fulfil them and linked by reference. | The same. |
+| Batches | Gifts are staged in a batch with an expected count and total, checked before the batch is committed. | The same. |
+| External identifiers | A reference row holds a source name and that source's identifier. | The same. |
+
+## Schema overview
+
+Twenty-three tables in five groups:
+
+| Group | Tables |
+| --- | --- |
+| Identity | `households`, `constituents`, `email_addresses`, `phone_numbers`, `addresses`, `affiliations` |
+| Ledger | `funds`, `campaigns`, `gifts`, `gift_designations`, `soft_credits`, `gift_tributes` |
+| Commitments | `pledges`, `recurring_plans`, `gift_batches` |
+| Records | `receipts`, `gift_receipt`, `number_sequences`, `interactions` |
+| Supporting | `tags`, `taggables`, `custom_field_definitions`, `external_references` |
+
+### People
+
+```mermaid
+erDiagram
+    households |o--|{ constituents : "groups individuals"
+    households |o--o{ addresses : "shared address"
+    constituents |o--o{ addresses : "own address"
+    constituents ||--o{ email_addresses : has
+    constituents ||--o{ phone_numbers : has
+    constituents ||--o{ affiliations : "as individual"
+    constituents ||--o{ affiliations : "as organization"
+    constituents |o--o{ interactions : about
+    households |o--o{ interactions : about
+    tags ||--o{ taggables : "applied through"
+
+    households {
+        bigint id PK
+        string name
+        string formal_salutation
+        string informal_salutation
+    }
+    constituents {
+        bigint id PK
+        string type "individual or organization"
+        bigint household_id FK
+        string household_role
+        string display_name
+    }
+    addresses {
+        bigint id PK
+        bigint household_id FK
+        bigint constituent_id FK
+        boolean is_primary
+    }
+    affiliations {
+        bigint id PK
+        bigint constituent_id FK
+        bigint organization_id FK
+        string role
+    }
+```
+
+### Giving
+
+```mermaid
+erDiagram
+    constituents ||--o{ gifts : "donor (hard credit)"
+    gifts ||--|{ gift_designations : "split into"
+    funds ||--o{ gift_designations : receives
+    campaigns |o--o{ gift_designations : "attributed to"
+    campaigns |o--o{ campaigns : "parent of"
+    gifts ||--o{ soft_credits : recognizes
+    constituents ||--o{ soft_credits : "credited to"
+    gifts ||--o| gift_tributes : honors
+    gifts |o--o{ gifts : "reversed or replaced by"
+    gift_batches |o--o{ gifts : contains
+    pledges |o--o{ gifts : "paid by"
+    recurring_plans |o--o{ gifts : generates
+    constituents ||--o{ pledges : commits
+    constituents ||--o{ recurring_plans : commits
+    receipts ||--|{ gift_receipt : covers
+    gifts ||--o{ gift_receipt : "receipted on"
+    constituents |o--o{ receipts : "issued to"
+    households |o--o{ receipts : "issued to"
+
+    gifts {
+        bigint id PK
+        string entry_type "gift or reversal"
+        string status "draft or posted"
+        bigint donor_id FK
+        date gift_date
+        bigint amount_cents
+        char currency
+        bigint fair_market_value_cents
+        bigint tax_deductible_cents
+        bigint reverses_gift_id FK
+        bigint replaces_gift_id FK
+    }
+    gift_designations {
+        bigint id PK
+        bigint gift_id FK
+        bigint fund_id FK
+        bigint campaign_id FK
+        bigint amount_cents
+    }
+    soft_credits {
+        bigint id PK
+        bigint gift_id FK
+        bigint constituent_id FK
+        string type
+        bigint amount_cents
+    }
+```
+
+Not drawn: gift interactions, attribution links to `users`, the default fund and campaign on pledges and recurring plans, and the tables without foreign keys (`custom_field_definitions`, `external_references`, `number_sequences`).
+
+## 1. Constituents and households
+
+### Rationale
+
+**One table for people and organizations.** A gift, pledge, soft credit, or affiliation refers to a constituent through one foreign key, whether the donor is a person, a company, or a foundation. The columns that differ by type are few, and a `CHECK` keeps each type to its own. Separate tables would turn every one of those references into a polymorphic pair without a foreign key.
+
+**Households are a separate record.** A household is the unit that receives mail and recognition. A person is the unit that gives and is receipted. Each individual carries `household_id` and `household_role`, so spouses are two constituents in one household and never share a record.
+
+**Membership is current, not historical.** Household totals follow the people who are in the household now. When someone leaves, their gifts leave with them. What was sent to a household in the past is kept in the receipt snapshots, not reconstructed from membership.
+
+**Salutations are stored on the household.** `name`, `formal_salutation`, and `informal_salutation` are generated from the members and regenerated when membership or a member's name changes. Setting `has_custom_naming` stops regeneration so that a hand-written salutation is kept.
+
+**Individual and household views.** The workspace switches between a person and their household with one control. The switch changes a query scope and nothing else: the individual view filters gifts on one `donor_id`, the household view on the household's members. Nothing is stored for it, so the two views cannot disagree.
+
+**Contact points.** Email addresses and phone numbers belong to a person. A postal address belongs to a household or to a constituent, never both. Household mail uses the household's primary address. Mail to one constituent uses that constituent's own primary address if there is one, and the household's otherwise. Organizations own their addresses directly.
+
+**Consent flags are columns.** Every mailing, call list, and receipt run filters on them, so they sit on the constituent row as booleans. `is_deceased` is kept apart from consent: it removes a person from generated salutations and mailings while their gifts stay in the household's history.
+
+**Affiliations link a person to an organization.** A board seat, a job, or an advisory role over a donor-advised fund is one row with a role and optional dates. This is what ties corporate and foundation giving back to people, and it supplies the suggested soft credit when a gift arrives from the organization.
+
+### `households`
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `name` | `varchar(255)` | no | | List label, such as "Morales Household" |
+| `formal_salutation` | `varchar(255)` | no | | Such as "Dr. & Mrs. David Morales" |
+| `informal_salutation` | `varchar(255)` | no | | Such as "Elena & David" |
+| `has_custom_naming` | `boolean` | no | `false` | When true, the three names are not regenerated |
+| `custom_fields` | `jsonb` | no | `'{}'` | |
+
+### `constituents`
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `type` | `enum` | no | | `individual`, `organization` |
+| `household_id` | `bigint` | yes | | FK `households`, restrict. Set for individuals only |
+| `household_role` | `enum` | yes | | `primary`, `spouse`, `child`, `other`. Set for individuals only |
+| `prefix` | `varchar(32)` | yes | | Individuals |
+| `first_name` | `varchar(100)` | yes | | Individuals |
+| `middle_name` | `varchar(100)` | yes | | Individuals |
+| `last_name` | `varchar(100)` | yes | | Individuals |
+| `suffix` | `varchar(32)` | yes | | Individuals |
+| `preferred_name` | `varchar(100)` | yes | | Used in informal salutations |
+| `organization_name` | `varchar(255)` | yes | | Organizations |
+| `display_name` | `varchar(255)` | no | | "Elena Morales" or the organization name. Set when the record is saved |
+| `sort_name` | `varchar(255)` | no | | "Morales, Elena" or the organization name |
+| `is_deceased` | `boolean` | no | `false` | |
+| `do_not_email` | `boolean` | no | `false` | No email of any kind |
+| `do_not_mail` | `boolean` | no | `false` | No postal mail |
+| `do_not_call` | `boolean` | no | `false` | No phone calls |
+| `email_receipts_only` | `boolean` | no | `false` | Email is limited to receipts and acknowledgments |
+| `anonymous_donor` | `boolean` | no | `false` | Name is withheld from recognition lists. Default for `gifts.is_anonymous` |
+| `custom_fields` | `jsonb` | no | `'{}'` | |
+| `archived_at` | `timestamptz` | yes | | Null means active |
+
+- Check `constituents_type_shape`: an individual has a household, a household role, a first or last name, and no organization name. An organization has an organization name and none of the others.
+- Indexes: `(household_id)`; `(sort_name)`; unique `(household_id) WHERE household_role = 'primary'`, which allows one primary member per household; GIN on `custom_fields` (PostgreSQL).
+
+### `email_addresses`
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `constituent_id` | `bigint` | no | | FK `constituents`, cascade |
+| `email` | `varchar(255)` | no | | Stored in lower case |
+| `type` | `enum` | no | `personal` | `personal`, `work`, `other` |
+| `is_primary` | `boolean` | no | `false` | |
+
+- Check: `email = lower(email)`.
+- Indexes: unique `(constituent_id, email)`; `(email)` for matching incoming gifts to people; unique `(constituent_id) WHERE is_primary`.
+
+The same address may belong to two constituents, as when spouses share one.
+
+### `phone_numbers`
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `constituent_id` | `bigint` | no | | FK `constituents`, cascade |
+| `number` | `varchar(32)` | no | | E.164 format |
+| `extension` | `varchar(16)` | yes | | |
+| `type` | `enum` | no | `mobile` | `mobile`, `home`, `work`, `other` |
+| `is_primary` | `boolean` | no | `false` | |
+
+- Indexes: `(constituent_id)`; `(number)`; unique `(constituent_id) WHERE is_primary`.
+
+### `addresses`
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `household_id` | `bigint` | yes | | FK `households`, cascade |
+| `constituent_id` | `bigint` | yes | | FK `constituents`, cascade |
+| `type` | `enum` | no | `home` | `home`, `work`, `seasonal`, `other` |
+| `line1` | `varchar(255)` | no | | |
+| `line2` | `varchar(255)` | yes | | |
+| `city` | `varchar(120)` | yes | | |
+| `region` | `varchar(64)` | yes | | State or province code |
+| `postal_code` | `varchar(20)` | yes | | |
+| `country` | `char(2)` | no | `US` | ISO 3166-1 alpha-2 |
+| `is_primary` | `boolean` | no | `false` | |
+
+- Checks: exactly one of `household_id` and `constituent_id` is set; `country` is two upper-case letters.
+- Indexes: `(household_id)`; `(constituent_id)`; `(postal_code)`; unique `(household_id) WHERE is_primary AND household_id IS NOT NULL`; unique `(constituent_id) WHERE is_primary AND constituent_id IS NOT NULL`.
+
+Two nullable foreign keys are used instead of a polymorphic pair so that both owners keep real constraints.
+
+### `affiliations`
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `constituent_id` | `bigint` | no | | FK `constituents`, cascade. The individual |
+| `organization_id` | `bigint` | no | | FK `constituents`, cascade. The organization |
+| `role` | `enum` | no | | `board_member`, `employee`, `daf_advisor`, `owner`, `other` |
+| `title` | `varchar(255)` | yes | | Job title, board office, or the name of the advised fund |
+| `is_primary_contact` | `boolean` | no | `false` | The person to address the organization's mail to |
+| `started_on` | `date` | yes | | |
+| `ended_on` | `date` | yes | | Null while current |
+
+- Checks: the two constituents differ; `ended_on` is not before `started_on`.
+- Indexes: unique `(constituent_id, organization_id, role)`; `(organization_id)`.
+
+The database cannot check that `constituent_id` is an individual and `organization_id` an organization without extra columns, so the action that saves an affiliation does.
+
+## 2. Gift ledger and split designations
+
+### How a gift is recorded
+
+1. A gift is created as a **draft** with its designations. Drafts can be edited and deleted freely. They appear in no report.
+2. **Posting** makes the gift part of the ledger. The posting action locks the row, confirms that the designations total the gift amount, and sets `status = 'posted'` with `posted_at` and `posted_by`.
+3. A posted gift is never edited or deleted.
+
+Gifts from a gateway webhook or an import follow the same two steps inside one transaction.
+
+### What is frozen at posting
+
+| Frozen | Editable after posting |
+| --- | --- |
+| Donor, gift date, amount, currency, benefit value, deductible amount, payment method and identifiers, batch, and every designation's fund and amount | Pledge and recurring plan links, the anonymity flag, custom fields, each designation's campaign, soft credits, tribute details, tags, and interactions |
+
+The frozen set is everything that reaches the accounting system or a tax receipt. The editable set is fundraising attribution and recognition. Recoding a gift to another appeal or adding a missed soft credit is routine work and has no accounting effect, so it does not require a correction.
+
+### Corrections: reverse and rebook
+
+A change to a frozen value is recorded as new entries in the same table. A **reversal** is an entry with negative amounts that points at the entry it reverses.
+
+| Situation | Entries added | Date on the reversal |
+| --- | --- | --- |
+| A frozen value was entered wrongly | A full reversal with reason `entry_error`, then a new gift that `replaces` the original | The original gift date |
+| The gift should not exist, such as a duplicate | A full reversal with reason `entry_error` | The original gift date |
+| Refund, full or partial | A reversal for the refunded amount with reason `refund` | The refund date |
+| Returned payment or chargeback | A full reversal with reason `returned_payment` or `chargeback` | The date it was reported |
+
+An entry error is dated back to the original gift because the original was never true. A refund is dated when the money left because both events happened.
+
+Example: a 50.00 cash gift is keyed as 500.00 and posted.
+
+| `id` | `entry_type` | `gift_date` | `amount_cents` | Link |
+| --- | --- | --- | --- | --- |
+| 5 | `gift` | 2026-06-01 | 50000 | |
+| 6 | `reversal` | 2026-06-01 | -50000 | `reverses_gift_id = 5`, reason `entry_error` |
+| 7 | `gift` | 2026-06-01 | 5000 | `replaces_gift_id = 5` |
+
+The three rows sum to 5000. The donor's history shows one 50.00 gift with its correction behind it. The accounting export for the period in which rows 6 and 7 were posted carries -500.00 and +50.00, and the period in which row 5 was exported is untouched.
+
+A reversal copies the original's designations, soft credits, and pledge link with negated amounts, in proportion for a partial refund. Fund totals, recognition totals, and pledge balances therefore net out with the same sums used everywhere else. The reversing action locks the original and refuses to reverse more than remains.
+
+### Why this pattern
+
+- **One table, one rule.** Every report is a sum over posted rows. There is no second table of adjustments to remember to join.
+- **It is what an auditor expects.** An entry is never altered. Each correction is a dated, attributed entry linked to the one it corrects, with a reason and a memo.
+- **Closed periods stay closed.** An exported entry never changes, so a correction always lands in the period in which it is posted.
+
+Two alternatives were set aside. Editing a gift in place and keeping an audit log leaves the books dependent on the log being complete and makes past exports unrepeatable. A separate table of ledger lines beneath a mutable gift header is the stricter accounting model, but it doubles the tables and puts a join in every report.
+
+### Two dates
+
+`gift_date` is the date the donor gave. It drives the donor's history and tax year. `posted_at` is the moment the entry became permanent. It decides which accounting export the entry belongs to. Period locking, an explicit accounting date, and the export format are deferred.
+
+### `funds`
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `name` | `varchar(255)` | no | | Unique |
+| `code` | `varchar(32)` | yes | | Short code for data entry. Unique |
+| `gl_code` | `varchar(64)` | yes | | Account code in the accounting system |
+| `restriction` | `enum` | no | `unrestricted` | `unrestricted`, `restricted` |
+| `description` | `text` | yes | | |
+| `archived_at` | `timestamptz` | yes | | The active flag. Null means active |
+
+An archived fund stays on its gifts and in reports and is no longer offered for new gifts.
+
+### `campaigns`
+
+Campaigns and appeals are one table with an optional parent. An appeal is a campaign with a parent, such as "Spring Appeal" under "Annual Fund 2026". A campaign's total includes its descendants.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `parent_id` | `bigint` | yes | | FK `campaigns`, restrict |
+| `name` | `varchar(255)` | no | | |
+| `code` | `varchar(32)` | yes | | Unique |
+| `starts_on` | `date` | yes | | |
+| `ends_on` | `date` | yes | | |
+| `goal_cents` | `bigint` | yes | | |
+| `currency` | `char(3)` | no | `USD` | |
+| `description` | `text` | yes | | |
+| `archived_at` | `timestamptz` | yes | | Null means active |
+
+- Checks: a campaign is not its own parent; `ends_on` is not before `starts_on`; `goal_cents` is positive when set.
+- Index: `(parent_id)`.
+
+The action that saves a campaign rejects a parent that would create a cycle.
+
+### `gifts`
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `entry_type` | `enum` | no | `gift` | `gift`, `reversal` |
+| `status` | `enum` | no | `draft` | `draft`, `posted` |
+| `donor_id` | `bigint` | no | | FK `constituents`, restrict. The legal donor |
+| `gift_date` | `date` | no | | |
+| `amount_cents` | `bigint` | no | | Positive for a gift, negative for a reversal |
+| `currency` | `char(3)` | no | `USD` | |
+| `fair_market_value_cents` | `bigint` | no | `0` | Fair market value of goods or services the donor received in return |
+| `tax_deductible_cents` | `bigint` | no | | See below |
+| `payment_method` | `enum` | no | | `stripe`, `ach`, `check`, `cash`, `daf`, `stock`, `in_kind`, `other` |
+| `check_number` | `varchar(32)` | yes | | |
+| `check_date` | `date` | yes | | |
+| `processor` | `varchar(32)` | yes | | Such as `stripe` |
+| `processor_payment_id` | `varchar(255)` | yes | | The processor's payment or refund identifier |
+| `asset_description` | `text` | yes | | Required for `stock` and `in_kind` |
+| `memo` | `text` | yes | | Internal note. On a reversal, the explanation |
+| `is_anonymous` | `boolean` | no | `false` | Editable after posting |
+| `batch_id` | `bigint` | yes | | FK `gift_batches`, restrict |
+| `pledge_id` | `bigint` | yes | | FK `pledges`, restrict. Editable after posting |
+| `recurring_plan_id` | `bigint` | yes | | FK `recurring_plans`, restrict. Editable after posting |
+| `reverses_gift_id` | `bigint` | yes | | FK `gifts`, restrict. Set on reversals |
+| `reversal_reason` | `enum` | yes | | `entry_error`, `refund`, `returned_payment`, `chargeback`. Set on reversals |
+| `replaces_gift_id` | `bigint` | yes | | FK `gifts`, restrict. Set on a corrected re-entry |
+| `custom_fields` | `jsonb` | no | `'{}'` | Editable after posting |
+| `created_by` | `bigint` | yes | | FK `users`, restrict |
+| `posted_by` | `bigint` | yes | | FK `users`, restrict |
+| `posted_at` | `timestamptz` | yes | | Set exactly when `status` is `posted` |
+
+Checks:
+
+- `gifts_posted_state`: `status = 'posted'` exactly when `posted_at` is set.
+- `gifts_amounts`: for a gift, `amount_cents > 0`, the benefit value is between 0 and the amount, and the deductible amount is between 0 and the amount less the benefit value. For a reversal, the same with signs inverted.
+- `gifts_reversal_link`: `reverses_gift_id` and `reversal_reason` are set exactly when `entry_type = 'reversal'`; only a gift may replace another; an entry does not refer to itself.
+- `gifts_processor_pair`: `processor` and `processor_payment_id` are both set or both null.
+- `gifts_currency_format`: three upper-case letters.
+- `gifts_noncash_description`: `asset_description` is set when the method is `stock` or `in_kind`.
+
+Indexes:
+
+- `(donor_id, gift_date)` for giving history and donor totals.
+- `(gift_date)` for period reports; `(posted_at)` for accounting exports.
+- `(batch_id)`, `(pledge_id)`, `(recurring_plan_id)`, `(reverses_gift_id)`.
+- Unique `(replaces_gift_id) WHERE replaces_gift_id IS NOT NULL`: an entry is replaced once.
+- Unique `(processor, processor_payment_id) WHERE processor_payment_id IS NOT NULL AND replaces_gift_id IS NULL`: a processor event creates one entry, however many times its webhook is delivered. A corrected re-entry repeats the original's payment identifier and is excluded.
+
+**Deductible amount.** `tax_deductible_cents` is stored, not generated. It defaults to the amount less the benefit value and may be set lower, down to zero, for a payment that is not deductible, such as a qualified charitable distribution or a raffle ticket. The check constraint stops it from ever being higher. It is frozen at posting.
+
+**Non-cash gifts.** For `stock` and `in_kind`, `amount_cents` is the value the organization records in its books and `asset_description` says what was given. Receipts describe the asset and do not state a value, as the IRS requires.
+
+**Payment data.** No column holds a card number, bank account number, routing number, or security code, and none may be added. A check is identified by its number and date. The gateway's own identifiers are the only payment references stored, which keeps DonorOS out of PCI scope.
+
+### `gift_designations`
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `gift_id` | `bigint` | no | | FK `gifts`, cascade. Deleting a draft removes its designations |
+| `fund_id` | `bigint` | no | | FK `funds`, restrict |
+| `campaign_id` | `bigint` | yes | | FK `campaigns`, restrict. Editable after posting |
+| `amount_cents` | `bigint` | no | | Not zero. Same sign as the gift |
+
+- Check: `amount_cents <> 0`.
+- Indexes: `(gift_id)`, `(fund_id)`, `(campaign_id)`.
+
+The fund is where the money goes and is an accounting fact. The campaign is why the gift came in and is attribution. Both sit on the designation because one payment can serve two purposes: a 1,000.00 check may put 600.00 toward the annual fund and 400.00 toward a capital campaign, and each campaign's progress should count only its share.
+
+### Enforcing the split invariant
+
+The rule: for every posted gift, the designation amounts sum to `amount_cents`, and each has the gift's sign.
+
+**In the application.** Actions are the only code that writes gifts.
+
+- `RecordGift` creates a draft and its designations in one transaction. Splits entered as percentages are allocated with the remainder assigned cent by cent, so they always total the amount.
+- `PostGift` and `PostGiftBatch` lock each gift row, recompute the designation total, refuse to post on a mismatch, and set the posted state.
+- `ReverseGift` and `CorrectGift` build reversal and replacement entries through the same two actions, so they pass the same checks.
+
+**In the database.** On PostgreSQL, two triggers back the actions. The full definitions are under [Database enforcement and portability](#database-enforcement-and-portability).
+
+- A gift may only be inserted as a draft. The update that posts it fails unless its designations total its amount.
+- Once a gift is posted, its frozen columns cannot change, it cannot be deleted, and its designations cannot be added, removed, moved, or changed in fund or amount.
+
+Together these make the invariant hold for every posted gift. It is checked at the one transition into the posted state, and nothing that could break it afterwards is permitted. A deferred constraint that re-checks the sum at every commit is not needed, and drafts are free to be out of balance while they are being keyed.
+
+Database triggers are worth having here and nowhere else in this design. The ledger is the one place where a defect in application code would produce wrong financial statements without any visible error.
+
+## 3. Hard credit and soft credit
+
+### Definitions
+
+**Hard credit** belongs to the legal donor: the constituent whose money it was, named in `gifts.donor_id`. Only the hard-credited donor receives a tax receipt.
+
+**Soft credit** recognizes someone who influenced or is associated with a gift they did not legally make. It is a row in `soft_credits` and has no financial or tax effect.
+
+| Gift | Hard credit | Soft credit |
+| --- | --- | --- |
+| A grant from a donor-advised fund | The sponsoring organization | The advisor who recommended it, as `daf_advisor` |
+| An employer's matching gift | The employer | The employee whose gift was matched, as `employer_match` |
+| A gift raised by a supporter's fundraising page | The person who paid | The supporter, as `peer_to_peer` |
+| A gift in honor of a constituent | The person who paid | The honoree, as `tribute` |
+
+A donor-advised fund advisor received their deduction when they funded the account. Sending them a receipt for the grant would invite a second deduction. In this model that cannot happen by accident, because the advisor has no hard credit to receipt.
+
+### `soft_credits`
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `gift_id` | `bigint` | no | | FK `gifts`, cascade |
+| `constituent_id` | `bigint` | no | | FK `constituents`, restrict |
+| `type` | `enum` | no | | `daf_advisor`, `employer_match`, `household_member`, `peer_to_peer`, `tribute`, `solicitor`, `other` |
+| `amount_cents` | `bigint` | no | | Not zero. May be part of the gift amount |
+| `created_by` | `bigint` | yes | | FK `users`, restrict |
+
+- Check: `amount_cents <> 0`.
+- Indexes: unique `(gift_id, constituent_id)`; `(constituent_id)`.
+
+The action that saves soft credits enforces three rules the database cannot express in a column check: the credited constituent is not the gift's donor, each amount is no larger than the gift amount, and each has the gift's sign. Soft credits on one gift may total more than the gift, since two people can each be credited in full.
+
+Soft credits stay editable after posting. They are recognition, not accounting.
+
+### Rollup rules
+
+1. **Revenue is read from `gifts.amount_cents`,** over posted entries. Reversals are negative, so they net out without special handling.
+2. **Fund and campaign totals are read from `gift_designations.amount_cents`.** Because designations total their gift, fund totals add up to revenue.
+3. **Aggregate one child table at a time.** Joining gifts to designations and to soft credits in one query repeats each gift once per combination and inflates the sum. Total each table separately, then combine the totals.
+4. **Hard credit is `gifts.donor_id`.** Receipts and annual statements read hard credit only. `soft_credits` does not appear in a receipt query.
+5. **Soft credit is reported in its own column.** A constituent's recognition total is hard credit plus soft credit. The two can be added because nobody is soft-credited on their own gift and nobody holds two soft credits on one gift.
+6. **A household is credited at most once per gift, and never more than the gift.** If a member is the donor, the household's credit for that gift is the gift amount and soft credits to other members are ignored. Otherwise it is the members' soft credits, capped at the gift amount.
+7. **Recognition totals are not additive.** Two constituents can both be credited for one gift. A report that lists recognition totals shows revenue from rule 1 as its total, never the sum of the column.
+8. **Totals are grouped by currency.**
+
+A 5,000.00 grant from a donor-advised fund, advised by Elena and also soft-credited to her spouse David, illustrates the rules. Revenue is 5,000.00. Elena's hard credit and receipt total are zero and her soft credit is 5,000.00. Their household's recognition for the gift is 5,000.00, not 10,000.00.
+
+### Reference queries
+
+These use only SQL that runs unchanged on PostgreSQL and SQLite. Parameters are written `:name`.
+
+Revenue for a period (rule 1):
+
+```sql
+SELECT currency, SUM(amount_cents) AS revenue_cents
+FROM gifts
+WHERE status = 'posted'
+  AND gift_date BETWEEN :from AND :to
+GROUP BY currency;
+```
+
+Revenue by fund (rule 2):
+
+```sql
+SELECT d.fund_id, g.currency, SUM(d.amount_cents) AS revenue_cents
+FROM gift_designations d
+JOIN gifts g ON g.id = d.gift_id
+WHERE g.status = 'posted'
+  AND g.gift_date BETWEEN :from AND :to
+GROUP BY d.fund_id, g.currency;
+```
+
+A campaign with its appeals (rule 2):
+
+```sql
+WITH RECURSIVE tree AS (
+    SELECT id FROM campaigns WHERE id = :campaign_id
+    UNION ALL
+    SELECT c.id FROM campaigns c JOIN tree t ON c.parent_id = t.id
+)
+SELECT g.currency, SUM(d.amount_cents) AS raised_cents
+FROM gift_designations d
+JOIN gifts g ON g.id = d.gift_id
+WHERE g.status = 'posted'
+  AND d.campaign_id IN (SELECT id FROM tree)
+GROUP BY g.currency;
+```
+
+A constituent's giving and receipt total (rule 4). Non-cash gifts are listed on a receipt by description, so their value is left out of the stated total:
+
+```sql
+SELECT g.currency,
+       SUM(g.amount_cents) AS given_cents,
+       SUM(CASE WHEN g.payment_method IN ('stock', 'in_kind') THEN 0
+                ELSE g.tax_deductible_cents END) AS receipt_total_cents
+FROM gifts g
+WHERE g.status = 'posted'
+  AND g.donor_id = :constituent_id
+  AND g.gift_date BETWEEN :from AND :to
+GROUP BY g.currency;
+```
+
+A constituent's soft credit (rule 5):
+
+```sql
+SELECT g.currency, SUM(s.amount_cents) AS soft_credit_cents
+FROM soft_credits s
+JOIN gifts g ON g.id = s.gift_id
+WHERE g.status = 'posted'
+  AND s.constituent_id = :constituent_id
+  AND g.gift_date BETWEEN :from AND :to
+GROUP BY g.currency;
+```
+
+A household's recognition (rule 6):
+
+```sql
+WITH member AS (
+    SELECT id FROM constituents WHERE household_id = :household_id
+),
+hard AS (
+    SELECT g.id AS gift_id, g.currency, g.amount_cents AS cents
+    FROM gifts g
+    WHERE g.status = 'posted'
+      AND g.gift_date BETWEEN :from AND :to
+      AND g.donor_id IN (SELECT id FROM member)
+),
+soft AS (
+    SELECT s.gift_id, g.currency, g.amount_cents AS gift_cents, SUM(s.amount_cents) AS cents
+    FROM soft_credits s
+    JOIN gifts g ON g.id = s.gift_id
+    WHERE g.status = 'posted'
+      AND g.gift_date BETWEEN :from AND :to
+      AND s.constituent_id IN (SELECT id FROM member)
+      AND s.gift_id NOT IN (SELECT gift_id FROM hard)
+    GROUP BY s.gift_id, g.currency, g.amount_cents
+),
+credit AS (
+    SELECT currency, cents AS hard_cents, 0 AS soft_cents FROM hard
+    UNION ALL
+    SELECT currency, 0, CASE WHEN ABS(cents) > ABS(gift_cents) THEN gift_cents ELSE cents END FROM soft
+)
+SELECT currency,
+       SUM(hard_cents) AS hard_credit_cents,
+       SUM(soft_cents) AS soft_credit_cents
+FROM credit
+GROUP BY currency;
+```
+
+Number of gifts. A gift counts when it and its reversals net to more than zero, so a voided entry is not counted and its corrected re-entry is:
+
+```sql
+SELECT COUNT(*) AS gift_count
+FROM (
+    SELECT COALESCE(g.reverses_gift_id, g.id) AS original_id
+    FROM gifts g
+    WHERE g.status = 'posted'
+      AND g.gift_date BETWEEN :from AND :to
+    GROUP BY COALESCE(g.reverses_gift_id, g.id)
+    HAVING SUM(g.amount_cents) > 0
+) net;
+```
+
+## 4. Pledges, recurring plans, and batches
+
+### Rationale
+
+A pledge and a recurring plan are promises. A gift is money. Keeping them in separate tables means the ledger holds only what was received, and a promise can be changed without touching it. Both are ordinary editable records and neither is exported to accounting in version 1.
+
+A **pledge** is a commitment to a total. A **recurring plan** is an open-ended schedule, usually a gateway subscription. A plan can fulfil a pledge.
+
+### `pledges`
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `constituent_id` | `bigint` | no | | FK `constituents`, restrict |
+| `fund_id` | `bigint` | yes | | FK `funds`, restrict. Default for installment gifts |
+| `campaign_id` | `bigint` | yes | | FK `campaigns`, restrict. Default for installment gifts |
+| `total_cents` | `bigint` | no | | Positive |
+| `currency` | `char(3)` | no | `USD` | |
+| `frequency` | `enum` | no | | `one_time`, `monthly`, `quarterly`, `annual`, `irregular` |
+| `installment_cents` | `bigint` | yes | | Expected amount per installment |
+| `pledged_on` | `date` | no | | The date of the commitment |
+| `starts_on` | `date` | no | | First installment due |
+| `ends_on` | `date` | yes | | Last installment due |
+| `status` | `enum` | no | `active` | `active`, `fulfilled`, `written_off`, `canceled` |
+| `created_by` | `bigint` | yes | | FK `users`, restrict |
+
+- Checks: amounts are positive; `ends_on` is not before `starts_on`.
+- Indexes: `(constituent_id)`, `(status)`.
+
+An installment is a gift whose `pledge_id` names the pledge. Pledged, received, and remaining are computed, not stored:
+
+```sql
+SELECT p.id,
+       p.total_cents AS pledged_cents,
+       COALESCE(SUM(g.amount_cents), 0) AS received_cents,
+       p.total_cents - COALESCE(SUM(g.amount_cents), 0) AS remaining_cents
+FROM pledges p
+LEFT JOIN gifts g ON g.pledge_id = p.id AND g.status = 'posted'
+WHERE p.id = :pledge_id
+GROUP BY p.id, p.total_cents;
+```
+
+A reversal carries its original's `pledge_id`, so a refunded installment reopens the balance. The action that applies a gift to a pledge sets `fulfilled` when nothing remains and returns the pledge to `active` if a reversal reopens it. The expected schedule is derived from `frequency`, `installment_cents`, and the dates. A gift is applied to a pledge as a whole. A payment that covers a pledge installment and a separate gift is entered as two gifts.
+
+### `recurring_plans`
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `constituent_id` | `bigint` | no | | FK `constituents`, restrict |
+| `fund_id` | `bigint` | yes | | FK `funds`, restrict. Default designation |
+| `campaign_id` | `bigint` | yes | | FK `campaigns`, restrict. Default designation |
+| `pledge_id` | `bigint` | yes | | FK `pledges`, restrict. The pledge this plan fulfils |
+| `amount_cents` | `bigint` | no | | Positive |
+| `currency` | `char(3)` | no | `USD` | |
+| `frequency` | `enum` | no | | `weekly`, `monthly`, `quarterly`, `annual` |
+| `status` | `enum` | no | `active` | `active`, `past_due`, `paused`, `canceled`, `failed` |
+| `payment_method` | `enum` | no | | The values of `gifts.payment_method` |
+| `processor` | `varchar(32)` | yes | | Such as `stripe` |
+| `processor_subscription_id` | `varchar(255)` | yes | | Such as a Stripe `sub_…` identifier |
+| `started_on` | `date` | no | | |
+| `next_charge_on` | `date` | yes | | Next expected charge |
+| `failure_count` | `integer` | no | `0` | Consecutive failed charges since the last success |
+| `last_failed_at` | `timestamptz` | yes | | |
+| `last_failure_reason` | `varchar(255)` | yes | | The processor's decline code or message |
+| `canceled_at` | `timestamptz` | yes | | |
+
+- Checks: `amount_cents > 0`; `failure_count >= 0`; `processor` and `processor_subscription_id` are both set or both null.
+- Indexes: `(constituent_id)`; `(status, next_charge_on)`; unique `(processor, processor_subscription_id) WHERE processor_subscription_id IS NOT NULL`.
+
+| Status | Meaning |
+| --- | --- |
+| `active` | Charging normally |
+| `past_due` | The latest charge failed and the processor is still retrying |
+| `failed` | Retries are exhausted. The donor needs to be contacted |
+| `paused` | Suspended by the donor or staff |
+| `canceled` | Ended |
+
+Each successful charge becomes a posted gift with `recurring_plan_id` set. A success resets `failure_count`. The stewardship queue is the set of plans in `past_due` or `failed`, most recent failure first. A plan without a processor records an expectation, such as a donor who mails a check each month.
+
+### `gift_batches`
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `name` | `varchar(255)` | yes | | Such as "Monday mail" |
+| `currency` | `char(3)` | no | `USD` | Every gift in the batch uses it |
+| `expected_count` | `integer` | yes | | Number of gifts on the tally sheet |
+| `expected_total_cents` | `bigint` | yes | | Total on the tally sheet |
+| `status` | `enum` | no | `open` | `open`, `closed`, `posted` |
+| `closed_at` | `timestamptz` | yes | | |
+| `closed_by` | `bigint` | yes | | FK `users`, restrict |
+| `posted_at` | `timestamptz` | yes | | |
+| `posted_by` | `bigint` | yes | | FK `users`, restrict |
+| `created_by` | `bigint` | yes | | FK `users`, restrict |
+
+- Checks: expected values are not negative; `status = 'posted'` exactly when `posted_at` is set.
+
+| Status | Meaning |
+| --- | --- |
+| `open` | Draft gifts can be added, changed, and removed |
+| `closed` | Entry is finished and the batch balances. It awaits posting |
+| `posted` | Every gift in the batch is posted |
+
+A batch can be closed only when the count and total of its draft gifts equal the expected values. Posting re-checks the balance and posts every gift in one transaction, so a batch is never partly posted. Closing and posting are separate steps so that one person can key a batch and another can post it.
+
+## 5. Receipts, tributes, interactions, tags, custom fields, and external references
+
+### `receipts`
+
+A receipt is a numbered record of something sent to a donor. It stores what was sent, so a reprint reproduces the original even after names, addresses, templates, or gifts have changed.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `receipt_number` | `bigint` | no | | Unique. Issued from `number_sequences` |
+| `type` | `enum` | no | | `single_gift`, `annual_statement` |
+| `constituent_id` | `bigint` | yes | | FK `constituents`, restrict |
+| `household_id` | `bigint` | yes | | FK `households`, restrict |
+| `delivery_method` | `enum` | no | | `email`, `pdf_print`, `letter` |
+| `period_start` | `date` | yes | | Annual statements |
+| `period_end` | `date` | yes | | Annual statements |
+| `currency` | `char(3)` | no | `USD` | |
+| `total_amount_cents` | `bigint` | no | | As stated on the receipt |
+| `total_tax_deductible_cents` | `bigint` | no | | As stated on the receipt |
+| `recipient_name` | `varchar(255)` | no | | The name it was addressed to |
+| `snapshot` | `jsonb` | no | | Every value merged into the document: recipient, address or email, organization details, each gift line, and wording |
+| `body_html` | `text` | no | | The rendered document |
+| `issued_at` | `timestamptz` | no | | |
+| `issued_by` | `bigint` | yes | | FK `users`, restrict |
+| `voided_at` | `timestamptz` | yes | | |
+| `void_reason` | `varchar(255)` | yes | | |
+| `replaces_receipt_id` | `bigint` | yes | | FK `receipts`, restrict. Unique |
+
+- Checks: exactly one of `constituent_id` and `household_id` is set; an annual statement has a period.
+- Indexes: `(constituent_id)`, `(household_id)`.
+
+Rules:
+
+- A reprint serves `body_html`. It is never rendered again from live data.
+- A receipt is not edited. If its gift is reversed or it was issued in error, it is voided, and a corrected receipt is a new row that `replaces` it.
+- Receipts are issued for posted gifts only, to the hard-credited donor or their household. A thank-you to a soft-credited person is logged as an interaction.
+- An annual statement to a household lists the gifts of every member.
+
+Storing the rendered document in the database keeps one thing to back up. The cost is row size, which PostgreSQL compresses.
+
+### `gift_receipt`
+
+Links a receipt to the gifts it covers. A gift can appear on its own receipt and on an annual statement.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `receipt_id` | `bigint` | no | FK `receipts`, cascade |
+| `gift_id` | `bigint` | no | FK `gifts`, restrict |
+
+- Primary key `(receipt_id, gift_id)`; index `(gift_id)`. No `id` or timestamps.
+
+### `number_sequences`
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `name` | `varchar(64)` | no | | Primary key, such as `receipt` |
+| `next_value` | `bigint` | no | `1` | Positive |
+
+No `id` or timestamps. The issuing action increments the row inside its transaction, which gives numbers without gaps and works on both database engines. An organization moving from another system sets `next_value` to continue its numbering.
+
+### `gift_tributes`
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `gift_id` | `bigint` | no | | FK `gifts`, cascade. Unique: one tribute per gift |
+| `type` | `enum` | no | | `in_honor_of`, `in_memory_of` |
+| `honoree_name` | `varchar(255)` | no | | |
+| `honoree_constituent_id` | `bigint` | yes | | FK `constituents`, set null. When the honoree is on file |
+| `notifyee_name` | `varchar(255)` | yes | | Who to tell about the gift |
+| `notifyee_email` | `varchar(255)` | yes | | |
+| `notifyee_line1`, `notifyee_line2` | `varchar(255)` | yes | | |
+| `notifyee_city` | `varchar(120)` | yes | | |
+| `notifyee_region` | `varchar(64)` | yes | | |
+| `notifyee_postal_code` | `varchar(20)` | yes | | |
+| `notifyee_country` | `char(2)` | yes | | |
+| `notified_at` | `timestamptz` | yes | | When the notification was sent |
+
+A tribute is a separate table so that the gift row stays frozen while a misspelled name can still be fixed. The notifyee is often not a constituent, so their details are stored on the tribute.
+
+### `interactions`
+
+One table holds calls, emails, meetings, notes, and tasks.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `type` | `enum` | no | | `call`, `email`, `meeting`, `note`, `task` |
+| `constituent_id` | `bigint` | yes | | FK `constituents`, cascade |
+| `household_id` | `bigint` | yes | | FK `households`, cascade |
+| `gift_id` | `bigint` | yes | | FK `gifts`, cascade |
+| `subject` | `varchar(255)` | yes | | |
+| `body` | `text` | yes | | |
+| `occurred_at` | `timestamptz` | yes | | When the call, email, or meeting took place |
+| `due_on` | `date` | yes | | For tasks and follow-ups |
+| `assigned_to` | `bigint` | yes | | FK `users`, restrict |
+| `completed_at` | `timestamptz` | yes | | |
+| `created_by` | `bigint` | yes | | FK `users`, restrict |
+
+- Check: exactly one of `constituent_id`, `household_id`, and `gift_id` is set.
+- Indexes: `(constituent_id, occurred_at)`; `(household_id, occurred_at)`; `(gift_id)`; `(assigned_to, due_on) WHERE due_on IS NOT NULL AND completed_at IS NULL` for open tasks.
+
+The three subjects are a closed set, so they are real foreign keys. The timeline shown on a record is composed when it is read: interactions together with gifts, receipts, and pledges from their own tables. Nothing is copied into `interactions` when a gift is posted, so the timeline cannot drift from the ledger.
+
+### `tags` and `taggables`
+
+`tags`:
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `name` | `varchar(100)` | no | Unique |
+
+`taggables`:
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `tag_id` | `bigint` | no | FK `tags`, cascade |
+| `taggable_type` | `varchar(32)` | no | Morph alias: `constituent`, `household`, or `gift` |
+| `taggable_id` | `bigint` | no | |
+| `created_at` | `timestamptz` | yes | |
+
+- Primary key `(tag_id, taggable_type, taggable_id)`; index `(taggable_type, taggable_id)`. No `id` or `updated_at`.
+
+Tags are polymorphic because the set of taggable records is expected to grow. An enforced morph map stores short aliases, not class names, so a model can be renamed without rewriting data.
+
+### Custom fields
+
+Organizations define their own fields without a schema change. A definition says what the field is. The value lives in the record's `custom_fields` column, keyed by the definition's `key`.
+
+`custom_field_definitions`:
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `entity` | `enum` | no | | `constituent`, `household`, `gift` |
+| `key` | `varchar(64)` | no | | Stable identifier, such as `t_shirt_size`. Never changes |
+| `label` | `varchar(255)` | no | | Shown in the interface. May be renamed freely |
+| `type` | `enum` | no | | `text`, `number`, `boolean`, `date`, `select`, `multi_select` |
+| `options` | `jsonb` | yes | | Choices for `select` and `multi_select` |
+| `is_required` | `boolean` | no | `false` | |
+| `sort_order` | `integer` | no | `0` | |
+| `archived_at` | `timestamptz` | yes | | Hidden from forms. Stored values are kept |
+
+- Index: unique `(entity, key)`.
+
+How it works:
+
+- An action validates each value against its definition before saving, so `custom_fields` holds only defined keys with values of the declared type.
+- Renaming a field changes `label` only. A field is archived, not deleted, and its type is fixed once values exist.
+- Each record is read with its custom values in one row, with no joins. On PostgreSQL a GIN index on `constituents.custom_fields` serves filters such as "t-shirt size is large". Households and gifts get the same index when their fields are filtered often enough to need it.
+
+A table of one row per value was set aside: it needs a join per field in every list and filter. Adding real columns per organization is not possible in a product whose migrations are shared by every installation.
+
+### `external_references`
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `referenceable_type` | `varchar(32)` | no | Morph alias of the DonorOS record |
+| `referenceable_id` | `bigint` | no | |
+| `source` | `varchar(64)` | no | The other system, such as `stripe` or the name given to an import |
+| `external_id` | `varchar(255)` | no | The record's identifier in that system |
+
+- Indexes: unique `(source, referenceable_type, external_id)`; `(referenceable_type, referenceable_id)`.
+
+An import or sync looks up each incoming record by source, type, and external identifier, updates the match, and creates a record and a reference when there is none. Running it twice changes nothing the second time. A record can hold several references, such as an identifier from a previous donor database and a gateway customer identifier. Core tables gain no column per integration, and search can match a donor by the identifier staff already know.
+
+Two identifiers stay on their own rows as typed columns: `gifts.processor_payment_id` and `recurring_plans.processor_subscription_id`. They are checked on every webhook and need unique indexes with conditions that a general table cannot express.
+
+## Eloquent relationship map
+
+Models live in `App\Models`, one per table except the two pivots and `number_sequences`.
+
+| Model | Relationship | Type | Related |
+| --- | --- | --- | --- |
+| `Household` | `members` | HasMany | `Constituent` |
+| | `addresses`, `receipts`, `interactions` | HasMany | `Address`, `Receipt`, `Interaction` |
+| | `gifts` | HasManyThrough | `Gift` through `Constituent` (`donor_id`) |
+| `Constituent` | `household` | BelongsTo | `Household` |
+| | `emailAddresses`, `phoneNumbers`, `addresses` | HasMany | `EmailAddress`, `PhoneNumber`, `Address` |
+| | `affiliations` | HasMany | `Affiliation` (`constituent_id`) |
+| | `affiliates` | HasMany | `Affiliation` (`organization_id`) |
+| | `gifts` | HasMany | `Gift` (`donor_id`) |
+| | `softCredits`, `pledges`, `recurringPlans`, `receipts`, `interactions` | HasMany | `SoftCredit`, `Pledge`, `RecurringPlan`, `Receipt`, `Interaction` |
+| `EmailAddress`, `PhoneNumber` | `constituent` | BelongsTo | `Constituent` |
+| `Address` | `household`, `constituent` | BelongsTo | `Household`, `Constituent` |
+| `Affiliation` | `constituent`, `organization` | BelongsTo | `Constituent` |
+| `Fund` | `designations` | HasMany | `GiftDesignation` |
+| `Campaign` | `parent` | BelongsTo | `Campaign` |
+| | `children` | HasMany | `Campaign` |
+| | `designations` | HasMany | `GiftDesignation` |
+| `Gift` | `donor` | BelongsTo | `Constituent` |
+| | `designations`, `softCredits`, `interactions` | HasMany | `GiftDesignation`, `SoftCredit`, `Interaction` |
+| | `tribute` | HasOne | `GiftTribute` |
+| | `batch`, `pledge`, `recurringPlan` | BelongsTo | `GiftBatch`, `Pledge`, `RecurringPlan` |
+| | `reverses`, `replaces` | BelongsTo | `Gift` |
+| | `reversals` | HasMany | `Gift` (`reverses_gift_id`) |
+| | `replacement` | HasOne | `Gift` (`replaces_gift_id`) |
+| | `receipts` | BelongsToMany | `Receipt` through `gift_receipt` |
+| `GiftDesignation` | `gift`, `fund`, `campaign` | BelongsTo | `Gift`, `Fund`, `Campaign` |
+| `SoftCredit` | `gift`, `constituent` | BelongsTo | `Gift`, `Constituent` |
+| `GiftTribute` | `gift`, `honoree` | BelongsTo | `Gift`, `Constituent` |
+| `Pledge` | `constituent`, `fund`, `campaign` | BelongsTo | `Constituent`, `Fund`, `Campaign` |
+| | `gifts`, `recurringPlans` | HasMany | `Gift`, `RecurringPlan` |
+| `RecurringPlan` | `constituent`, `fund`, `campaign`, `pledge` | BelongsTo | `Constituent`, `Fund`, `Campaign`, `Pledge` |
+| | `gifts` | HasMany | `Gift` |
+| `GiftBatch` | `gifts` | HasMany | `Gift` |
+| `Receipt` | `constituent`, `household`, `replaces` | BelongsTo | `Constituent`, `Household`, `Receipt` |
+| | `gifts` | BelongsToMany | `Gift` through `gift_receipt` |
+| `Interaction` | `constituent`, `household`, `gift` | BelongsTo | `Constituent`, `Household`, `Gift` |
+| | `assignee`, `author` | BelongsTo | `User` (`assigned_to`, `created_by`) |
+| `Tag` | `constituents`, `households`, `gifts` | MorphedByMany | `Constituent`, `Household`, `Gift` |
+| `Constituent`, `Household`, `Gift` | `tags` | MorphToMany | `Tag` |
+| | `externalReferences` | MorphMany | `ExternalReference` |
+| `ExternalReference` | `referenceable` | MorphTo | Any mapped model |
+
+## Enums
+
+Each is a string-backed enum in `App\Enums`, cast on its model.
+
+| Enum | Values |
+| --- | --- |
+| `ConstituentType` | `individual`, `organization` |
+| `HouseholdRole` | `primary`, `spouse`, `child`, `other` |
+| `EmailType` | `personal`, `work`, `other` |
+| `PhoneType` | `mobile`, `home`, `work`, `other` |
+| `AddressType` | `home`, `work`, `seasonal`, `other` |
+| `AffiliationRole` | `board_member`, `employee`, `daf_advisor`, `owner`, `other` |
+| `FundRestriction` | `unrestricted`, `restricted` |
+| `GiftEntryType` | `gift`, `reversal` |
+| `GiftStatus` | `draft`, `posted` |
+| `PaymentMethod` | `stripe`, `ach`, `check`, `cash`, `daf`, `stock`, `in_kind`, `other` |
+| `ReversalReason` | `entry_error`, `refund`, `returned_payment`, `chargeback` |
+| `SoftCreditType` | `daf_advisor`, `employer_match`, `household_member`, `peer_to_peer`, `tribute`, `solicitor`, `other` |
+| `TributeType` | `in_honor_of`, `in_memory_of` |
+| `PledgeFrequency` | `one_time`, `monthly`, `quarterly`, `annual`, `irregular` |
+| `PledgeStatus` | `active`, `fulfilled`, `written_off`, `canceled` |
+| `RecurringFrequency` | `weekly`, `monthly`, `quarterly`, `annual` |
+| `RecurringPlanStatus` | `active`, `past_due`, `paused`, `canceled`, `failed` |
+| `GiftBatchStatus` | `open`, `closed`, `posted` |
+| `ReceiptType` | `single_gift`, `annual_statement` |
+| `DeliveryMethod` | `email`, `pdf_print`, `letter` |
+| `InteractionType` | `call`, `email`, `meeting`, `note`, `task` |
+| `CustomFieldEntity` | `constituent`, `household`, `gift` |
+| `CustomFieldType` | `text`, `number`, `boolean`, `date`, `select`, `multi_select` |
+
+## Database enforcement and portability
+
+The actions enforce every rule in this RFC on both database engines. PostgreSQL enforces the structural and financial rules a second time.
+
+| Mechanism | PostgreSQL | SQLite | Declared with |
+| --- | --- | --- | --- |
+| Foreign keys | Enforced | Enforced | Schema builder |
+| Unique indexes | Enforced | Enforced | Schema builder |
+| Partial unique indexes | Enforced | Enforced | One `CREATE UNIQUE INDEX … WHERE` statement, valid on both |
+| Enum value checks | Enforced | Enforced | Schema builder `enum()` |
+| Named `CHECK` constraints | Enforced | Absent | `ALTER TABLE … ADD CONSTRAINT`, which SQLite does not support |
+| Ledger triggers | Enforced | Absent | Raw statements in the migration |
+| `jsonb` and GIN indexes | Native | JSON stored as text, not indexed | Schema builder `jsonb()` and one statement |
+| `timestamptz` | Native | Stored as text | Schema builder `timestampTz()` |
+
+The PostgreSQL-only items are every constraint named in a "Checks" list above other than enum values, the two triggers below, and the GIN index on `constituents.custom_fields`.
+
+Tests of these database-level guards can only pass on PostgreSQL. CI already runs the suite on both engines. See the items to confirm at the end of this RFC.
+
+### Ledger triggers
+
+```sql
+CREATE FUNCTION gifts_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    mutable constant text[] := ARRAY['pledge_id', 'recurring_plan_id', 'is_anonymous', 'custom_fields', 'updated_at'];
+    designated bigint;
+    wrong_sign integer;
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.status <> 'draft' THEN
+            RAISE EXCEPTION 'gifts are inserted as drafts and posted by update';
+        END IF;
+        RETURN NEW;
+    END IF;
+
+    IF OLD.status = 'posted' THEN
+        IF TG_OP = 'DELETE' THEN
+            RAISE EXCEPTION 'posted gift % cannot be deleted', OLD.id;
+        END IF;
+        IF to_jsonb(NEW) - mutable <> to_jsonb(OLD) - mutable THEN
+            RAISE EXCEPTION 'posted gift % is immutable; record a reversal instead', OLD.id;
+        END IF;
+        RETURN NEW;
+    END IF;
+
+    IF TG_OP = 'UPDATE' AND NEW.status = 'posted' THEN
+        SELECT coalesce(sum(amount_cents), 0),
+               count(*) FILTER (WHERE sign(amount_cents) <> sign(NEW.amount_cents))
+          INTO designated, wrong_sign
+          FROM gift_designations
+         WHERE gift_id = NEW.id;
+        IF designated <> NEW.amount_cents OR wrong_sign > 0 THEN
+            RAISE EXCEPTION 'gift % cannot be posted: designations total % but the gift amount is %',
+                NEW.id, designated, NEW.amount_cents;
+        END IF;
+    END IF;
+
+    RETURN coalesce(NEW, OLD);
+END $$;
+
+CREATE TRIGGER gifts_guard
+    BEFORE INSERT OR UPDATE OR DELETE ON gifts
+    FOR EACH ROW EXECUTE FUNCTION gifts_guard();
+
+CREATE FUNCTION gift_designations_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    gift_status text;
+BEGIN
+    IF TG_OP <> 'INSERT' THEN
+        SELECT status INTO gift_status FROM gifts WHERE id = OLD.gift_id FOR SHARE;
+        IF gift_status = 'posted' THEN
+            RAISE EXCEPTION 'designations of posted gift % are immutable', OLD.gift_id;
+        END IF;
+    END IF;
+    IF TG_OP <> 'DELETE' THEN
+        SELECT status INTO gift_status FROM gifts WHERE id = NEW.gift_id FOR SHARE;
+        IF gift_status = 'posted' THEN
+            RAISE EXCEPTION 'designations of posted gift % are immutable', NEW.gift_id;
+        END IF;
+    END IF;
+    RETURN coalesce(NEW, OLD);
+END $$;
+
+CREATE TRIGGER gift_designations_guard
+    BEFORE INSERT OR DELETE OR UPDATE OF gift_id, fund_id, amount_cents ON gift_designations
+    FOR EACH ROW EXECUTE FUNCTION gift_designations_guard();
+```
+
+Notes on the triggers:
+
+- **Frozen by default.** `gifts_guard` compares the whole row apart from a short list of editable columns. A column added to `gifts` later is frozen unless it is added to that list.
+- **The row lock matters.** `FOR SHARE` makes a designation change wait for a posting that is in progress on the same gift, and the reverse. Without it, two sessions can each pass their check and leave a posted gift whose designations do not total its amount.
+- **What the triggers do not cover.** They guard against application defects and ad hoc edits made through the application's database role. They do not stop someone with administrative access to the database. That boundary is the operator's.
+
+### Validation
+
+The schema, both triggers, and every query in this RFC were run against PostgreSQL 16 with a sample ledger containing split gifts, a benefit-reduced gift, a donor-advised fund grant with two soft credits, an employer match, a corrected entry, a partial refund, and an unposted draft. The triggers rejected each change to a posted gift and accepted each permitted one, including under two concurrent sessions. The queries were also run unchanged on SQLite and returned the same figures.
+
+## Deferred
+
+These belong to version 1 or soon after, and each needs its own design. None requires restructuring the tables above.
+
+- Accounting export, period locking, and an explicit accounting date.
+- Organization settings: legal name, tax identifier, base currency, time zone, and default fund.
+- Roles and permissions.
+- A history of changes to records outside the ledger, such as who changed an address.
+- Merging duplicate constituents.
+- A stored installment schedule for pledges, and pledges as receivables.
+- Relationships between two people outside a household.
+- Deliverability of contact points: bounced email, returned mail, and seasonal date ranges for addresses.
+- A log of gateway events and payment attempts.
+- Name search indexes.
+
+## Decisions for review
+
+Each of these is hard to change once data exists. A recommendation is given for each.
+
+### 1. Primary keys: `bigint` or UUID
+
+**Recommendation: `bigint` identity keys.**
+
+They are Laravel's default, match the existing `users` table, are half the size of a UUID in every index, and are easy to read in logs and support requests. The cost is that identifiers are sequential and visible in URLs to signed-in staff, and that combining two databases needs identifiers to be remapped.
+
+UUIDv7 keys cannot be guessed and can be generated before insert. They cost wider keys and indexes, and either a second key type alongside `users` or a change to the framework's own tables.
+
+The main reason to want UUIDs is a link that a donor will see. A random public identifier can be added as a column when a donor-facing feature needs one. Changing the key type later is the expensive direction; adding that column is not.
+
+### 2. Households: for every individual, or on request
+
+**Recommendation: every individual belongs to exactly one household, created with the person.**
+
+One rule then serves every mailing, salutation, and recognition total, because every individual has a household to address and to total. The interface shows a household only when it has more than one member, so a single donor appears as a person. The cost is one extra row per individual and a household that must be created, renamed, and removed along with its members.
+
+With households on request, `household_id` is null for most individuals. There are fewer rows, and every mailing, salutation, and total needs two paths: one for people in a household and one for people without.
+
+### 3. Spouse recognition: through the household, or by automatic soft credit
+
+**Recommendation: a gift has one legal donor, and the household view totals its members' gifts. No soft credits are created automatically.**
+
+Recognition for a spouse comes from membership, so it is always current and adds no rows. The `household_member` soft credit type remains for cases a person decides, such as crediting a relative in another household.
+
+Creating a soft credit for each other adult in the household on every gift would let an individual's own page show a total that includes their spouse's giving. It would also add rows to every gift from a couple, and those rows would need to be added and removed whenever someone joins or leaves a household. Household totals would depend on the per-gift cap in rule 6 to avoid counting such gifts twice.
+
+### 4. Removal: archive status, or soft deletes
+
+**Recommendation: an `archived_at` column, and no soft deletes.**
+
+An archived constituent, fund, or campaign stays in every report and total and is no longer offered for new work. A record that gifts, pledges, or receipts refer to cannot be deleted, which the foreign keys enforce. A record with no such history can be deleted outright. A request to erase a person's data is met by clearing their personal fields and keeping their ledger entries.
+
+Soft deletes hide rows from Eloquent queries by default but not from SQL. A soft-deleted donor's gifts would be missing from some totals and present in others. That is the wrong default for financial records.
+
+### 5. Tenancy: one organization per database, or a tenant column
+
+**Recommendation: one organization per database, with no tenant column.**
+
+This matches the self-hosted deployment DonorOS is built for. Isolation is absolute, unique indexes stay simple, and no query can return another organization's donors. A host serving several organizations runs one database for each.
+
+A tenant column on every table would let many organizations share one database. Every unique index and every query would have to include it, and a single query that omits it would expose one organization's donors to another. Adding it later means changing every table, so this should be decided now.
+
+### Also to confirm
+
+- **Payment method `stripe`.** The method list is `stripe`, `ach`, `check`, `cash`, `daf`, `stock`, `in_kind`, `other`. `stripe` names a processor, which `gifts.processor` already records, and it cannot tell a card payment from a bank debit made through the same gateway. Recommendation: replace `stripe` with `card`.
+- **Currency on child rows.** Designations and soft credits take their gift's currency and store none of their own. This reads the project rule "alongside its ISO 4217 currency code" as "on the row or its gift".
+- **PostgreSQL-only tests.** Tests of the check constraints and triggers will be marked to run on PostgreSQL only. The project rule against skipped tests needs the maintainers' agreement for this.
