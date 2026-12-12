@@ -1,0 +1,190 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Imports;
+
+use App\Enums\ConstituentType;
+use App\Services\Imports\Data\ParsedRow;
+use App\Services\Organization\OrganizationSettingsService;
+
+/**
+ * Reads one row of a constituent file: who it is, how to reach them, and
+ * what they have asked not to be sent.
+ */
+final class ConstituentRowInterpreter
+{
+    private const array INDIVIDUAL = ['individual', 'person', 'people', 'ind', 'i', 'household', 'family'];
+
+    private const array ORGANIZATION = [
+        'organization', 'organisation', 'org', 'o', 'company', 'business', 'corporation', 'corporate', 'foundation', 'nonprofit',
+        'church', 'group', 'government', 'school',
+    ];
+
+    public function __construct(
+        private readonly ImportValueParser $parser,
+        private readonly OrganizationSettingsService $settings,
+    ) {}
+
+    /**
+     * @param  array<string, string>  $fields  The row's value for each matched field. Blank is an empty string.
+     */
+    public function interpret(array $fields): ParsedRow
+    {
+        $issues = [];
+        $field = fn (string $key): ?string => ($fields[$key] ?? '') === '' ? null : $fields[$key];
+
+        $first = $field('first_name');
+        $last = $field('last_name');
+        $organization = $field('organization_name');
+        $fullName = $field('full_name');
+        $type = $this->type($field('type'), $first ?? $last ?? $fullName, $organization, $issues);
+
+        if ($type === ConstituentType::Organization) {
+            $organization ??= $fullName ?? trim("{$first} {$last}");
+            $first = $last = null;
+
+            if ($organization === '') {
+                $issues[] = 'This row has no name.';
+            }
+        } else {
+            if ($first === null && $last === null && $fullName !== null) {
+                ['first' => $first, 'last' => $last] = $this->parser->name($fullName);
+            }
+
+            $organization = null;
+
+            if ($first === null && $last === null) {
+                $issues[] = 'This row has no name.';
+            } elseif (preg_match('/\s(&|and)\s/i', " {$first} ") === 1) {
+                $issues[] = 'This row names two people. Give each person a row of their own, with the same household ID to keep them together. If it is an organization, say so in a type column.';
+            }
+        }
+
+        $email = $field('email');
+
+        if ($email !== null) {
+            $email = mb_strtolower($email);
+
+            if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+                $issues[] = "\"{$email}\" is not an email address.";
+            }
+        }
+
+        $values = [
+            'type' => $type->value,
+            'first_name' => $first,
+            'last_name' => $last,
+            'organization_name' => $organization,
+            'prefix' => $type === ConstituentType::Individual ? $field('prefix') : null,
+            'middle_name' => $type === ConstituentType::Individual ? $field('middle_name') : null,
+            'suffix' => $type === ConstituentType::Individual ? $field('suffix') : null,
+            'legacy_id' => $field('legacy_id'),
+            'household_key' => $type === ConstituentType::Individual ? $field('household_key') : null,
+            'email' => $email,
+            'phone' => $field('phone'),
+            'address' => $this->address($field, $issues),
+            'do_not_email' => $this->flag($field('do_not_email'), 'Do not email', $issues),
+            'do_not_mail' => $this->flag($field('do_not_mail'), 'Do not mail', $issues),
+            'do_not_call' => $this->flag($field('do_not_call'), 'Do not call', $issues),
+            'deceased' => $type === ConstituentType::Individual && $this->flag($field('deceased'), 'Deceased', $issues),
+        ];
+
+        return new ParsedRow($values, $issues);
+    }
+
+    /**
+     * The name a row's constituent goes by, for a message about the row.
+     *
+     * @param  array<string, mixed>  $values
+     */
+    public function name(array $values): string
+    {
+        return trim((string) ($values['organization_name'] ?? "{$values['first_name']} {$values['last_name']}"));
+    }
+
+    /**
+     * @param  list<string>  $issues
+     */
+    private function type(?string $stated, ?string $personName, ?string $organizationName, array &$issues): ConstituentType
+    {
+        if ($stated !== null) {
+            $key = $this->parser->key($stated);
+
+            if (in_array($key, self::ORGANIZATION, true)) {
+                return ConstituentType::Organization;
+            }
+
+            if (! in_array($key, self::INDIVIDUAL, true)) {
+                $issues[] = "\"{$stated}\" is not a type DonorOS knows. Use individual or organization.";
+            }
+
+            return ConstituentType::Individual;
+        }
+
+        return $personName === null && $organizationName !== null ? ConstituentType::Organization : ConstituentType::Individual;
+    }
+
+    /**
+     * @param  callable(string): ?string  $field
+     * @param  list<string>  $issues
+     * @return array{line1: string, line2: string|null, city: string|null, region: string|null, postal_code: string|null, country: string}|null
+     */
+    private function address(callable $field, array &$issues): ?array
+    {
+        $line1 = $field('address_line1');
+        $rest = [$field('address_line2'), $field('city'), $field('region'), $field('postal_code')];
+
+        if ($line1 === null && array_filter($rest) === []) {
+            return null;
+        }
+
+        $country = $this->settings->current()->country;
+
+        if ($field('country') !== null) {
+            $country = $this->parser->country((string) $field('country'));
+
+            if ($country === null) {
+                $issues[] = "\"{$field('country')}\" is not a country DonorOS knows. Use a two-letter code, such as US or CA.";
+
+                return null;
+            }
+        }
+
+        if ($line1 === null) {
+            $issues[] = 'The address has no street address. Add one, or leave the address columns out of the import.';
+
+            return null;
+        }
+
+        $region = $field('region');
+        $postalCode = $field('postal_code');
+
+        return [
+            'line1' => $line1,
+            'line2' => $field('address_line2'),
+            'city' => $field('city'),
+            'region' => $region !== null && mb_strlen($region) === 2 ? mb_strtoupper($region) : $region,
+            'postal_code' => $postalCode === null ? null : $this->parser->postalCode($postalCode, $country),
+            'country' => $country,
+        ];
+    }
+
+    /**
+     * @param  list<string>  $issues
+     */
+    private function flag(?string $value, string $label, array &$issues): bool
+    {
+        if ($value === null) {
+            return false;
+        }
+
+        $answer = $this->parser->boolean($value);
+
+        if ($answer === null) {
+            $issues[] = "\"{$value}\" under {$label} is not yes or no.";
+        }
+
+        return $answer ?? false;
+    }
+}

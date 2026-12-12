@@ -118,6 +118,7 @@ final class AdjustGiftAction
             pledge: $original->pledge,
             recurringPlan: $original->recurringPlan,
             givingPage: $original->givingPage,
+            acknowledgedElsewhere: $original->acknowledged_elsewhere,
             softCredits: array_values($reversal->softCredits
                 ->map(fn ($row): SoftCreditData => new SoftCreditData($row->constituent, $row->type, -$row->amount_cents))
                 ->all()),

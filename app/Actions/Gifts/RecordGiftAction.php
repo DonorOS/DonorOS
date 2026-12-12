@@ -324,6 +324,7 @@ final class RecordGiftAction
             'pledge_id' => ($data->pledge ?? $data->recurringPlan?->pledge)?->id,
             'recurring_plan_id' => $data->recurringPlan?->id,
             'giving_page_id' => $data->givingPage?->id,
+            'acknowledged_elsewhere' => $data->acknowledgedElsewhere,
             'reverses_gift_id' => $data->reverses?->id,
             'reversal_reason' => $data->reversalReason,
             'replaces_gift_id' => $data->replaces?->id,

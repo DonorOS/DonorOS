@@ -5,12 +5,21 @@ declare(strict_types=1);
 use App\Actions\Gifts\Data\DesignationData;
 use App\Actions\Gifts\Data\GiftData;
 use App\Actions\Gifts\RecordGiftAction;
+use App\Actions\Imports\ConfirmImportAction;
+use App\Actions\Imports\Data\ImportOptionsData;
+use App\Actions\Imports\SaveImportMappingAction;
+use App\Actions\Imports\StartImportAction;
+use App\Enums\DuplicatePolicy;
+use App\Enums\ImportType;
 use App\Enums\PaymentMethod;
 use App\Models\Constituent;
 use App\Models\Fund;
 use App\Models\Gift;
+use App\Models\ImportRun;
+use App\Models\ImportRunRow;
 use App\Models\OrganizationSetting;
 use App\Models\Receipt;
+use App\Models\User;
 use App\Services\Organization\OrganizationSettingsService;
 use Database\Seeders\DemoNonprofitSeeder;
 use Illuminate\Database\QueryException;
@@ -177,4 +186,38 @@ function defaultFund(string $name = 'General Fund'): Fund
     app(OrganizationSettingsService::class)->forget();
 
     return $fund;
+}
+
+/**
+ * Upload a CSV file and have it checked, with its columns matched as the
+ * importer suggests. The check runs at once, as the queue does in tests.
+ */
+function checkImport(ImportType $type, string $csv, ?ImportOptionsData $options = null, ?User $by = null): ImportRun
+{
+    $run = app(StartImportAction::class)->handle($type, 'import.csv', $csv, $by ?? User::factory()->create());
+
+    return app(SaveImportMappingAction::class)
+        ->handle($run, $run->mapping, $options ?? ImportOptionsData::fromArray($run->options))
+        ->refresh();
+}
+
+/**
+ * Import the rows of a checked file that passed the check.
+ */
+function runImport(ImportRun $run, DuplicatePolicy $policy = DuplicatePolicy::Skip): ImportRun
+{
+    return app(ConfirmImportAction::class)->handle($run, $policy)->refresh();
+}
+
+/**
+ * What became of each row of an import, by row number: its status, and
+ * what was said about it.
+ *
+ * @return array<int, array{string, string|null}>
+ */
+function importRows(ImportRun $run): array
+{
+    return $run->rows()->orderBy('row_number')->get()
+        ->mapWithKeys(fn (ImportRunRow $row): array => [$row->row_number => [$row->status->value, $row->message]])
+        ->all();
 }

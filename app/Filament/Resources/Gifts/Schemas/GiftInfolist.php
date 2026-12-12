@@ -170,8 +170,8 @@ final class GiftInfolist
                 TextEntry::make('receipt')
                     ->label('Receipt')
                     ->state(fn (Gift $record): ?string => ($receipt = $record->receiptInForce()) === null ? null : "#{$receipt->receipt_number}")
-                    ->fontFamily(FontFamily::Mono)
-                    ->placeholder('Not acknowledged')
+                    ->fontFamily(fn (Gift $record): FontFamily => $record->receiptInForce() === null ? FontFamily::Sans : FontFamily::Mono)
+                    ->placeholder(fn (Gift $record): string => $record->acknowledged_elsewhere ? 'Acknowledged before it was imported' : 'Not acknowledged')
                     ->visible(fn (Gift $record): bool => $record->receiptInForce() !== null
                         || in_array($record->ledgerStatus(), [LedgerStatus::Posted, LedgerStatus::PartlyReversed], true)),
                 TextEntry::make('batch.name')

@@ -1,0 +1,323 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Enums\ConstituentType;
+use App\Enums\DuplicatePolicy;
+use App\Enums\HouseholdRole;
+use App\Enums\ImportRunStatus;
+use App\Enums\ImportType;
+use App\Models\Address;
+use App\Models\Constituent;
+use App\Models\EmailAddress;
+use App\Models\ExternalReference;
+use App\Models\Household;
+use App\Models\PhoneNumber;
+
+/*
+ * A file of constituents, from the upload to the records it makes. The
+ * check writes to none of the records. The import writes through the same
+ * actions the workspace uses.
+ */
+
+const PEOPLE_CSV = <<<'CSV'
+    Donor ID,First Name,Last Name,Organization,Email,Phone,Address,Address 2,City,State,Zip,Household ID,Do Not Mail
+    C-1001,Ada,Lovelace,,Ada@Example.org,(541) 555-0101,12 Analytical Way,Flat 2,Springfield,or,97477,H-1,
+    C-1002,Charles,Babbage,,charles@example.org,,12 Analytical Way,Flat 2,Springfield,OR,97477,H-1,
+    C-1003,,,Difference Engines Ltd,office@engines.example,541-555-0102,1 Foundry Road,,Eugene,OR,97401,,
+    C-1004,Grace,Hopper,,,,9 Navy Yard,,Boston,MA,2134,,Yes
+    CSV;
+
+/**
+ * A constituent with an email address.
+ *
+ * @param  array<string, mixed>  $attributes
+ */
+function importedDonorWithEmail(string $email, array $attributes = []): Constituent
+{
+    $constituent = Constituent::factory()->create($attributes);
+    EmailAddress::factory()->primary()->create(['constituent_id' => $constituent->id, 'email' => $email]);
+
+    return $constituent;
+}
+
+beforeEach(fn () => organizationReadyForReceipts());
+
+it('checks a file without writing a single record', function () {
+    $run = checkImport(ImportType::Constituents, PEOPLE_CSV);
+
+    expect($run->status)->toBe(ImportRunStatus::Ready)
+        ->and($run->only(['row_count', 'new_count', 'match_count', 'issue_count']))
+        ->toBe(['row_count' => 4, 'new_count' => 4, 'match_count' => 0, 'issue_count' => 0])
+        ->and(importRows($run))->toBe([2 => ['new', null], 3 => ['new', null], 4 => ['new', null], 5 => ['new', null]]);
+
+    foreach (['constituents', 'households', 'addresses', 'email_addresses', 'phone_numbers', 'external_references', 'gifts'] as $table) {
+        $this->assertDatabaseCount($table, 0);
+    }
+});
+
+it('imports people, organizations, households, and addresses', function () {
+    $run = runImport(checkImport(ImportType::Constituents, PEOPLE_CSV));
+
+    $ada = Constituent::query()->where('first_name', 'Ada')->sole();
+    $charles = Constituent::query()->where('first_name', 'Charles')->sole();
+    $engines = Constituent::query()->where('type', ConstituentType::Organization)->sole();
+    $grace = Constituent::query()->where('first_name', 'Grace')->sole();
+
+    expect($run->status)->toBe(ImportRunStatus::Finished)
+        ->and($run->only(['created_count', 'updated_count', 'skipped_count', 'failed_count', 'processed_count']))
+        ->toBe(['created_count' => 4, 'updated_count' => 0, 'skipped_count' => 0, 'failed_count' => 0, 'processed_count' => 4])
+        ->and(importRows($run))->toBe([
+            2 => ['created', 'Imported as Ada Lovelace.'],
+            3 => ['created', 'Imported as Charles Babbage.'],
+            4 => ['created', 'Imported as Difference Engines Ltd.'],
+            5 => ['created', 'Imported as Grace Hopper.'],
+        ])
+        ->and($run->rows()->orderBy('row_number')->pluck('constituent_id')->all())->toBe([$ada->id, $charles->id, $engines->id, $grace->id])
+        // Two people with one household ID share a household and its address.
+        ->and($charles->household_id)->toBe($ada->household_id)
+        ->and($ada->household_role)->toBe(HouseholdRole::Primary)
+        ->and($charles->household_role)->toBe(HouseholdRole::Other)
+        ->and(Household::query()->count())->toBe(2)
+        ->and($ada->household->externalReferences()->pluck('external_id', 'source')->all())->toBe(['legacy_import' => 'H-1'])
+        ->and($ada->household->addresses()->sole()->only(['line1', 'line2', 'city', 'region', 'postal_code', 'country', 'is_primary']))
+        ->toBe(['line1' => '12 Analytical Way', 'line2' => 'Flat 2', 'city' => 'Springfield', 'region' => 'OR', 'postal_code' => '97477', 'country' => 'US', 'is_primary' => true])
+        ->and($charles->addresses()->count())->toBe(0)
+        ->and($ada->primaryEmail?->email)->toBe('ada@example.org')
+        ->and($ada->primaryPhone?->number)->toBe('(541) 555-0101')
+        ->and($ada->externalReferences()->pluck('external_id', 'source')->all())->toBe(['legacy_import' => 'C-1001'])
+        // An organization has no household and owns its address.
+        ->and($engines->only(['organization_name', 'household_id']))->toBe(['organization_name' => 'Difference Engines Ltd', 'household_id' => null])
+        ->and($engines->addresses()->sole()->only(['line1', 'postal_code', 'is_primary']))->toBe(['line1' => '1 Foundry Road', 'postal_code' => '97401', 'is_primary' => true])
+        // A ZIP code gets back the zero a spreadsheet dropped.
+        ->and($grace->household->addresses()->sole()->postal_code)->toBe('02134')
+        ->and($grace->do_not_mail)->toBeTrue()
+        ->and($ada->do_not_mail)->toBeFalse()
+        ->and(EmailAddress::query()->count())->toBe(3)
+        ->and(PhoneNumber::query()->count())->toBe(2);
+});
+
+it('gives someone who joins a household at another address an address of their own', function () {
+    runImport(checkImport(ImportType::Constituents, <<<'CSV'
+        First Name,Last Name,Address,City,State,Zip,Household ID
+        Ada,Lovelace,12 Analytical Way,Springfield,OR,97477,H-1
+        Byron,Lovelace,4 College Lane,Corvallis,OR,97330,H-1
+        CSV));
+
+    $byron = Constituent::query()->where('first_name', 'Byron')->sole();
+
+    expect($byron->household->members()->count())->toBe(2)
+        ->and($byron->household->addresses()->sole()->line1)->toBe('12 Analytical Way')
+        ->and($byron->addresses()->sole()->only(['line1', 'is_primary']))->toBe(['line1' => '4 College Lane', 'is_primary' => true]);
+});
+
+it('reads a full name, and tells a person from an organization', function () {
+    runImport(checkImport(ImportType::Constituents, <<<'CSV'
+        Name,Type,Email
+        "Lovelace, Ada",Individual,ada@example.org
+        Grace Hopper,,grace@example.org
+        Analytical Society,Organization,
+        Babbage & Sons,Company,
+        CSV));
+
+    expect(Constituent::query()->orderBy('id')->get()->map->only(['type', 'first_name', 'last_name', 'organization_name'])->all())->toBe([
+        ['type' => ConstituentType::Individual, 'first_name' => 'Ada', 'last_name' => 'Lovelace', 'organization_name' => null],
+        ['type' => ConstituentType::Individual, 'first_name' => 'Grace', 'last_name' => 'Hopper', 'organization_name' => null],
+        ['type' => ConstituentType::Organization, 'first_name' => null, 'last_name' => null, 'organization_name' => 'Analytical Society'],
+        ['type' => ConstituentType::Organization, 'first_name' => null, 'last_name' => null, 'organization_name' => 'Babbage & Sons'],
+    ]);
+});
+
+it('finds the constituent a row describes', function (Closure $onFile, string $row, ?string $found) {
+    $existing = $onFile();
+
+    $run = checkImport(ImportType::Constituents, "Donor ID,First Name,Last Name,Organization,Email,Address,Zip\n{$row}\n");
+
+    expect(importRows($run))->toBe([2 => $found === null ? ['new', null] : ['match', $found]])
+        ->and($run->rows()->sole()->constituent_id)->toBe($found === null ? null : $existing->id);
+})->with([
+    'by legacy ID, whatever else differs' => [
+        function () {
+            $ada = Constituent::factory()->create(['first_name' => 'Ada', 'last_name' => 'Lovelace']);
+            ExternalReference::factory()->create(['referenceable_type' => 'constituent', 'referenceable_id' => $ada->id, 'source' => 'legacy_import', 'external_id' => 'C-1001']);
+
+            return $ada;
+        },
+        'C-1001,Augusta,King,,other@example.org,,',
+        'Already on file as Ada Lovelace, with the same legacy ID.',
+    ],
+    'by email and name, in any case' => [
+        fn () => importedDonorWithEmail('ada@example.org', ['first_name' => 'Ada', 'last_name' => 'Lovelace']),
+        ',ADA,lovelace,,Ada@Example.ORG,,',
+        'Already on file as Ada Lovelace, with the same email and name.',
+    ],
+    'not by an email that someone else in the family shares' => [
+        fn () => importedDonorWithEmail('family@example.org', ['first_name' => 'Ada', 'last_name' => 'Lovelace']),
+        ',Byron,Lovelace,,family@example.org,,',
+        null,
+    ],
+    'by name and postal code' => [
+        function () {
+            $ada = Constituent::factory()->create(['first_name' => 'Ada', 'last_name' => 'Lovelace']);
+            Address::factory()->primary()->create(['household_id' => $ada->household_id, 'postal_code' => '97477-1234']);
+
+            return $ada;
+        },
+        ',Ada,Lovelace,,,12 Analytical Way,97477',
+        'Already on file as Ada Lovelace, with the same name and postal code.',
+    ],
+    'not by a name alone' => [
+        fn () => Constituent::factory()->create(['first_name' => 'Ada', 'last_name' => 'Lovelace']),
+        ',Ada,Lovelace,,,,',
+        null,
+    ],
+    'an organization by its name' => [
+        fn () => Constituent::factory()->organization()->create(['organization_name' => 'Difference Engines Ltd']),
+        ',,,difference engines ltd,,,',
+        'Already on file as Difference Engines Ltd, with the same name.',
+    ],
+]);
+
+it('does what it was told with a row that is already on file', function (DuplicatePolicy $policy, array $rows, int $constituents, array $ada) {
+    $existing = importedDonorWithEmail('ada@example.org', ['first_name' => 'Ada', 'last_name' => 'Lovelace', 'prefix' => null]);
+
+    $run = checkImport(ImportType::Constituents, <<<'CSV'
+        Donor ID,Prefix,First Name,Last Name,Email,Phone,Address,City,State,Zip
+        C-1001,Lady,ADA,LOVELACE,ada@example.org,541-555-0101,12 Analytical Way,Springfield,OR,97477
+        C-1002,,Grace,Hopper,grace@example.org,,,,,
+        CSV);
+
+    expect($run->only(['new_count', 'match_count']))->toBe(['new_count' => 1, 'match_count' => 1]);
+
+    $run = runImport($run, $policy);
+    $existing->refresh();
+
+    expect(importRows($run))->toBe($rows)
+        ->and(Constituent::query()->count())->toBe($constituents)
+        ->and([
+            'name' => $existing->display_name,
+            'prefix' => $existing->prefix,
+            'phone' => $existing->primaryPhone?->number,
+            'address' => $existing->household->addresses()->value('line1'),
+            'legacy_id' => $existing->externalReferences()->value('external_id'),
+            'emails' => $existing->emailAddresses()->count(),
+        ])->toBe($ada);
+})->with([
+    'skip' => [
+        DuplicatePolicy::Skip,
+        [2 => ['skipped', 'Already on file as Ada Lovelace.'], 3 => ['created', 'Imported as Grace Hopper.']],
+        2,
+        ['name' => 'Ada Lovelace', 'prefix' => null, 'phone' => null, 'address' => null, 'legacy_id' => null, 'emails' => 1],
+    ],
+    'fill in what is blank' => [
+        DuplicatePolicy::UpdateBlanks,
+        [2 => ['updated', 'Added to Ada Lovelace: prefix, phone, address, legacy ID.'], 3 => ['created', 'Imported as Grace Hopper.']],
+        2,
+        ['name' => 'Ada Lovelace', 'prefix' => 'Lady', 'phone' => '541-555-0101', 'address' => '12 Analytical Way', 'legacy_id' => 'C-1001', 'emails' => 1],
+    ],
+    'create new' => [
+        DuplicatePolicy::CreateNew,
+        [2 => ['created', 'Imported as ADA LOVELACE.'], 3 => ['created', 'Imported as Grace Hopper.']],
+        3,
+        ['name' => 'Ada Lovelace', 'prefix' => null, 'phone' => null, 'address' => null, 'legacy_id' => null, 'emails' => 1],
+    ],
+]);
+
+it('replaces nothing on file, adds an opt-out, and never takes one away', function () {
+    $ada = importedDonorWithEmail('ada@example.org', ['first_name' => 'Ada', 'last_name' => 'Lovelace', 'do_not_email' => true, 'do_not_mail' => false]);
+    PhoneNumber::factory()->primary()->create(['constituent_id' => $ada->id, 'number' => '541-555-0100']);
+    Address::factory()->primary()->create(['household_id' => $ada->household_id, 'line1' => '1 Byron Road']);
+
+    $run = runImport(checkImport(ImportType::Constituents, <<<'CSV'
+        First Name,Last Name,Email,Phone,Address,City,Do Not Email,Do Not Mail
+        Ada,Lovelace,ada@example.org,541-555-9999,99 Other Street,Springfield,No,Yes
+        CSV), DuplicatePolicy::UpdateBlanks);
+
+    expect(importRows($run))->toBe([2 => ['updated', 'Added to Ada Lovelace: do not mail.']])
+        ->and($ada->refresh()->only(['do_not_email', 'do_not_mail']))->toBe(['do_not_email' => true, 'do_not_mail' => true])
+        ->and($ada->phoneNumbers()->pluck('number')->all())->toBe(['541-555-0100'])
+        ->and(Address::query()->pluck('line1')->all())->toBe(['1 Byron Road']);
+});
+
+it('says when a record on file has nothing blank to fill in', function () {
+    importedDonorWithEmail('ada@example.org', ['first_name' => 'Ada', 'last_name' => 'Lovelace']);
+
+    $run = runImport(checkImport(ImportType::Constituents, "First Name,Last Name,Email\nAda,Lovelace,ada@example.org\n"), DuplicatePolicy::UpdateBlanks);
+
+    expect(importRows($run))->toBe([2 => ['skipped', 'Already on file as Ada Lovelace, with nothing blank to fill in.']])
+        ->and($run->only(['updated_count', 'skipped_count']))->toBe(['updated_count' => 0, 'skipped_count' => 1]);
+});
+
+it('treats a row that repeats an earlier row of the file as already on file', function () {
+    $run = checkImport(ImportType::Constituents, <<<'CSV'
+        First Name,Last Name,Email,Phone
+        Ada,Lovelace,ada@example.org,
+        Grace,Hopper,grace@example.org,
+        ada,lovelace,ADA@example.org,541-555-0101
+        CSV);
+
+    expect(importRows($run))->toBe([2 => ['new', null], 3 => ['new', null], 4 => ['match', 'The same as row 2 of this file.']]);
+
+    $run = runImport($run, DuplicatePolicy::UpdateBlanks);
+
+    expect(importRows($run)[4])->toBe(['updated', 'Added to Ada Lovelace: phone.'])
+        ->and(Constituent::query()->count())->toBe(2);
+});
+
+it('imports a file once, however often it is uploaded', function (DuplicatePolicy $policy) {
+    runImport(checkImport(ImportType::Constituents, PEOPLE_CSV));
+
+    $again = checkImport(ImportType::Constituents, PEOPLE_CSV);
+
+    expect($again->only(['new_count', 'match_count']))->toBe(['new_count' => 0, 'match_count' => 4]);
+
+    $again = runImport($again, $policy);
+
+    expect($again->only(['created_count', 'skipped_count']))->toBe(['created_count' => 0, 'skipped_count' => 4])
+        ->and(Constituent::query()->count())->toBe(4)
+        ->and(importRows($again)[2])->toBe([
+            'skipped',
+            $policy === DuplicatePolicy::Skip ? 'Already on file as Ada Lovelace.' : 'Legacy ID "C-1001" is already on file as Ada Lovelace.',
+        ]);
+})->with([
+    'skipping duplicates' => [DuplicatePolicy::Skip],
+    'creating new records' => [DuplicatePolicy::CreateNew],
+]);
+
+it('sets a row aside with the reason, in plain words', function (string $row, string $reason) {
+    $run = checkImport(ImportType::Constituents, "First Name,Last Name,Organization,Type,Email,Address,City,Country,Do Not Email\n{$row}\nGrace,Hopper,,,,,,,\n");
+
+    expect(importRows($run))->toBe([2 => ['issue', $reason], 3 => ['new', null]])
+        ->and($run->only(['new_count', 'issue_count']))->toBe(['new_count' => 1, 'issue_count' => 1]);
+})->with([
+    'no name' => [',,,,ada@example.org,,,,', 'This row has no name.'],
+    'two people in one row' => [
+        'John & Jane,Smith,,,,,,,',
+        'This row names two people. Give each person a row of their own, with the same household ID to keep them together. If it is an organization, say so in a type column.',
+    ],
+    'an email address that is not one' => ['Ada,Lovelace,,,ada at example,,,,', '"ada at example" is not an email address.'],
+    'a type that is not one' => ['Ada,Lovelace,,Robot,,,,,', '"Robot" is not a type DonorOS knows. Use individual or organization.'],
+    'an address with no street' => ['Ada,Lovelace,,,,,Springfield,,', 'The address has no street address. Add one, or leave the address columns out of the import.'],
+    'a country that is not one' => ['Ada,Lovelace,,,,12 Analytical Way,Springfield,Atlantis,', '"Atlantis" is not a country DonorOS knows. Use a two-letter code, such as US or CA.'],
+    'an answer that is not yes or no' => ['Ada,Lovelace,,,,,,,Sometimes', '"Sometimes" under Do not email is not yes or no.'],
+    'two problems at once' => ['Ada,Lovelace,,,nope,,,,Sometimes', '"nope" is not an email address. "Sometimes" under Do not email is not yes or no.'],
+    'more values than columns' => [
+        'Ada,Lovelace,,,,12 Analytical Way,Springfield,US,No,extra',
+        'This row has more values than the file has columns. A value with a comma in it may be missing its quotation marks.',
+    ],
+]);
+
+it('imports the rows that passed, and leaves the rest for the file of rows to fix', function () {
+    $run = runImport(checkImport(ImportType::Constituents, <<<'CSV'
+        First Name,Last Name,Email
+        Ada,Lovelace,ada@example.org
+        ,,nobody@example.org
+        Grace,Hopper,grace at example
+        Alan,Turing,alan@example.org
+        CSV));
+
+    expect($run->status)->toBe(ImportRunStatus::Finished)
+        ->and($run->only(['created_count', 'issue_count', 'failed_count']))->toBe(['created_count' => 2, 'issue_count' => 2, 'failed_count' => 0])
+        ->and(Constituent::query()->orderBy('id')->pluck('display_name')->all())->toBe(['Ada Lovelace', 'Alan Turing'])
+        ->and(importRows($run)[3])->toBe(['issue', 'This row has no name.']);
+});

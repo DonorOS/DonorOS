@@ -1,0 +1,273 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Actions\Imports;
+
+use App\Actions\Addresses\Data\AddressData;
+use App\Actions\Addresses\ManageAddressesAction;
+use App\Actions\Constituents\CreateConstituentAction;
+use App\Actions\Constituents\Data\ConstituentData;
+use App\Actions\Constituents\SyncPrimaryContactAction;
+use App\Actions\Constituents\UpdateConstituentAction;
+use App\Actions\Imports\Data\ImportRowOutcome;
+use App\Enums\ConstituentType;
+use App\Enums\DuplicatePolicy;
+use App\Exceptions\InvariantViolationException;
+use App\Models\Address;
+use App\Models\Constituent;
+use App\Models\ImportRun;
+use App\Models\ImportRunRow;
+use App\Services\Imports\ImportMatcher;
+use App\Services\Imports\ImportValueParser;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Imports one row of a constituent file through the same actions the
+ * workspace uses: the person or organization, their household, how to
+ * reach them, and their address.
+ *
+ * A row that matches a constituent on file is skipped, used to fill in
+ * what that record leaves blank, or imported beside it, as the run was
+ * told. Nothing on file is ever replaced.
+ */
+final class ImportConstituentRowAction
+{
+    public function __construct(
+        private readonly ImportMatcher $matcher,
+        private readonly ImportValueParser $parser,
+        private readonly CreateConstituentAction $create,
+        private readonly UpdateConstituentAction $update,
+        private readonly SyncPrimaryContactAction $contact,
+        private readonly ManageAddressesAction $addresses,
+    ) {}
+
+    /**
+     * @throws InvariantViolationException
+     */
+    public function handle(ImportRun $run, ImportRunRow $row): ImportRowOutcome
+    {
+        return DB::transaction(function () use ($run, $row): ImportRowOutcome {
+            $values = $row->parsed ?? [];
+            $match = $this->matcher->constituent($values);
+
+            if ($match === null) {
+                return $this->create($values);
+            }
+
+            $existing = $match->constituent;
+
+            return match (true) {
+                $run->duplicate_policy === DuplicatePolicy::UpdateBlanks => $this->fillBlanks($existing, $values),
+                $run->duplicate_policy === DuplicatePolicy::Skip => ImportRowOutcome::skipped("Already on file as {$existing->display_name}.", $existing),
+                $match->isCertain => ImportRowOutcome::skipped("Legacy ID \"{$values['legacy_id']}\" is already on file as {$existing->display_name}.", $existing),
+                default => $this->create($values),
+            };
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $values
+     *
+     * @throws InvariantViolationException
+     */
+    private function create(array $values): ImportRowOutcome
+    {
+        $isIndividual = $values['type'] === ConstituentType::Individual->value;
+        $householdKey = $isIndividual && is_string($values['household_key'] ?? null) ? $values['household_key'] : null;
+        $household = $householdKey === null ? null : $this->matcher->household($householdKey);
+
+        $constituent = $this->create->handle($isIndividual
+            ? ConstituentData::individual(
+                firstName: $values['first_name'],
+                lastName: $values['last_name'],
+                household: $household,
+                prefix: $values['prefix'],
+                middleName: $values['middle_name'],
+                suffix: $values['suffix'],
+                isDeceased: (bool) $values['deceased'],
+                doNotEmail: (bool) $values['do_not_email'],
+                doNotMail: (bool) $values['do_not_mail'],
+                doNotCall: (bool) $values['do_not_call'],
+            )
+            : ConstituentData::organization(
+                name: (string) $values['organization_name'],
+                doNotEmail: (bool) $values['do_not_email'],
+                doNotMail: (bool) $values['do_not_mail'],
+                doNotCall: (bool) $values['do_not_call'],
+            ));
+
+        if ($householdKey !== null && $household === null) {
+            $constituent->household?->externalReferences()->create(['source' => ImportMatcher::SOURCE, 'external_id' => $householdKey]);
+        }
+
+        if ($values['email'] !== null || $values['phone'] !== null) {
+            $this->contact->handle($constituent, $values['email'], $values['phone']);
+        }
+
+        if (is_array($values['address'])) {
+            $this->keepAddress($constituent, $values['address']);
+        }
+
+        if (is_string($values['legacy_id'])) {
+            $constituent->externalReferences()->create(['source' => ImportMatcher::SOURCE, 'external_id' => $values['legacy_id']]);
+        }
+
+        return ImportRowOutcome::created("Imported as {$constituent->display_name}.", $constituent);
+    }
+
+    /**
+     * Give a new constituent their address. A person's address is their
+     * household's. Someone who joins a household that lives elsewhere keeps
+     * the address as their own.
+     *
+     * @param  array<string, mixed>  $address
+     *
+     * @throws InvariantViolationException
+     */
+    private function keepAddress(Constituent $constituent, array $address): void
+    {
+        $household = $constituent->household;
+        $data = $this->addressData($address);
+
+        if ($household === null || $household->addresses()->doesntExist()) {
+            $this->addresses->add($household ?? $constituent, $data, makePrimary: true);
+
+            return;
+        }
+
+        $isSame = $household->addresses()->get()->contains(fn (Address $onFile): bool => $this->parser->key($onFile->line1) === $this->parser->key($data->line1 ?? '')
+            && $this->parser->key((string) $onFile->postal_code) === $this->parser->key((string) $data->postalCode));
+
+        if (! $isSame) {
+            $this->addresses->add($constituent, $data, makePrimary: true);
+        }
+    }
+
+    /**
+     * Add what the row has and the record lacks: a name part, an email, a
+     * phone, an address, a legacy ID. An opt-out in the row is added too.
+     * One on file is never taken away.
+     *
+     * @param  array<string, mixed>  $values
+     *
+     * @throws InvariantViolationException
+     */
+    private function fillBlanks(Constituent $existing, array $values): ImportRowOutcome
+    {
+        $filled = [];
+
+        if ($existing->type->value === $values['type']) {
+            $filled = $this->fillProfile($existing, $values);
+        }
+
+        if (is_string($values['email']) && $existing->emailAddresses()->doesntExist()) {
+            $this->contact->handle($existing, email: $values['email']);
+            $filled[] = 'email';
+        }
+
+        if (is_string($values['phone']) && $existing->phoneNumbers()->doesntExist()) {
+            $this->contact->handle($existing, phone: $values['phone']);
+            $filled[] = 'phone';
+        }
+
+        if (is_array($values['address']) && ! $this->hasAddress($existing)) {
+            $this->addresses->add($existing->household ?? $existing, $this->addressData($values['address']), makePrimary: true);
+            $filled[] = 'address';
+        }
+
+        if (is_string($values['legacy_id']) && $existing->externalReferences()->where('source', ImportMatcher::SOURCE)->doesntExist()) {
+            $existing->externalReferences()->create(['source' => ImportMatcher::SOURCE, 'external_id' => $values['legacy_id']]);
+            $filled[] = 'legacy ID';
+        }
+
+        return $filled === []
+            ? ImportRowOutcome::skipped("Already on file as {$existing->display_name}, with nothing blank to fill in.", $existing)
+            : ImportRowOutcome::updated("Added to {$existing->display_name}: ".implode(', ', $filled).'.', $existing);
+    }
+
+    /**
+     * @param  array<string, mixed>  $values
+     * @return list<string> What was filled in.
+     *
+     * @throws InvariantViolationException
+     */
+    private function fillProfile(Constituent $existing, array $values): array
+    {
+        $filled = [];
+        $take = function (string $attribute, string $label) use ($existing, $values, &$filled): ?string {
+            $onFile = $existing->getAttribute($attribute);
+
+            if (blank($onFile) && is_string($values[$attribute] ?? null)) {
+                $filled[] = $label;
+
+                return $values[$attribute];
+            }
+
+            return is_string($onFile) ? $onFile : null;
+        };
+        $flag = function (string $attribute, string $key, string $label) use ($existing, $values, &$filled): bool {
+            $onFile = (bool) $existing->getAttribute($attribute);
+
+            if (! $onFile && (bool) ($values[$key] ?? false)) {
+                $filled[] = $label;
+
+                return true;
+            }
+
+            return $onFile;
+        };
+
+        $flags = [
+            'doNotEmail' => $flag('do_not_email', 'do_not_email', 'do not email'),
+            'doNotMail' => $flag('do_not_mail', 'do_not_mail', 'do not mail'),
+            'doNotCall' => $flag('do_not_call', 'do_not_call', 'do not call'),
+            'emailReceiptsOnly' => $existing->email_receipts_only,
+            'anonymousDonor' => $existing->anonymous_donor,
+        ];
+
+        $data = $existing->type === ConstituentType::Individual
+            ? ConstituentData::individual(...[
+                'firstName' => $take('first_name', 'first name'),
+                'lastName' => $take('last_name', 'last name'),
+                'prefix' => $take('prefix', 'prefix'),
+                'middleName' => $take('middle_name', 'middle name'),
+                'suffix' => $take('suffix', 'suffix'),
+                'preferredName' => $existing->preferred_name,
+                'isDeceased' => $flag('is_deceased', 'deceased', 'deceased'),
+                ...$flags,
+            ])
+            : ConstituentData::organization(...['name' => (string) $existing->organization_name, ...$flags]);
+
+        if ($filled !== []) {
+            $this->update->handle($existing, $data);
+        }
+
+        return $filled;
+    }
+
+    private function hasAddress(Constituent $constituent): bool
+    {
+        return Address::query()
+            ->where(fn (Builder $query) => $query
+                ->where('constituent_id', $constituent->id)
+                ->when($constituent->household_id !== null, fn (Builder $query) => $query->orWhere('household_id', $constituent->household_id)))
+            ->exists();
+    }
+
+    /**
+     * @param  array<string, mixed>  $address
+     */
+    private function addressData(array $address): AddressData
+    {
+        return new AddressData(
+            line1: $address['line1'] ?? null,
+            line2: $address['line2'] ?? null,
+            city: $address['city'] ?? null,
+            region: $address['region'] ?? null,
+            postalCode: $address['postal_code'] ?? null,
+            country: (string) ($address['country'] ?? 'US'),
+        );
+    }
+}

@@ -1,0 +1,85 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Actions\Imports;
+
+use App\Actions\Gifts\Data\DesignationData;
+use App\Actions\Gifts\Data\GiftData;
+use App\Actions\Gifts\RecordGiftAction;
+use App\Actions\Imports\Data\ImportRowOutcome;
+use App\Enums\DuplicatePolicy;
+use App\Enums\PaymentMethod;
+use App\Exceptions\InvariantViolationException;
+use App\Models\Campaign;
+use App\Models\Fund;
+use App\Models\ImportRun;
+use App\Models\ImportRunRow;
+use App\Services\Imports\ImportMatcher;
+use App\Services\Organization\OrganizationSettingsService;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Imports one row of a gift file as a posted gift, through
+ * `RecordGiftAction`, so that every rule of the ledger holds for it. A gift
+ * that was acknowledged before it came here says so, and asks for no
+ * receipt.
+ */
+final class ImportGiftRowAction
+{
+    public function __construct(
+        private readonly ImportMatcher $matcher,
+        private readonly RecordGiftAction $record,
+        private readonly OrganizationSettingsService $settings,
+    ) {}
+
+    /**
+     * @throws InvariantViolationException
+     */
+    public function handle(ImportRun $run, ImportRunRow $row): ImportRowOutcome
+    {
+        return DB::transaction(function () use ($run, $row): ImportRowOutcome {
+            $values = $row->parsed ?? [];
+            $donor = $this->matcher->donor($values);
+
+            if (is_string($donor)) {
+                return ImportRowOutcome::failed($donor);
+            }
+
+            $match = $this->matcher->gift($donor, $values);
+
+            if ($match !== null && ($run->duplicate_policy !== DuplicatePolicy::CreateNew || $match->isCertain)) {
+                return ImportRowOutcome::skipped("Already on file as gift {$match->gift->id}.", $donor, $match->gift);
+            }
+
+            $fund = Fund::query()->whereKey($values['fund_id'])->first();
+            $campaign = $values['campaign_id'] === null ? null : Campaign::query()->whereKey($values['campaign_id'])->first();
+
+            if ($fund === null || ($values['campaign_id'] !== null && $campaign === null)) {
+                return ImportRowOutcome::failed('The fund or campaign this row names is no longer on file. Check the file again.');
+            }
+
+            $gift = $this->record->handle(new GiftData(
+                donor: $donor,
+                giftDate: (string) $values['gift_date'],
+                amountCents: (int) $values['amount_cents'],
+                paymentMethod: PaymentMethod::from((string) $values['payment_method']),
+                designations: [new DesignationData($fund, campaign: $campaign)],
+                currency: $this->settings->currency(),
+                fairMarketValueCents: (int) $values['fair_market_value_cents'],
+                taxDeductibleCents: $values['tax_deductible_cents'] === null ? null : (int) $values['tax_deductible_cents'],
+                checkNumber: $values['check_number'],
+                assetDescription: $values['asset_description'],
+                memo: $values['memo'],
+                recordedBy: $run->createdBy,
+                acknowledgedElsewhere: (bool) $values['acknowledged'],
+            ));
+
+            if (is_string($values['legacy_gift_id'])) {
+                $gift->externalReferences()->create(['source' => ImportMatcher::SOURCE, 'external_id' => $values['legacy_gift_id']]);
+            }
+
+            return ImportRowOutcome::created("Recorded as gift {$gift->id} from {$donor->display_name}.", $donor, $gift);
+        });
+    }
+}

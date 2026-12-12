@@ -1,0 +1,244 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Imports;
+
+use App\Enums\ConstituentType;
+use App\Enums\GiftEntryType;
+use App\Models\Address;
+use App\Models\Constituent;
+use App\Models\Gift;
+use App\Models\Household;
+use App\Services\Imports\Data\ConstituentMatch;
+use App\Services\Imports\Data\GiftMatch;
+use Illuminate\Database\Eloquent\Builder;
+
+/**
+ * Finds the record on file that a row describes.
+ *
+ * A legacy ID names one record and settles the question. Without one, a
+ * constituent is the same when the email and the name agree, or the name
+ * and the postal code, and an organization when its name does. A gift is
+ * the same when the donor, the date, and the amount agree.
+ */
+final class ImportMatcher
+{
+    /**
+     * The source that legacy IDs are kept under in `external_references`.
+     */
+    public const string SOURCE = 'legacy_import';
+
+    public function __construct(
+        private readonly ImportValueParser $parser,
+    ) {}
+
+    /**
+     * @param  array<string, mixed>  $values  A constituent row as `ConstituentRowInterpreter` read it.
+     */
+    public function constituent(array $values): ?ConstituentMatch
+    {
+        $legacyId = $values['legacy_id'] ?? null;
+
+        if (is_string($legacyId)) {
+            $match = $this->byLegacyId(Constituent::query(), $legacyId)->first();
+
+            if ($match !== null) {
+                return new ConstituentMatch($match, 'legacy ID', isCertain: true);
+            }
+        }
+
+        $name = $this->nameKey($values);
+        $email = $values['email'] ?? null;
+
+        if (is_string($email)) {
+            $match = Constituent::query()
+                ->whereHas('emailAddresses', fn (Builder $query) => $query->where('email', $email))
+                ->orderBy('id')
+                ->get()
+                ->first(fn (Constituent $constituent): bool => $this->nameKey($constituent->only(['first_name', 'last_name', 'organization_name'])) === $name);
+
+            if ($match !== null) {
+                return new ConstituentMatch($match, 'email and name');
+            }
+        }
+
+        if ($values['type'] === ConstituentType::Organization->value) {
+            $match = Constituent::query()
+                ->where('type', ConstituentType::Organization)
+                ->whereRaw('lower(organization_name) = ?', [mb_strtolower((string) $values['organization_name'])])
+                ->orderBy('id')
+                ->first();
+
+            return $match === null ? null : new ConstituentMatch($match, 'name');
+        }
+
+        $postalCode = $this->postalKey($values['address']['postal_code'] ?? null);
+
+        if ($postalCode === null) {
+            return null;
+        }
+
+        $match = Constituent::query()
+            ->where('type', ConstituentType::Individual)
+            ->when(
+                is_string($values['last_name'] ?? null),
+                fn (Builder $query) => $query->whereRaw('lower(last_name) = ?', [mb_strtolower((string) $values['last_name'])]),
+                fn (Builder $query) => $query->whereRaw('lower(first_name) = ?', [mb_strtolower((string) $values['first_name'])]),
+            )
+            ->orderBy('id')
+            ->get()
+            ->first(fn (Constituent $constituent): bool => $this->nameKey($constituent->only(['first_name', 'last_name'])) === $name
+                && $this->hasPostalCode($constituent, $postalCode));
+
+        return $match === null ? null : new ConstituentMatch($match, 'name and postal code');
+    }
+
+    /**
+     * What makes a constituent row the same as another row of its file, in
+     * the order the matches are tried.
+     *
+     * @param  array<string, mixed>  $values
+     * @return list<string>
+     */
+    public function constituentKeys(array $values): array
+    {
+        $name = $this->nameKey($values);
+        $postalCode = $this->postalKey($values['address']['postal_code'] ?? null);
+
+        return array_values(array_filter([
+            is_string($values['legacy_id'] ?? null) ? "id:{$values['legacy_id']}" : null,
+            is_string($values['email'] ?? null) ? "email:{$values['email']}:{$name}" : null,
+            $values['type'] === ConstituentType::Organization->value ? "organization:{$name}" : null,
+            $values['type'] === ConstituentType::Individual->value && $postalCode !== null ? "postal:{$postalCode}:{$name}" : null,
+        ]));
+    }
+
+    /**
+     * The household a legacy household ID names, if one has been imported.
+     */
+    public function household(string $legacyId): ?Household
+    {
+        return $this->byLegacyId(Household::query(), $legacyId)->first();
+    }
+
+    /**
+     * Who gave a gift: the constituent the row's legacy ID names, or the
+     * one with its email address. A reason comes back when there is no such
+     * constituent, or more than one.
+     *
+     * @param  array<string, mixed>  $values  A gift row as `GiftRowInterpreter` read it.
+     */
+    public function donor(array $values): Constituent|string
+    {
+        $legacyId = $values['constituent_legacy_id'] ?? null;
+        $email = $values['email'] ?? null;
+
+        if (is_string($legacyId)) {
+            $donor = $this->byLegacyId(Constituent::query(), $legacyId)->first();
+
+            if ($donor !== null) {
+                return $donor;
+            }
+
+            if (! is_string($email)) {
+                return "No constituent has the legacy ID \"{$legacyId}\". Import constituents first, or correct the ID.";
+            }
+        }
+
+        if (! is_string($email)) {
+            return 'This row does not say who gave: it has no legacy ID and no email address.';
+        }
+
+        $donors = Constituent::query()
+            ->whereHas('emailAddresses', fn (Builder $query) => $query->where('email', $email))
+            ->orderBy('id')
+            ->get();
+
+        if ($donors->count() > 1 && (is_string($values['first_name'] ?? null) || is_string($values['last_name'] ?? null))) {
+            $name = $this->nameKey($values);
+            $donors = $donors->filter(fn (Constituent $donor): bool => $this->nameKey($donor->only(['first_name', 'last_name'])) === $name)->values();
+        }
+
+        return match ($donors->count()) {
+            1 => $donors->sole(),
+            0 => is_string($legacyId)
+                ? "No constituent has the legacy ID \"{$legacyId}\" or the email address {$email}. Import constituents first, or correct the row."
+                : "No constituent has the email address {$email}. Import constituents first, or correct the address.",
+            default => "More than one constituent has the email address {$email}. Add their legacy ID, or their first and last name, to tell them apart.",
+        };
+    }
+
+    /**
+     * @param  array<string, mixed>  $values
+     */
+    public function gift(Constituent $donor, array $values): ?GiftMatch
+    {
+        $legacyId = $values['legacy_gift_id'] ?? null;
+
+        if (is_string($legacyId)) {
+            $match = $this->byLegacyId(Gift::query(), $legacyId)->first();
+
+            if ($match !== null) {
+                return new GiftMatch($match, isCertain: true);
+            }
+        }
+
+        $checkNumber = $values['check_number'] ?? null;
+
+        $match = Gift::query()
+            ->posted()
+            ->where('entry_type', GiftEntryType::Gift)
+            ->where('donor_id', $donor->id)
+            ->whereDate('gift_date', (string) $values['gift_date'])
+            ->where('amount_cents', (int) $values['amount_cents'])
+            ->when(is_string($checkNumber), fn (Builder $query) => $query->where(fn (Builder $query) => $query
+                ->whereNull('check_number')
+                ->orWhere('check_number', $checkNumber)))
+            ->orderBy('id')
+            ->first();
+
+        return $match === null ? null : new GiftMatch($match);
+    }
+
+    /**
+     * @template TModel of Constituent|Household|Gift
+     *
+     * @param  Builder<TModel>  $query
+     * @return Builder<TModel>
+     */
+    private function byLegacyId(Builder $query, string $legacyId): Builder
+    {
+        return $query
+            ->whereHas('externalReferences', fn (Builder $query) => $query->where('source', self::SOURCE)->where('external_id', $legacyId))
+            ->orderBy('id');
+    }
+
+    /**
+     * @param  array<string, mixed>  $values
+     */
+    private function nameKey(array $values): string
+    {
+        return $this->parser->key((string) ($values['organization_name'] ?? "{$values['first_name']} {$values['last_name']}"));
+    }
+
+    /**
+     * A postal code as it is compared: its first five letters and digits.
+     */
+    private function postalKey(mixed $postalCode): ?string
+    {
+        $key = is_string($postalCode) ? mb_substr($this->parser->key($postalCode), 0, 5) : '';
+
+        return $key === '' ? null : $key;
+    }
+
+    private function hasPostalCode(Constituent $constituent, string $postalKey): bool
+    {
+        return Address::query()
+            ->where(fn (Builder $query) => $query
+                ->where('constituent_id', $constituent->id)
+                ->when($constituent->household_id !== null, fn (Builder $query) => $query->orWhere('household_id', $constituent->household_id)))
+            ->pluck('postal_code')
+            ->contains(fn (?string $postalCode): bool => $this->postalKey($postalCode) === $postalKey);
+    }
+}

@@ -56,6 +56,7 @@ use Illuminate\Support\Facades\DB;
  * @property int|null $pledge_id
  * @property int|null $recurring_plan_id
  * @property int|null $giving_page_id
+ * @property bool $acknowledged_elsewhere
  * @property int|null $reverses_gift_id
  * @property ReversalReason|null $reversal_reason
  * @property int|null $replaces_gift_id
@@ -102,6 +103,7 @@ use Illuminate\Support\Facades\DB;
     'pledge_id',
     'recurring_plan_id',
     'giving_page_id',
+    'acknowledged_elsewhere',
     'reverses_gift_id',
     'reversal_reason',
     'replaces_gift_id',
@@ -120,6 +122,7 @@ class Gift extends Model
         'currency' => 'USD',
         'fair_market_value_cents' => 0,
         'is_anonymous' => false,
+        'acknowledged_elsewhere' => false,
         'custom_fields' => '{}',
     ];
 
@@ -233,25 +236,31 @@ class Gift extends Model
     }
 
     /**
-     * Standing gifts that no receipt in force acknowledges.
+     * Standing gifts that no receipt in force acknowledges. A gift that was
+     * acknowledged before it was imported is not among them.
      *
      * @param  Builder<static>  $query
      */
     #[Scope]
     protected function unacknowledged(Builder $query): void
     {
-        $query->standing()->whereNotIn($this->qualifyColumn('id'), self::acknowledgedIds());
+        $query->standing()
+            ->where($this->qualifyColumn('acknowledged_elsewhere'), false)
+            ->whereNotIn($this->qualifyColumn('id'), self::acknowledgedIds());
     }
 
     /**
-     * Standing gifts that a receipt in force acknowledges.
+     * Standing gifts that a receipt in force acknowledges, or that were
+     * acknowledged before they were imported.
      *
      * @param  Builder<static>  $query
      */
     #[Scope]
     protected function acknowledged(Builder $query): void
     {
-        $query->standing()->whereIn($this->qualifyColumn('id'), self::acknowledgedIds());
+        $query->standing()->where(fn (Builder $query) => $query
+            ->where($this->qualifyColumn('acknowledged_elsewhere'), true)
+            ->orWhereIn($this->qualifyColumn('id'), self::acknowledgedIds()));
     }
 
     /**
@@ -416,6 +425,7 @@ class Gift extends Model
             'payment_method' => PaymentMethod::class,
             'check_date' => DateOnly::class,
             'is_anonymous' => 'boolean',
+            'acknowledged_elsewhere' => 'boolean',
             'reversal_reason' => ReversalReason::class,
             'custom_fields' => 'array',
             'posted_at' => 'datetime',

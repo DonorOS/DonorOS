@@ -48,6 +48,7 @@ final readonly class GiftData
      * @param  bool  $asDraft  Keep a gift outside a batch as a draft instead of posting it.
      * @param  Gift|null  $reverses  The entry this reversal reverses.
      * @param  Gift|null  $replaces  The entry this corrected re-entry replaces.
+     * @param  bool  $acknowledgedElsewhere  The donor was thanked and receipted before the gift came to DonorOS, so it asks for no receipt here.
      */
     public function __construct(
         public Constituent $donor,
@@ -77,6 +78,7 @@ final readonly class GiftData
         public ?Gift $reverses = null,
         public ?ReversalReason $reversalReason = null,
         public ?Gift $replaces = null,
+        public bool $acknowledgedElsewhere = false,
     ) {}
 
     /**
