@@ -1017,6 +1017,8 @@ A gateway does not promise the order of its events. A failed charge that is repo
 
 The donor is the constituent who holds the gateway's customer identifier as an external reference, or failing that an active constituent with the payment's email address, or failing that a new individual. The fund and campaign are the ones the payment names in its metadata as `fund_id` and `campaign_id`. A payment that names no fund, or one that is archived, goes to the organization's default fund, and the event's summary says so. The gateway's other identifiers for a payment are kept as external references on the gift.
 
+The payment method is the one the charge was made with. A hosted checkout or an invoice lists the methods it allowed, not the one the donor used, so the charge is read from the gateway unless every method allowed is recorded the same way. When the gateway has no charge to show, a checkout that cleared days later is taken for a bank debit and any other for a card, and a subscription charge keeps the method of its plan.
+
 ## Eloquent relationship map
 
 Models live in `App\Models`, one per table except the two pivots and `number_sequences`. `PaymentWebhookEvent` has no relationships: it names records only in its summary.
@@ -1283,3 +1285,4 @@ Changes made to the accepted design after it was implemented. The sections above
 | 2026-12-12 | Added the organization's legal name, EIN, address, contact details, receipt wording, signer, and default fund to `organization_settings`. | A receipt must state who the organization is, and a gift that names no fund needs somewhere to go. |
 | 2026-12-12 | A receipt is rendered by the action that issues it and is refused without a legal name and an EIN. One receipt is in force for a gift, and one statement for a recipient and period. Added `receipt_run_id`, `emailed_to`, and `emailed_at` to `receipts`, and the `receipt_runs` table. | Receipts are issued in bulk on the queue, a run must be safe to start again, and staff need to see what was sent and what was held back. |
 | 2026-12-12 | Added `payment_webhook_events` and section 6. | A gateway delivers an event more than once. Recording each under its identifier before it is applied keeps the ledger to one gift for each payment. |
+| 2026-12-12 | A gateway payment's method is read from the charge that settled it. | A checkout or an invoice that allows a card and a bank debit does not say which was used. |

@@ -28,6 +28,17 @@ function standalonePayment(FakeStripe $stripe, array $charge = []): FakeStripe
         ->respond('GET /v1/charges/ch_1', StripeEvents::charge($charge));
 }
 
+/**
+ * Prepare Stripe's answer for the payment intent of a Checkout session,
+ * settled by a charge made the given way, or by no charge at all.
+ */
+function checkoutPaidBy(FakeStripe $stripe, ?string $type): FakeStripe
+{
+    return $stripe->respond('GET /v1/payment_intents/pi_1', StripeEvents::paymentIntent([
+        'latest_charge' => $type === null ? null : StripeEvents::charge(['payment_method_details' => ['type' => $type]]),
+    ]));
+}
+
 it('records and posts a card gift when a Checkout payment completes', function () {
     $stripe = connectStripe();
     $fund = defaultFund('General Fund');
@@ -101,7 +112,7 @@ it('uses the default fund, and says so, when the payment names a fund that is ar
 });
 
 it('waits for a bank debit to clear, then records it as ACH', function () {
-    connectStripe();
+    $stripe = checkoutPaidBy(connectStripe(), 'us_bank_account');
     defaultFund();
     $session = ['payment_method_types' => ['card', 'us_bank_account']];
 
@@ -109,12 +120,92 @@ it('waits for a bank debit to clear, then records it as ACH', function () {
         ->assertExactJson(['received' => true, 'status' => 'skipped', 'duplicate' => false]);
 
     expect(Gift::query()->count())->toBe(0)
-        ->and(PaymentWebhookEvent::query()->sole()->summary)->toBe('Waiting for the payment to clear.');
+        ->and(PaymentWebhookEvent::query()->sole()->summary)->toBe('Waiting for the payment to clear.')
+        ->and($stripe->sent())->toBe([]);
 
     stripeSends('checkout.session.async_payment_succeeded', StripeEvents::checkoutSession($session), 'evt_2')
         ->assertJson(['status' => 'processed']);
 
     expect(Gift::query()->sole()->payment_method)->toBe(PaymentMethod::Ach);
+});
+
+it('records a Checkout payment by the method the donor used, whatever else the session allowed', function (string $event, string $used, PaymentMethod $expected) {
+    $stripe = checkoutPaidBy(connectStripe(), $used);
+    defaultFund();
+
+    stripeSends($event, StripeEvents::checkoutSession(['payment_method_types' => ['card', 'us_bank_account', 'cashapp']]))
+        ->assertJson(['status' => 'processed']);
+
+    expect(Gift::query()->sole()->payment_method)->toBe($expected)
+        ->and($stripe->requests)->toBe([
+            ['method' => 'GET', 'path' => '/v1/payment_intents/pi_1', 'params' => ['expand' => ['latest_charge']]],
+        ]);
+})->with([
+    'a card' => ['checkout.session.completed', 'card', PaymentMethod::Card],
+    'a US bank account' => ['checkout.session.async_payment_succeeded', 'us_bank_account', PaymentMethod::Ach],
+    'a wallet DonorOS has no name for' => ['checkout.session.completed', 'cashapp', PaymentMethod::Other],
+]);
+
+it('asks Stripe nothing about a Checkout payment that could only be made one way', function (array $allowed, PaymentMethod $expected) {
+    $stripe = connectStripe();
+    defaultFund();
+
+    stripeSends('checkout.session.completed', StripeEvents::checkoutSession(['payment_method_types' => $allowed]))
+        ->assertJson(['status' => 'processed']);
+
+    expect(Gift::query()->sole()->payment_method)->toBe($expected)
+        ->and($stripe->sent())->toBe([]);
+})->with([
+    'by card, or a card saved with Link' => [['card', 'link'], PaymentMethod::Card],
+    'by bank debit' => [['us_bank_account'], PaymentMethod::Ach],
+]);
+
+it('reads the charge from the session when the session carries it', function () {
+    $stripe = connectStripe();
+    defaultFund();
+
+    stripeSends('checkout.session.completed', StripeEvents::checkoutSession([
+        'payment_method_types' => ['card', 'us_bank_account'],
+        'payment_intent' => StripeEvents::paymentIntent([
+            'latest_charge' => StripeEvents::charge(['payment_method_details' => ['type' => 'us_bank_account']]),
+        ]),
+    ]))->assertJson(['status' => 'processed']);
+
+    $gift = Gift::query()->sole();
+
+    expect($gift->payment_method)->toBe(PaymentMethod::Ach)
+        ->and($gift->processor_payment_id)->toBe('pi_1')
+        ->and($stripe->sent())->toBe([]);
+});
+
+it('goes by how a Checkout payment cleared when Stripe has no charge to show for it', function (string $event, PaymentMethod $expected) {
+    checkoutPaidBy(connectStripe(), null);
+    defaultFund();
+
+    stripeSends($event, StripeEvents::checkoutSession(['payment_method_types' => ['card', 'us_bank_account']]))
+        ->assertJson(['status' => 'processed']);
+
+    expect(Gift::query()->sole()->payment_method)->toBe($expected);
+})->with([
+    'at once, as a card does' => ['checkout.session.completed', PaymentMethod::Card],
+    'days later, as a bank debit does' => ['checkout.session.async_payment_succeeded', PaymentMethod::Ach],
+]);
+
+it('asks for a Checkout payment again, rather than guess, when Stripe cannot be reached for its charge', function () {
+    $stripe = connectStripe()->goOffline();
+    defaultFund();
+    $session = StripeEvents::checkoutSession(['payment_method_types' => ['card', 'us_bank_account']]);
+
+    stripeSends('checkout.session.completed', $session)->assertStatus(500);
+
+    expect(Gift::query()->count())->toBe(0)
+        ->and(PaymentWebhookEvent::query()->sole()->error)->toBe('Stripe could not be reached. Try again shortly.');
+
+    checkoutPaidBy($stripe->goOffline(false), 'card');
+
+    stripeSends('checkout.session.completed', $session)->assertOk()->assertJson(['status' => 'processed']);
+
+    expect(Gift::query()->sole()->payment_method)->toBe(PaymentMethod::Card);
 });
 
 it('records nothing for a Checkout session that took no payment of its own', function (array $session, string $reason) {

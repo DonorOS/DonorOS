@@ -44,6 +44,10 @@ use Stripe\WebhookSignature;
  * so that is asked of Stripe. Nothing else is asked for that an event
  * already carries.
  *
+ * How a payment was made is read from the charge that settled it. A
+ * session or an invoice lists the methods it allowed, not the one the donor
+ * used, so Stripe is asked for the charge unless they are all of one kind.
+ *
  * Events are read as plain arrays, in whichever API version the account
  * sends them, so both the current and the earlier shapes of an invoice are
  * understood.
@@ -219,9 +223,9 @@ final class StripePaymentGateway implements PaymentGateway
     }
 
     /**
-     * A Checkout payment. A session that takes a card is paid when it
-     * completes. One that takes a bank debit completes first and is paid
-     * days later, which a second event reports.
+     * A Checkout payment. One made by card is paid when the session
+     * completes. One made by bank debit completes first and is paid days
+     * later, which a second event reports.
      */
     private function fromCheckoutSession(WebhookEvent $event): GatewayNotification
     {
@@ -240,16 +244,18 @@ final class StripePaymentGateway implements PaymentGateway
             return new NothingToRecord('Waiting for the payment to clear.');
         }
 
-        $types = array_values((array) ($session['payment_method_types'] ?? []));
-        $isBankDebit = $types === ['us_bank_account']
-            || ($event->type === 'checkout.session.async_payment_succeeded' && in_array('us_bank_account', $types, true));
+        $allowed = $this->types($session['payment_method_types'] ?? null);
+        $clearedLater = $event->type === 'checkout.session.async_payment_succeeded' && array_intersect($allowed, self::BANK_DEBITS) !== [];
 
         return new PaymentSucceeded(
             paymentId: $paymentId,
             amountCents: (int) ($session['amount_total'] ?? 0),
             currency: $this->currency($session),
             paidAt: $event->occurredAt,
-            paymentMethod: $isBankDebit ? PaymentMethod::Ach : PaymentMethod::Card,
+            // Without a charge to read, only a payment that cleared days
+            // later is taken for a bank debit.
+            paymentMethod: $this->methodUsed($session['payment_intent'] ?? null, null, $allowed)
+                ?? ($clearedLater ? PaymentMethod::Ach : PaymentMethod::Card),
             donor: new GatewayDonor(
                 customerId: $this->id($session['customer'] ?? null),
                 email: $this->text(data_get($session, 'customer_details.email') ?? ($session['customer_email'] ?? null)),
@@ -349,9 +355,7 @@ final class StripePaymentGateway implements PaymentGateway
                 name: $this->text($invoice['customer_name'] ?? null),
             ),
             frequency: $this->frequencyOfLine($line),
-            paymentMethod: array_values((array) data_get($invoice, 'payment_settings.payment_method_types', [])) === ['us_bank_account']
-                ? PaymentMethod::Ach
-                : null,
+            paymentMethod: $this->methodOfInvoice($invoice),
             nextChargeOn: is_int($periodEnd) ? $this->at($periodEnd) : null,
             fundId: $this->metadataId(['metadata' => $metadata], 'fund_id'),
             campaignId: $this->metadataId(['metadata' => $metadata], 'campaign_id'),
@@ -508,6 +512,94 @@ final class StripePaymentGateway implements PaymentGateway
         return is_string($charge) && $charge !== ''
             ? $this->ask(fn (StripeClient $stripe): array => $stripe->charges->retrieve($charge)->toArray())
             : [];
+    }
+
+    /**
+     * How an invoice was paid, or null when Stripe has no charge to show
+     * for it. An invoice that does not name its payment has it looked up.
+     *
+     * @param  array<string, mixed>  $invoice
+     */
+    private function methodOfInvoice(array $invoice): ?PaymentMethod
+    {
+        $allowed = $this->types(data_get($invoice, 'payment_settings.payment_method_types'));
+        $payment = data_get($invoice, 'payments.data.0.payment');
+        $paymentIntent = $invoice['payment_intent'] ?? data_get($payment, 'payment_intent');
+        $charge = $invoice['charge'] ?? data_get($payment, 'charge');
+        $invoiceId = $this->id($invoice['id'] ?? null);
+
+        if ($paymentIntent === null && $charge === null && $invoiceId !== null && $this->oneKind($allowed) === null) {
+            $payment = data_get($this->first(fn (StripeClient $stripe): array => $stripe->invoicePayments
+                ->all(['invoice' => $invoiceId, 'status' => 'paid', 'limit' => 1])
+                ->toArray()), 'payment');
+            $paymentIntent = data_get($payment, 'payment_intent');
+            $charge = data_get($payment, 'charge');
+        }
+
+        return $this->methodUsed($paymentIntent, $charge, $allowed);
+    }
+
+    /**
+     * How a payment was made: by the charge the event carries, else by the
+     * methods it was allowed when they are all of one kind, else by the
+     * charge as Stripe has it. Null when there is no charge to read.
+     *
+     * @param  mixed  $paymentIntent  A payment intent or its identifier.
+     * @param  mixed  $charge  A charge or its identifier.
+     * @param  list<string>  $allowed  The methods the payment was allowed to use.
+     */
+    private function methodUsed(mixed $paymentIntent, mixed $charge, array $allowed): ?PaymentMethod
+    {
+        $charge ??= data_get($paymentIntent, 'latest_charge');
+        $type = $this->text(data_get($charge, 'payment_method_details.type'));
+
+        if ($type !== null) {
+            return $this->paymentMethod($type);
+        }
+
+        $onlyKind = $this->oneKind($allowed);
+
+        if ($onlyKind !== null) {
+            return $onlyKind;
+        }
+
+        $chargeId = $this->id($charge);
+        $paymentId = $this->id($paymentIntent);
+
+        $charge = match (true) {
+            $chargeId !== null => $this->ask(fn (StripeClient $stripe): array => $stripe->charges->retrieve($chargeId)->toArray()),
+            $paymentId !== null => data_get($this->ask(fn (StripeClient $stripe): array => $stripe->paymentIntents
+                ->retrieve($paymentId, ['expand' => ['latest_charge']])
+                ->toArray()), 'latest_charge'),
+            default => null,
+        };
+
+        $type = $this->text(data_get($charge, 'payment_method_details.type'));
+
+        return $type === null ? null : $this->paymentMethod($type);
+    }
+
+    /**
+     * The one way a payment could have been made, when every method it was
+     * allowed is recorded the same way. Null when the list leaves it open.
+     *
+     * @param  list<string>  $allowed
+     */
+    private function oneKind(array $allowed): ?PaymentMethod
+    {
+        $kinds = array_values(array_unique(array_map(fn (string $type): string => $this->paymentMethod($type)->value, $allowed)));
+
+        return count($kinds) === 1 ? PaymentMethod::from($kinds[0]) : null;
+    }
+
+    /**
+     * A list of payment method types as Stripe gives it, which may be null.
+     *
+     * @return list<string>
+     */
+    private function types(mixed $types): array
+    {
+        return array_values(array_filter((array) $types, is_string(...)));
     }
 
     /**

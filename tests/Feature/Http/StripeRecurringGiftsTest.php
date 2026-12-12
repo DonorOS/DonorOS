@@ -14,6 +14,7 @@ use App\Models\PaymentWebhookEvent;
 use App\Models\RecurringPlan;
 use App\Services\Stewardship\Data\StewardshipItem;
 use App\Services\Stewardship\StewardshipQueueService;
+use Tests\Fixtures\FakeStripe;
 use Tests\Fixtures\StripeEvents;
 
 /**
@@ -46,6 +47,24 @@ function plansNeedingStewardship(): array
         ->map(fn (StewardshipItem $item): array => [$item->heading, $item->detail])
         ->values()
         ->all();
+}
+
+/**
+ * Prepare Stripe's answers for how invoice in_1 was paid: by payment intent
+ * pi_1, settled by a charge made the given way.
+ */
+function invoicePaidBy(FakeStripe $stripe, string $type): FakeStripe
+{
+    return $stripe
+        ->respondWithList('GET /v1/invoice_payments', [
+            'id' => 'inpay_1',
+            'invoice' => 'in_1',
+            'status' => 'paid',
+            'payment' => ['type' => 'payment_intent', 'payment_intent' => 'pi_1'],
+        ])
+        ->respond('GET /v1/payment_intents/pi_1', StripeEvents::paymentIntent([
+            'latest_charge' => StripeEvents::charge(['payment_method_details' => ['type' => $type]]),
+        ]));
 }
 
 it('starts a recurring plan and posts its first gift when a subscription invoice is paid', function () {
@@ -222,16 +241,87 @@ it('reads how often a plan recurs from the period the invoice covers', function 
     'a year' => [365, RecurringFrequency::Annual],
 ]);
 
-it('records a subscription paid by bank debit as ACH', function () {
-    connectStripe();
+it('asks Stripe nothing about a subscription charge that could only be made by bank debit, and records it as ACH', function () {
+    $stripe = connectStripe();
     defaultFund();
 
     stripeSends('invoice.paid', StripeEvents::invoice(['payment_settings' => ['payment_method_types' => ['us_bank_account']]]))
         ->assertJson(['status' => 'processed']);
 
     expect(RecurringPlan::query()->sole()->payment_method)->toBe(PaymentMethod::Ach)
-        ->and(Gift::query()->sole()->payment_method)->toBe(PaymentMethod::Ach);
+        ->and(Gift::query()->sole()->payment_method)->toBe(PaymentMethod::Ach)
+        ->and($stripe->sent())->toBe([]);
 });
+
+it('records a subscription charge by the method it was paid with, whatever else the invoice allowed', function (?array $allowed, string $used, PaymentMethod $expected) {
+    $stripe = invoicePaidBy(connectStripe(), $used);
+    defaultFund();
+
+    stripeSends('invoice.paid', StripeEvents::invoice(['payment_settings' => ['payment_method_types' => $allowed]]))
+        ->assertJson(['status' => 'processed']);
+
+    expect(RecurringPlan::query()->sole()->payment_method)->toBe($expected)
+        ->and(Gift::query()->sole()->payment_method)->toBe($expected)
+        ->and($stripe->requests)->toBe([
+            ['method' => 'GET', 'path' => '/v1/invoice_payments', 'params' => ['invoice' => 'in_1', 'status' => 'paid', 'limit' => 1]],
+            ['method' => 'GET', 'path' => '/v1/payment_intents/pi_1', 'params' => ['expand' => ['latest_charge']]],
+        ]);
+})->with([
+    'a card, where a bank account was allowed too' => [['card', 'us_bank_account'], 'card', PaymentMethod::Card],
+    'a bank account, where a card was allowed too' => [['card', 'us_bank_account'], 'us_bank_account', PaymentMethod::Ach],
+    'a bank account, where Stripe chose what to allow' => [null, 'us_bank_account', PaymentMethod::Ach],
+]);
+
+it('follows a donor who moves a plan from a card to a bank account', function () {
+    invoicePaidBy(connectStripe(), 'us_bank_account');
+    $plan = adasPlan(['payment_method' => PaymentMethod::Card]);
+
+    stripeSends('invoice.paid', StripeEvents::invoice(['payment_settings' => ['payment_method_types' => ['card', 'us_bank_account']]]))
+        ->assertJson(['status' => 'processed']);
+
+    expect($plan->refresh()->payment_method)->toBe(PaymentMethod::Ach)
+        ->and($plan->gifts()->sole()->payment_method)->toBe(PaymentMethod::Ach);
+});
+
+it('reads how an invoice was paid from the payment the invoice names', function (array $invoice, string $request, array $answer) {
+    $stripe = connectStripe()->respond($request, $answer);
+    defaultFund();
+
+    stripeSends('invoice.paid', StripeEvents::invoice(['payment_settings' => ['payment_method_types' => null], ...$invoice]))
+        ->assertJson(['status' => 'processed']);
+
+    expect(Gift::query()->sole()->payment_method)->toBe(PaymentMethod::Ach)
+        ->and($stripe->sent())->toBe([$request]);
+})->with([
+    'a charge, in the shape earlier API versions send' => [
+        ['payment_intent' => 'pi_5', 'charge' => 'ch_5'],
+        'GET /v1/charges/ch_5',
+        StripeEvents::charge(['id' => 'ch_5', 'payment_method_details' => ['type' => 'us_bank_account']]),
+    ],
+    'a payment intent, among the payments it lists' => [
+        ['payments' => ['object' => 'list', 'data' => [['id' => 'inpay_1', 'payment' => ['type' => 'payment_intent', 'payment_intent' => 'pi_5']]]]],
+        'GET /v1/payment_intents/pi_5',
+        StripeEvents::paymentIntent([
+            'id' => 'pi_5',
+            'latest_charge' => StripeEvents::charge(['payment_method_details' => ['type' => 'us_bank_account']]),
+        ]),
+    ],
+]);
+
+it('keeps to the method of the plan when Stripe has no charge to show for an invoice', function (Closure $arrange, PaymentMethod $expected) {
+    $stripe = connectStripe()->respondWithList('GET /v1/invoice_payments');
+    $arrange();
+
+    stripeSends('invoice.paid', StripeEvents::invoice(['payment_settings' => ['payment_method_types' => null]]))
+        ->assertJson(['status' => 'processed']);
+
+    expect(Gift::query()->sole()->payment_method)->toBe($expected)
+        ->and(RecurringPlan::query()->sole()->payment_method)->toBe($expected)
+        ->and($stripe->sent())->toBe(['GET /v1/invoice_payments']);
+})->with([
+    'a plan paid by bank debit' => [fn () => adasPlan(['payment_method' => PaymentMethod::Ach]), PaymentMethod::Ach],
+    'a new plan, taken for a card' => [fn () => defaultFund(), PaymentMethod::Card],
+]);
 
 it('records nothing for an invoice that is not a paid subscription charge', function (array $invoice, string $reason) {
     connectStripe();

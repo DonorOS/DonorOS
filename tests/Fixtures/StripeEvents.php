@@ -46,7 +46,8 @@ final class StripeEvents
     }
 
     /**
-     * A Checkout session for a one-time payment of $50.00 by card, paid.
+     * A Checkout session for a one-time payment of $50.00, paid. It takes a
+     * card and nothing else.
      *
      * @param  array<string, mixed>  $fields
      * @return array<string, mixed>
@@ -121,7 +122,8 @@ final class StripeEvents
     }
 
     /**
-     * A paid invoice of $25.00 for one month of subscription sub_1.
+     * A paid invoice of $25.00 for one month of subscription sub_1, which
+     * takes a card and nothing else.
      *
      * @param  array<string, mixed>  $fields
      * @return array<string, mixed>
@@ -145,7 +147,7 @@ final class StripeEvents
                 'type' => 'subscription_details',
                 'subscription_details' => ['subscription' => 'sub_1', 'metadata' => []],
             ],
-            'payment_settings' => ['payment_method_types' => null],
+            'payment_settings' => ['payment_method_types' => ['card']],
             'lines' => [
                 'object' => 'list',
                 'data' => [[
