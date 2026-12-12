@@ -1,0 +1,73 @@
+# DonorOS on a single server: the application, a queue worker, and PostgreSQL.
+#
+# Sessions, cache, and queues use the database, so no other services are
+# needed. APP_KEY and DB_PASSWORD are read from .env; see .env.example.
+
+x-donoros: &donoros
+    image: donoros:local
+    restart: unless-stopped
+    environment: &donoros-environment
+        APP_NAME: DonorOS
+        APP_ENV: production
+        APP_DEBUG: "false"
+        APP_KEY: ${APP_KEY:?Set APP_KEY in .env}
+        APP_URL: ${APP_URL:-http://localhost:8000}
+        LOG_CHANNEL: stderr
+        DB_CONNECTION: pgsql
+        DB_HOST: db
+        DB_PORT: 5432
+        DB_DATABASE: donoros
+        DB_USERNAME: donoros
+        DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+        SESSION_DRIVER: database
+        CACHE_STORE: database
+        QUEUE_CONNECTION: database
+
+services:
+    app:
+        <<: *donoros
+        build: .
+        ports:
+            - "${APP_PORT:-8000}:8080"
+        volumes:
+            - storage:/var/www/html/storage/app
+        depends_on:
+            db:
+                condition: service_healthy
+
+    queue:
+        <<: *donoros
+        # Uses the image built by the app service.
+        pull_policy: never
+        command: ["php", "artisan", "queue:work", "--tries=3", "--max-time=3600"]
+        environment:
+            <<: *donoros-environment
+            # The app container runs migrations and builds the caches.
+            AUTORUN_ENABLED: "false"
+        healthcheck:
+            test: ["CMD", "healthcheck-queue"]
+            start_period: 10s
+        volumes:
+            - storage:/var/www/html/storage/app
+        depends_on:
+            app:
+                condition: service_healthy
+
+    db:
+        image: postgres:16-alpine
+        restart: unless-stopped
+        environment:
+            POSTGRES_DB: donoros
+            POSTGRES_USER: donoros
+            POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+        volumes:
+            - database:/var/lib/postgresql/data
+        healthcheck:
+            test: ["CMD-SHELL", "pg_isready --username donoros --dbname donoros"]
+            interval: 5s
+            timeout: 5s
+            retries: 10
+
+volumes:
+    database:
+    storage:

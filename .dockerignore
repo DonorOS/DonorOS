@@ -1,0 +1,40 @@
+# Version control and tooling
+.git
+.github
+.claude
+.ai
+.mcp.json
+boost.json
+
+# Local environment and secrets
+.env
+.env.*
+
+# Dependencies and build output, recreated inside the image
+node_modules
+vendor
+public/build
+public/hot
+public/storage
+public/css/filament
+public/js/filament
+public/fonts/filament
+bootstrap/cache/*.php
+
+# Local runtime state
+database/*.sqlite*
+storage/app/*
+storage/framework/cache/data/*
+storage/framework/sessions/*
+storage/framework/views/*
+storage/logs/*
+storage/pail
+
+# Not needed at runtime
+tests
+phpunit.xml
+phpstan.neon
+pint.json
+Dockerfile
+docker-compose.yml
+*.md

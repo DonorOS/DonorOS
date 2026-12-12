@@ -1,0 +1,69 @@
+@import '../../../../vendor/filament/filament/resources/css/theme.css';
+
+@source '../../../../app/Filament/**/*';
+@source '../../../../resources/views/filament/**/*';
+
+/*
+ * Design tokens
+ *
+ * The primary (forest green) and gray (cool gray) scales are registered in
+ * AppPanelProvider and reach CSS as --primary-* and --gray-*. The tokens below
+ * name the surfaces and borders built from those scales. Reference the tokens,
+ * not individual shades, so light and dark mode stay in step.
+ */
+:root {
+    --canvas: var(--color-white); /* content workspace */
+    --rail: var(--gray-50); /* left navigation rail */
+    --hairline: var(--gray-200); /* 1px borders and dividers */
+}
+
+:root.dark {
+    --canvas: var(--gray-900);
+    --rail: var(--gray-950);
+    --hairline: color-mix(in oklab, var(--color-white) 10%, transparent);
+}
+
+/* Expose the tokens as utilities: bg-canvas, bg-rail, border-hairline, ring-hairline. */
+@theme inline {
+    --color-canvas: var(--canvas);
+    --color-rail: var(--rail);
+    --color-hairline: var(--hairline);
+}
+
+/* Workspace */
+.fi-body {
+    @apply bg-canvas;
+}
+
+/* Navigation rail */
+.fi-sidebar {
+    @apply border-hairline bg-rail border-e;
+}
+
+.fi-topbar,
+.fi-body-has-topbar .fi-sidebar-header {
+    @apply border-hairline bg-canvas border-b shadow-none ring-0;
+}
+
+/* Cards are flat: a hairline outline on the canvas, no drop shadow. */
+.fi-section:not(.fi-section-not-contained):not(.fi-aside),
+.fi-section.fi-aside > .fi-section-content-ctn,
+.fi-ta-ctn,
+.fi-wi-stats-overview-stat,
+.fi-empty-state:not(.fi-empty-state-not-contained),
+.fi-simple-main {
+    @apply ring-hairline bg-canvas shadow-none;
+}
+
+/*
+ * Figures
+ *
+ * Filament sets tabular numerals on numeric and money columns, entries, and
+ * stats. Numeric inputs get the same treatment so amounts align while typing.
+ * Use the tabular-nums utility anywhere else that figures are compared.
+ */
+.fi-input[type='number'],
+.fi-input[inputmode='decimal'],
+.fi-input[inputmode='numeric'] {
+    @apply tabular-nums;
+}
