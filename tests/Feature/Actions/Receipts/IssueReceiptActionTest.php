@@ -177,6 +177,21 @@ it('keeps an issued receipt as it was when the donor and the organization change
         ->and(app(ReceiptRenderService::class)->pdf($later->body_html))->toStartWith('%PDF-');
 });
 
+it('states the tax status in the organization\'s own wording, on the document and in its PDF', function () {
+    organizationReadyForReceipts(
+        receipt_tax_status: '{legal_name} is a social welfare organization under Section 501(c)(4) of the Internal Revenue Code. EIN {ein}.',
+    );
+    $document = app(ReceiptDocumentService::class)->forGift(recordGift(Constituent::factory()->create(), 10_000));
+
+    $receipt = app(IssueReceiptAction::class)->handle($document, DeliveryMethod::PdfPrint);
+
+    $sentence = 'Riverbend Community Fund, Inc. is a social welfare organization under Section 501(c)(4) of the Internal Revenue Code. EIN 12-3456789.';
+
+    expect($receipt->snapshot['statements']['tax_status'])->toBe($sentence)
+        ->and($receipt->body_html)->toContain($sentence)->not->toContain('501(c)(3)')
+        ->and(pdfText(app(ReceiptRenderService::class)->pdf($receipt->body_html)))->toContain($sentence)->not->toContain('501(c)(3)');
+});
+
 it('states what the donor received in return', function (array $gift, array $settings, array $expected, array $absent) {
     organizationReadyForReceipts(...$settings);
     $document = app(ReceiptDocumentService::class)->forGift(recordGift(Constituent::factory()->create(), ...$gift));
@@ -215,6 +230,12 @@ it('states what the donor received in return', function (array $gift, array $set
         [],
         ['Of this contribution of $250.00, $200.00 is tax-deductible.'],
         ['No goods or services were provided'],
+    ],
+    'a deductible amount set below the gift, whatever the organization\'s own wording says' => [
+        [25_000, 'taxDeductibleCents' => 20_000],
+        ['receipt_disclosure' => 'You received no goods or services for this gift.'],
+        ['Of this contribution of $250.00, $200.00 is tax-deductible.'],
+        ['You received no goods or services for this gift.', 'No goods or services were provided'],
     ],
     'a non-cash gift, described without a value' => [
         [500_000, 'paymentMethod' => PaymentMethod::Stock, 'assetDescription' => '40 shares of Northfield common stock'],

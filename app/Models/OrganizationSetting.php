@@ -29,6 +29,7 @@ use Illuminate\Support\Carbon;
  * @property string $country
  * @property string|null $contact_email
  * @property string|null $contact_phone
+ * @property string $receipt_tax_status
  * @property string|null $receipt_disclosure
  * @property string|null $signer_name
  * @property string|null $signer_title
@@ -49,11 +50,24 @@ class OrganizationSetting extends Model
      */
     public const int SINGLETON_ID = 1;
 
+    /**
+     * How a receipt states the organization's tax status until the
+     * organization writes its own: the wording for a 501(c)(3) public
+     * charity in the United States.
+     */
+    public const string STANDARD_TAX_STATUS = '{legal_name} is exempt from federal income tax under Section 501(c)(3) of the Internal Revenue Code. EIN {ein}.';
+
+    /**
+     * What the tax status wording may ask a receipt to fill in.
+     */
+    public const array TAX_STATUS_PLACEHOLDERS = ['{legal_name}', '{ein}'];
+
     /** @var array<string, mixed> */
     protected $attributes = [
         'fiscal_year_start_month' => 1,
         'currency' => 'USD',
         'country' => 'US',
+        'receipt_tax_status' => self::STANDARD_TAX_STATUS,
     ];
 
     /**
@@ -71,6 +85,18 @@ class OrganizationSetting extends Model
     public function formattedEin(): ?string
     {
         return $this->ein === null ? null : substr($this->ein, 0, 2).'-'.substr($this->ein, 2);
+    }
+
+    /**
+     * The organization's tax status as a receipt states it: its own
+     * wording, with the legal name and the EIN filled in.
+     */
+    public function taxStatusStatement(): string
+    {
+        return strtr($this->receipt_tax_status, [
+            '{legal_name}' => (string) $this->legal_name,
+            '{ein}' => (string) $this->formattedEin(),
+        ]);
     }
 
     /**

@@ -17,6 +17,7 @@ use App\Exceptions\InvariantViolationException;
 use App\Filament\Forms\MoneyInput;
 use App\Models\Campaign;
 use App\Models\Fund;
+use App\Models\OrganizationSetting;
 use App\Models\PaymentWebhookEvent;
 use App\Services\Organization\OrganizationSettingsService;
 use App\Services\Payments\PaymentActivityService;
@@ -82,6 +83,7 @@ final class Settings extends Page
             'contact_phone' => $current->contact_phone,
             'signer_name' => $current->signer_name,
             'signer_title' => $current->signer_title,
+            'receipt_tax_status' => $current->receipt_tax_status,
             'receipt_disclosure' => $current->receipt_disclosure,
             'receipt_closing' => $current->receipt_closing,
         ]);
@@ -166,6 +168,12 @@ final class Settings extends Page
                         TextInput::make('signer_title')
                             ->label('Title')
                             ->maxLength(255),
+                        Textarea::make('receipt_tax_status')
+                            ->label('Tax status')
+                            ->helperText('Printed on every receipt. {legal_name} and {ein} are filled in from the fields above. Leave blank to go back to the standard sentence for a 501(c)(3).')
+                            ->rows(3)
+                            ->maxLength(1000)
+                            ->columnSpanFull(),
                         Textarea::make('receipt_disclosure')
                             ->label('Statement when nothing was received in return')
                             ->placeholder(ReceiptRenderService::NO_BENEFITS_SINGLE)
@@ -310,7 +318,7 @@ final class Settings extends Page
         $text = fn (string $key): ?string => filled($data[$key] ?? null) ? (string) $data[$key] : null;
 
         try {
-            DB::transaction(function () use ($data, $text, $update, $updateReceipts): void {
+            $saved = DB::transaction(function () use ($data, $text, $update, $updateReceipts): OrganizationSetting {
                 $update->handle(
                     (string) ($data['name'] ?? ''),
                     (int) ($data['fiscal_year_start_month'] ?? 1),
@@ -318,7 +326,7 @@ final class Settings extends Page
                     blank($data['default_fund_id'] ?? null) ? null : Fund::query()->whereKey($data['default_fund_id'])->firstOrFail(),
                 );
 
-                $updateReceipts->handle(new ReceiptSettingsData(
+                return $updateReceipts->handle(new ReceiptSettingsData(
                     legalName: $text('legal_name'),
                     ein: $text('ein'),
                     addressLine1: $text('address_line1'),
@@ -328,6 +336,7 @@ final class Settings extends Page
                     postalCode: $text('postal_code'),
                     contactEmail: $text('contact_email'),
                     contactPhone: $text('contact_phone'),
+                    taxStatus: $text('receipt_tax_status'),
                     disclosure: $text('receipt_disclosure'),
                     signerName: $text('signer_name'),
                     signerTitle: $text('signer_title'),
@@ -339,6 +348,9 @@ final class Settings extends Page
 
             return;
         }
+
+        // Wording left blank went back to the standard sentence, so show it.
+        $this->data['receipt_tax_status'] = $saved->receipt_tax_status;
 
         Notification::make()->success()->title('Settings saved')->send();
     }

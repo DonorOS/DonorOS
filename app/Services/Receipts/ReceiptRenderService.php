@@ -136,17 +136,16 @@ final class ReceiptRenderService
     }
 
     /**
-     * The tax wording: who the organization is, what the donor received in
-     * return, and how a non-cash gift is described.
+     * The tax wording: the organization's tax status in its own words, what
+     * the donor received in return, and how a non-cash gift is described.
+     * The snapshot keeps each sentence as it read on the day of issue.
      *
      * @return array{tax_status: string|null, goods_and_services: string, non_cash: string|null}
      */
     private function statements(ReceiptDocument $document, OrganizationSetting $organization): array
     {
         return [
-            'tax_status' => $organization->isReadyForReceipts()
-                ? "{$organization->legal_name} is exempt from federal income tax under Section 501(c)(3) of the Internal Revenue Code. EIN {$organization->formattedEin()}."
-                : null,
+            'tax_status' => $organization->isReadyForReceipts() ? $organization->taxStatusStatement() : null,
             'goods_and_services' => $this->goodsAndServices($document, $organization),
             'non_cash' => $document->hasNonCash
                 ? 'A non-cash contribution is described without a stated value. The donor is responsible for determining the value of donated property.'

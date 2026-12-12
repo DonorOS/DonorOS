@@ -952,16 +952,19 @@ Two identifiers stay on their own rows as typed columns: `gifts.processor_paymen
 | `country` | `char(2)` | no | `US` | ISO 3166-1 alpha-2 |
 | `contact_email` | `varchar(255)` | yes | | Printed on receipts for a donor's questions |
 | `contact_phone` | `varchar(32)` | yes | | |
+| `receipt_tax_status` | `text` | no | The standard sentence | The sentence that states the organization's tax status. `{legal_name}` and `{ein}` are filled in when a receipt is issued |
 | `receipt_disclosure` | `text` | yes | | The statement about goods and services. Null uses the standard wording |
 | `signer_name`, `signer_title` | `varchar(255)` | yes | | Who signs a receipt |
 | `receipt_closing` | `text` | yes | | A closing note printed on every receipt |
 | `created_at`, `updated_at` | `timestamptz` | yes | | |
 
-- Checks: `id = 1`; the month is from 1 to 12; the currency is three letters in upper case; the goal is null or greater than zero; the EIN is null or nine digits; the country is two letters in upper case.
+- Checks: `id = 1`; the month is from 1 to 12; the currency is three letters in upper case; the goal is null or greater than zero; the EIN is null or nine digits; the country is two letters in upper case; the tax status is not blank.
 
 One database holds one organization (decision 5), so its settings are one row. The check on `id` keeps it to one. Until the row is saved, the application reads defaults: the application's name, a fiscal year that starts in January, and no goal. Dashboards and pinned views measure "this year" as the fiscal year these settings describe.
 
-A receipt copies the organization's details into its snapshot when it is issued, so a later change to these settings alters no receipt already sent. Credentials are not settings: a gateway's keys stay in the environment and are never stored in the database.
+The tax status starts as the standard sentence for a 501(c)(3) public charity in the United States, and is the organization's to change. Saved blank, it returns to that sentence. It may ask for the legal name and the EIN to be filled in, and for nothing else.
+
+A receipt copies the organization's details into its snapshot when it is issued, the tax status as the sentence then read, so a later change to these settings alters no receipt already sent. Credentials are not settings: a gateway's keys stay in the environment and are never stored in the database.
 
 ## 6. Gateway payments and webhook events
 
@@ -1218,7 +1221,7 @@ These belong to version 1 or soon after, and each needs its own design. None req
 - Relationships between two people outside a household.
 - Deliverability of contact points: bounced email, returned mail, and seasonal date ranges for addresses.
 - A history of each attempt to charge a recurring plan, with the gateway's decline code.
-- Receipt wording for organizations that are not 501(c)(3) public charities, and for donors outside the United States.
+- Receipts from an organization that has no EIN, and receipt wording for donors outside the United States.
 - Name search indexes.
 
 ## Decisions
@@ -1285,4 +1288,5 @@ Changes made to the accepted design after it was implemented. The sections above
 | 2026-12-12 | Added the organization's legal name, EIN, address, contact details, receipt wording, signer, and default fund to `organization_settings`. | A receipt must state who the organization is, and a gift that names no fund needs somewhere to go. |
 | 2026-12-12 | A receipt is rendered by the action that issues it and is refused without a legal name and an EIN. One receipt is in force for a gift, and one statement for a recipient and period. Added `receipt_run_id`, `emailed_to`, and `emailed_at` to `receipts`, and the `receipt_runs` table. | Receipts are issued in bulk on the queue, a run must be safe to start again, and staff need to see what was sent and what was held back. |
 | 2026-12-12 | Added `payment_webhook_events` and section 6. | A gateway delivers an event more than once. Recording each under its identifier before it is applied keeps the ledger to one gift for each payment. |
+| 2026-12-12 | Added `receipt_tax_status` to `organization_settings`. | An organization that is not a 501(c)(3) public charity states its tax status in its own words. The default is the sentence receipts carried before. |
 | 2026-12-12 | A gateway payment's method is read from the charge that settled it. | A checkout or an invoice that allows a card and a bank debit does not say which was used. |

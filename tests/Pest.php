@@ -115,6 +115,30 @@ function expectDatabaseToRefuse(Closure $statement, ?string $because = null, str
 }
 
 /**
+ * The words on the pages of a PDF that dompdf made, line after line, which
+ * is enough to say whether a sentence was printed. dompdf writes the text
+ * of an embedded font as UTF-16.
+ */
+function pdfText(string $pdf): string
+{
+    preg_match_all('~/Filter\s*/FlateDecode.*?>>\s*stream\r?\n(.*?)\r?\nendstream~s', $pdf, $streams);
+
+    $lines = [];
+
+    foreach ($streams[1] as $stream) {
+        preg_match_all('~\[\(((?:\\\\.|[^\\\\)])*)\)\] TJ~s', (string) gzuncompress($stream), $shown);
+
+        foreach ($shown[1] as $line) {
+            $line = strtr($line, ['\\\\' => '\\', '\\(' => '(', '\\)' => ')', '\\r' => "\r"]);
+
+            $lines[] = trim(str_contains($line, "\0") ? mb_convert_encoding($line, 'UTF-8', 'UTF-16BE') : $line);
+        }
+    }
+
+    return implode(' ', $lines);
+}
+
+/**
  * Connect Stripe in test mode, with the signing secret the test events are
  * signed with. The stand-in for Stripe's API is returned, so that a test
  * can prepare what Stripe answers.

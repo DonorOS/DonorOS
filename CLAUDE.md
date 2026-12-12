@@ -54,7 +54,7 @@ The suite runs on SQLite by default. A change to a migration, a query, or the le
 - **Delivery.** `ReceiptDeliveryService` decides how a receipt reaches its recipient. A constituent who has asked for no email is never emailed, and one who has asked for no mail is never printed for. A recipient who can be reached neither way is held back with the reason.
 - **Receipt runs.** Bulk receipts are issued on the queue. `StartReceiptRunAction` records the run and dispatches its job after the transaction commits. The run issues each receipt in its own transaction, passes over what already has a receipt in force, and so can be started again.
 - **Archiving.** Records leave use by setting `archived_at` through `ArchiveRecordAction`, never by `SoftDeletes`. `active()` scopes leave archived records out of choices for new work. Reports and totals keep them.
-- **Organization settings.** One row holds the organization's name, the month its fiscal year starts, its annual goal, its default fund, and the legal identity its receipts state. Read it through `OrganizationSettingsService`, which also gives the fiscal year as a `Period`. "This year" on a dashboard or report means the fiscal year.
+- **Organization settings.** One row holds the organization's name, the month its fiscal year starts, its annual goal, its default fund, and the legal identity and tax status its receipts state. Read it through `OrganizationSettingsService`, which also gives the fiscal year as a `Period`. "This year" on a dashboard or report means the fiscal year.
 - **Morph map.** Polymorphic rows store the aliases enforced in `AppServiceProvider`: `constituent`, `household`, `gift`, and `user`. Add an alias there before a model is used in a polymorphic relation.
 
 ## Giving totals

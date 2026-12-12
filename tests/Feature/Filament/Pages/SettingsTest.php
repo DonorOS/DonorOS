@@ -24,6 +24,7 @@ it('starts from the defaults until settings are saved', function () {
         'name' => config('app.name'),
         'fiscal_year_start_month' => 1,
         'annual_goal' => null,
+        'receipt_tax_status' => OrganizationSetting::STANDARD_TAX_STATUS,
     ]);
 });
 
@@ -123,6 +124,7 @@ it('saves what receipts say about the organization, and the default fund', funct
             'contact_phone' => '(513) 555-0100',
             'signer_name' => 'Jordan Ellis',
             'signer_title' => 'Executive Director',
+            'receipt_tax_status' => '{legal_name} is a church exempt from federal income tax. EIN {ein}.',
             'receipt_closing' => 'With thanks for all you make possible.',
         ])
         ->call('save')
@@ -141,11 +143,25 @@ it('saves what receipts say about the organization, and the default fund', funct
         'postal_code' => '45202',
         'contact_email' => 'giving@riverbend.example',
         'contact_phone' => '(513) 555-0100',
+        'receipt_tax_status' => '{legal_name} is a church exempt from federal income tax. EIN {ein}.',
         'receipt_disclosure' => null,
         'signer_name' => 'Jordan Ellis',
         'signer_title' => 'Executive Director',
         'receipt_closing' => 'With thanks for all you make possible.',
     ]);
+});
+
+it('goes back to the standard tax status when the wording is cleared, and shows it', function () {
+    organizationReadyForReceipts(receipt_tax_status: '{legal_name} is a registered charity, number 1187654.');
+
+    openSettings()
+        ->assertSchemaStateSet(['receipt_tax_status' => '{legal_name} is a registered charity, number 1187654.'])
+        ->fillForm(['receipt_tax_status' => ''])
+        ->call('save')
+        ->assertNotified('Settings saved')
+        ->assertSchemaStateSet(['receipt_tax_status' => OrganizationSetting::STANDARD_TAX_STATUS]);
+
+    $this->assertDatabaseHas('organization_settings', ['receipt_tax_status' => OrganizationSetting::STANDARD_TAX_STATUS]);
 });
 
 it('refuses an EIN that does not have nine digits', function () {

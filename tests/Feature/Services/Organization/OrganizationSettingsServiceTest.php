@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Models\OrganizationSetting;
 use App\Services\Organization\OrganizationSettingsService;
+use Illuminate\Support\Facades\DB;
 
 it('falls back to defaults until settings are saved', function () {
     $settings = app(OrganizationSettingsService::class)->current();
@@ -12,7 +13,20 @@ it('falls back to defaults until settings are saved', function () {
         ->and($settings->name)->toBe(config('app.name'))
         ->and($settings->fiscal_year_start_month)->toBe(1)
         ->and($settings->annual_goal_cents)->toBeNull()
+        ->and($settings->receipt_tax_status)->toBe(OrganizationSetting::STANDARD_TAX_STATUS)
         ->and(app(OrganizationSettingsService::class)->currency())->toBe('USD');
+});
+
+it('gives settings saved before the tax status could be worded the standard sentence', function () {
+    DB::table('organization_settings')->insert([
+        'id' => OrganizationSetting::SINGLETON_ID,
+        'name' => 'Riverbend Community Fund',
+        'legal_name' => 'Riverbend Community Fund, Inc.',
+        'ein' => '123456789',
+    ]);
+
+    expect(app(OrganizationSettingsService::class)->current()->taxStatusStatement())
+        ->toBe('Riverbend Community Fund, Inc. is exempt from federal income tax under Section 501(c)(3) of the Internal Revenue Code. EIN 12-3456789.');
 });
 
 it('follows the calendar year when the fiscal year starts in January', function () {

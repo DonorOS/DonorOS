@@ -11,6 +11,7 @@ final readonly class ReceiptSettingsData
 {
     /**
      * @param  string|null  $ein  The employer identification number, with or without its hyphen.
+     * @param  string|null  $taxStatus  The sentence that states the organization's tax status, which may ask for `{legal_name}` and `{ein}` to be filled in. Null means the standard sentence for a 501(c)(3).
      * @param  string|null  $disclosure  The sentence a receipt carries when the donor received nothing in return. Null means the standard sentence.
      */
     public function __construct(
@@ -24,6 +25,7 @@ final readonly class ReceiptSettingsData
         public string $country = 'US',
         public ?string $contactEmail = null,
         public ?string $contactPhone = null,
+        public ?string $taxStatus = null,
         public ?string $disclosure = null,
         public ?string $signerName = null,
         public ?string $signerTitle = null,

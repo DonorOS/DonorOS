@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Actions\Organization\Data\ReceiptSettingsData;
+use App\Actions\Organization\UpdateReceiptSettingsAction;
 use App\Actions\Receipts\IssueReceiptAction;
 use App\Actions\Receipts\VoidReceiptAction;
 use App\Enums\DeliveryMethod;
@@ -49,6 +51,33 @@ it('serves an issued receipt as a PDF', function () {
         ->assertHeader('Content-Type', 'application/pdf')
         ->assertHeader('Content-Disposition', 'attachment; filename="receipt-000001.pdf"');
     expect($response->getContent())->toStartWith('%PDF-');
+});
+
+it('serves a receipt with the tax status it was issued with, after the wording has changed', function () {
+    $staff = User::factory()->create();
+    $earlier = issuedReceipt();
+
+    app(UpdateReceiptSettingsAction::class)->handle(new ReceiptSettingsData(
+        legalName: 'Riverbend Community Fund, Inc.',
+        ein: '12-3456789',
+        taxStatus: '{legal_name} is a registered charity in England and Wales, number 1187654.',
+    ));
+
+    $later = issuedReceipt();
+    $download = fn (Receipt $receipt): string => pdfText(
+        (string) $this->actingAs($staff)->get(route('filament.app.receipts.pdf', $receipt))->assertOk()->getContent(),
+    );
+
+    expect($earlier->refresh()->snapshot['statements']['tax_status'])
+        ->toBe('Riverbend Community Fund, Inc. is exempt from federal income tax under Section 501(c)(3) of the Internal Revenue Code. EIN 12-3456789.')
+        ->and($download($earlier))
+        ->toContain('Riverbend Community Fund, Inc. is exempt from federal income tax under Section 501(c)(3) of the Internal Revenue Code. EIN 12-3456789.')
+        ->not->toContain('registered charity')
+        ->and($later->snapshot['statements']['tax_status'])
+        ->toBe('Riverbend Community Fund, Inc. is a registered charity in England and Wales, number 1187654.')
+        ->and($download($later))
+        ->toContain('Riverbend Community Fund, Inc. is a registered charity in England and Wales, number 1187654.')
+        ->not->toContain('501(c)(3)');
 });
 
 it('still serves a voided receipt, which stays on record', function () {

@@ -141,6 +141,7 @@ it('refuses a row that breaks a rule of the schema', function (string $constrain
     'an EIN written with its hyphen' => ['organization_settings_ein_format', fn () => OrganizationSetting::factory()->create(['ein' => '12-345678'])],
     'an EIN of eight digits' => ['organization_settings_ein_format', fn () => OrganizationSetting::factory()->create(['ein' => '12345678'])],
     'an organization country in lower case' => ['organization_settings_country_format', fn () => OrganizationSetting::factory()->create(['country' => 'us'])],
+    'a tax status with nothing in it' => ['organization_settings_receipt_tax_status_not_blank', fn () => OrganizationSetting::factory()->create(['receipt_tax_status' => '  '])],
     'a batch run of receipts with no batch' => ['receipt_runs_subject', fn () => ReceiptRun::factory()->create(['type' => ReceiptRunType::Batch])],
     'a run of statements with no year' => ['receipt_runs_subject', fn () => ReceiptRun::factory()->create(['type' => ReceiptRunType::AnnualStatements])],
     'a run of unacknowledged gifts with a year' => ['receipt_runs_subject', fn () => ReceiptRun::factory()->create(['tax_year' => 2026])],
