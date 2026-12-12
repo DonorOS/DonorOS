@@ -40,7 +40,7 @@ it('refuses a row that breaks a rule of the schema', function (string $constrain
     'a giving page at an address with capitals' => ['giving_pages_slug_format', fn () => GivingPage::factory()->create(['slug' => 'Spring-Appeal'])],
     'a giving page at an address that ends in a hyphen' => ['giving_pages_slug_format', fn () => GivingPage::factory()->create(['slug' => 'spring-'])],
     'a default giving page that is a draft' => ['giving_pages_default_is_public', fn () => GivingPage::factory()->unpublished()->create(['is_default' => true])],
-    'a default giving page that is archived' => ['giving_pages_default_is_public', fn () => GivingPage::factory()->default()->archived()->create()],
+    'a default giving page that is archived' => ['giving_pages_default_is_public', fn () => GivingPage::factory()->create(['is_default' => true, 'archived_at' => now()])],
     'an individual with no household' => ['constituents_type_shape', fn () => Constituent::factory()->create(['household_id' => null, 'household_role' => null])],
     'an individual with no name' => ['constituents_type_shape', fn () => Constituent::factory()->create(['first_name' => null, 'last_name' => null])],
     'an organization in a household' => ['constituents_type_shape', fn () => Constituent::factory()->organization()->create([

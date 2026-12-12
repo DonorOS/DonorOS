@@ -3,7 +3,6 @@
 
 @source '../views/components/public/**/*';
 @source '../views/public/**/*';
-@source '../views/livewire/setup.blade.php';
 
 /*
  * The pages outside the workspace: first-run setup, an invitation, and the

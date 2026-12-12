@@ -170,7 +170,8 @@ describe('matching columns', function () {
             ->fillForm(['date_order' => 'dmy', 'default_fund_id' => $annual->id, 'default_payment_method' => 'check', 'mark_acknowledged' => false])
             ->call('check');
 
-        expect($run->refresh()->options)->toBe([
+        // A database is free to keep the keys in an order of its own.
+        expect(collect($run->refresh()->options)->sortKeys()->all())->toBe([
             'date_order' => 'dmy',
             'default_fund_id' => $annual->id,
             'default_payment_method' => PaymentMethod::Check->value,
