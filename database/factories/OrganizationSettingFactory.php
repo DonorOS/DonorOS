@@ -27,6 +27,26 @@ class OrganizationSettingFactory extends Factory
         ];
     }
 
+    /**
+     * With the legal name and EIN a receipt needs, and a mailing address.
+     */
+    public function readyForReceipts(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'legal_name' => 'Riverbend Community Fund, Inc.',
+            'ein' => '123456789',
+            'address_line1' => '200 Mill Street',
+            'city' => 'Riverbend',
+            'region' => 'OH',
+            'postal_code' => '45202',
+            'country' => 'US',
+            'contact_email' => 'giving@riverbend.example',
+            'contact_phone' => '(513) 555-0100',
+            'signer_name' => 'Jordan Ellis',
+            'signer_title' => 'Executive Director',
+        ]);
+    }
+
     public function fiscalYearStartingIn(int $month): static
     {
         return $this->state(fn (array $attributes) => [

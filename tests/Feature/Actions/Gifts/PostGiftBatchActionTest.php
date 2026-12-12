@@ -100,3 +100,25 @@ it('refuses a batch it cannot post', function (Closure $batch, string $message) 
     'already posted' => [fn () => GiftBatch::factory()->posted()->create(), 'is already posted.'],
     'empty' => [fn () => GiftBatch::factory()->create(), 'has no gifts.'],
 ]);
+
+it('posts a batch that differs from its control totals once the difference is accepted', function () {
+    $batch = GiftBatch::factory()->expecting(3, 45_000)->create();
+    recordGift(Constituent::factory()->create(), 10_000, batch: $batch);
+    recordGift(Constituent::factory()->create(), 15_000, batch: $batch);
+
+    $posted = app(PostGiftBatchAction::class)->handle($batch, acceptVariance: true);
+
+    expect($posted->status)->toBe(GiftBatchStatus::Posted);
+    $this->assertDatabaseHas('gift_batches', ['id' => $batch->id, 'expected_count' => 3, 'expected_total_cents' => 45_000]);
+    $this->assertDatabaseMissing('gifts', ['batch_id' => $batch->id, 'status' => GiftStatus::Draft]);
+    expect(app(RevenueService::class)->total(Period::allTime())->all())->toBe(['USD' => 25_000]);
+});
+
+it('refuses to post an empty batch even when a difference is accepted', function () {
+    $batch = GiftBatch::factory()->expecting(1, 10_000)->create();
+
+    $post = fn () => app(PostGiftBatchAction::class)->handle($batch, acceptVariance: true);
+
+    expect($post)->toThrow(InvariantViolationException::class, "Batch {$batch->id} has no gifts.");
+    $this->assertDatabaseHas('gift_batches', ['id' => $batch->id, 'status' => GiftBatchStatus::Open]);
+});

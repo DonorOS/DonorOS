@@ -260,6 +260,12 @@
                     </ul>
                 @endif
             </section>
+
+            <section class="dos-card flex flex-col gap-3 p-5" aria-labelledby="receipts-heading">
+                <h2 id="receipts-heading" class="dos-eyebrow">Receipts and statements</h2>
+
+                @include('filament.app.receipts.history', ['receipts' => $receipts])
+            </section>
         </aside>
 
         {{-- Timeline --}}

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Organization;
 
 use App\Exceptions\InvariantViolationException;
+use App\Models\Fund;
 use App\Models\OrganizationSetting;
 use App\Services\Organization\OrganizationSettingsService;
 use Illuminate\Support\Facades\DB;
@@ -22,10 +23,11 @@ final class UpdateOrganizationSettingsAction
     /**
      * @param  int  $fiscalYearStartMonth  1 for January through 12 for December.
      * @param  int|null  $annualGoalCents  In the base currency. Null means no goal is set.
+     * @param  Fund|null  $defaultFund  The fund a gift takes when nothing names one. Null means none is set.
      *
      * @throws InvariantViolationException
      */
-    public function handle(string $name, int $fiscalYearStartMonth, ?int $annualGoalCents): OrganizationSetting
+    public function handle(string $name, int $fiscalYearStartMonth, ?int $annualGoalCents, ?Fund $defaultFund = null): OrganizationSetting
     {
         if (blank($name)) {
             throw new InvariantViolationException('The organization needs a name.');
@@ -39,7 +41,11 @@ final class UpdateOrganizationSettingsAction
             throw new InvariantViolationException('The annual goal must be more than zero.');
         }
 
-        $settings = DB::transaction(function () use ($name, $fiscalYearStartMonth, $annualGoalCents): OrganizationSetting {
+        if ($defaultFund?->isArchived()) {
+            throw new InvariantViolationException("{$defaultFund->name} is archived, so it cannot be the default fund.");
+        }
+
+        $settings = DB::transaction(function () use ($name, $fiscalYearStartMonth, $annualGoalCents, $defaultFund): OrganizationSetting {
             $settings = OrganizationSetting::query()->lockForUpdate()->findOrNew(OrganizationSetting::SINGLETON_ID);
 
             // The key is set by hand: there is one row, and its key is fixed.
@@ -48,6 +54,7 @@ final class UpdateOrganizationSettingsAction
                 'name' => trim($name),
                 'fiscal_year_start_month' => $fiscalYearStartMonth,
                 'annual_goal_cents' => $annualGoalCents,
+                'default_fund_id' => $defaultFund?->id,
             ])->save();
 
             return $settings;

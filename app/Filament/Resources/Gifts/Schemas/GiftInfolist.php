@@ -10,15 +10,18 @@ use App\Filament\Resources\Constituents\ConstituentResource;
 use App\Filament\Resources\Gifts\GiftResource;
 use App\Models\Gift;
 use App\Models\SoftCredit;
+use App\Services\Receipts\ReceiptHistoryService;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\RepeatableEntry\TableColumn;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Infolists\Components\ViewEntry;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\FontFamily;
 use Filament\Support\Enums\TextSize;
+use Illuminate\Database\Eloquent\Collection;
 
 /**
  * The detail view of one ledger entry.
@@ -38,6 +41,7 @@ final class GiftInfolist
                 ])->columnSpan(2),
                 Group::make([
                     self::ledger(),
+                    self::receipts(),
                     self::memo(),
                 ])->columnSpan(1),
             ]);
@@ -212,6 +216,21 @@ final class GiftInfolist
                             ->color('primary'),
                         MoneyEntry::make('amount_cents')->label('Amount'),
                     ]),
+            ]);
+    }
+
+    /**
+     * Every receipt that has listed the gift, voided ones included.
+     */
+    private static function receipts(): Section
+    {
+        return Section::make('Receipts')
+            ->visible(fn (Gift $record): bool => $record->receipts->isNotEmpty())
+            ->schema([
+                ViewEntry::make('receipt_history')
+                    ->hiddenLabel()
+                    ->view('filament.app.receipts.history')
+                    ->state(fn (Gift $record): Collection => app(ReceiptHistoryService::class)->forGift($record)),
             ]);
     }
 

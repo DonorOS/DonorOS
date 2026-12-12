@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
@@ -41,11 +42,16 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $voided_at
  * @property string|null $void_reason
  * @property int|null $replaces_receipt_id
+ * @property int|null $receipt_run_id
+ * @property string|null $emailed_to
+ * @property Carbon|null $emailed_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Constituent|null $constituent
  * @property-read Household|null $household
  * @property-read Receipt|null $replaces
+ * @property-read Receipt|null $replacedBy
+ * @property-read ReceiptRun|null $run
  * @property-read Collection<int, Gift> $gifts
  */
 #[Fillable([
@@ -65,6 +71,7 @@ use Illuminate\Support\Carbon;
     'issued_at',
     'issued_by',
     'replaces_receipt_id',
+    'receipt_run_id',
 ])]
 class Receipt extends Model
 {
@@ -108,6 +115,50 @@ class Receipt extends Model
     }
 
     /**
+     * The receipt that corrects this one.
+     *
+     * @return HasOne<Receipt, $this>
+     */
+    public function replacedBy(): HasOne
+    {
+        return $this->hasOne(self::class, 'replaces_receipt_id');
+    }
+
+    /**
+     * The bulk run that issued it, if one did.
+     *
+     * @return BelongsTo<ReceiptRun, $this>
+     */
+    public function run(): BelongsTo
+    {
+        return $this->belongsTo(ReceiptRun::class, 'receipt_run_id');
+    }
+
+    /**
+     * The number as it is written on the document, such as `000123`.
+     */
+    public function formattedNumber(): string
+    {
+        return str_pad((string) $this->receipt_number, 6, '0', STR_PAD_LEFT);
+    }
+
+    /**
+     * The name of the receipt as a PDF file.
+     */
+    public function pdfFilename(): string
+    {
+        return ($this->type === ReceiptType::AnnualStatement ? 'giving-statement-' : 'receipt-').$this->formattedNumber().'.pdf';
+    }
+
+    /**
+     * The tax year an annual statement covers.
+     */
+    public function taxYear(): ?int
+    {
+        return $this->period_start?->year;
+    }
+
+    /**
      * @return BelongsToMany<Gift, $this>
      */
     public function gifts(): BelongsToMany
@@ -131,6 +182,7 @@ class Receipt extends Model
             'snapshot' => 'array',
             'issued_at' => 'datetime',
             'voided_at' => 'datetime',
+            'emailed_at' => 'datetime',
         ];
     }
 }

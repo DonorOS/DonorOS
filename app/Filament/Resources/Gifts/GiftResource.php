@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\Gifts;
 
+use App\Filament\Pages\Receipts;
+use App\Filament\Resources\GiftBatches\GiftBatchResource;
 use App\Filament\Resources\Gifts\Pages\ListGifts;
 use App\Filament\Resources\Gifts\Pages\ViewGift;
 use App\Filament\Resources\Gifts\Schemas\GiftInfolist;
@@ -56,6 +58,21 @@ final class GiftResource extends Resource
     public static function canCreate(): bool
     {
         return false;
+    }
+
+    /**
+     * Batches and receipts are part of Gifts, so their pages keep the
+     * sidebar item lit.
+     *
+     * @return list<string>
+     */
+    public static function getNavigationItemActiveRoutePattern(): array
+    {
+        return [
+            self::getRouteBaseName().'.*',
+            GiftBatchResource::getRouteBaseName().'.*',
+            Receipts::getRouteName(),
+        ];
     }
 
     public static function getPages(): array

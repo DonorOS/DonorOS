@@ -9,13 +9,17 @@ use App\Actions\Constituents\Data\ConstituentData;
 use App\Actions\Gifts\AdjustGiftAction;
 use App\Actions\Gifts\CloseGiftBatchAction;
 use App\Actions\Gifts\Data\DesignationData;
+use App\Actions\Gifts\Data\GiftBatchData;
 use App\Actions\Gifts\Data\GiftData;
 use App\Actions\Gifts\Data\SoftCreditData;
 use App\Actions\Gifts\Data\TributeData;
+use App\Actions\Gifts\ManageGiftBatchAction;
 use App\Actions\Gifts\PostGiftBatchAction;
 use App\Actions\Gifts\RecordGiftAction;
 use App\Actions\Gifts\ReverseGiftAction;
+use App\Actions\Organization\Data\ReceiptSettingsData;
 use App\Actions\Organization\UpdateOrganizationSettingsAction;
+use App\Actions\Organization\UpdateReceiptSettingsAction;
 use App\Actions\Receipts\IssueReceiptAction;
 use App\Enums\AddressType;
 use App\Enums\AffiliationRole;
@@ -215,6 +219,8 @@ class DemoNonprofitSeeder extends Seeder
         private readonly IssueReceiptAction $issueReceipt,
         private readonly ReceiptDocumentService $receiptDocuments,
         private readonly UpdateOrganizationSettingsAction $updateOrganizationSettings,
+        private readonly UpdateReceiptSettingsAction $updateReceiptSettings,
+        private readonly ManageGiftBatchAction $manageGiftBatch,
     ) {}
 
     /**
@@ -229,8 +235,8 @@ class DemoNonprofitSeeder extends Seeder
 
         DB::transaction(function (): void {
             $this->seedStaff();
-            $this->seedOrganization();
             $this->seedFunds();
+            $this->seedOrganization();
             $this->seedCampaigns();
             $this->seedTagsAndCustomFields();
             $this->seedPeople();
@@ -252,12 +258,28 @@ class DemoNonprofitSeeder extends Seeder
     }
 
     /**
-     * The organization's profile: a calendar fiscal year and an annual goal
-     * for the Home page to measure revenue against.
+     * The organization's profile: a calendar fiscal year, an annual goal for
+     * the Home page to measure revenue against, and what its receipts say
+     * about it.
      */
     private function seedOrganization(): void
     {
-        $this->updateOrganizationSettings->handle(self::ORGANIZATION, 1, self::ANNUAL_GOAL_CENTS);
+        $this->updateOrganizationSettings->handle(self::ORGANIZATION, 1, self::ANNUAL_GOAL_CENTS, $this->funds['general']);
+
+        $this->updateReceiptSettings->handle(new ReceiptSettingsData(
+            legalName: self::ORGANIZATION.', Inc.',
+            ein: '12-3456789',
+            addressLine1: '200 Mill Street',
+            addressLine2: 'Suite 3',
+            city: 'Riverbend',
+            region: 'OH',
+            postalCode: '45202',
+            contactEmail: 'giving@example.org',
+            contactPhone: '(513) 555-0100',
+            signerName: 'Jordan Ellis',
+            signerTitle: 'Executive Director',
+            closing: 'Your support keeps our programs open to every family in the valley. Thank you.',
+        ));
     }
 
     /**
@@ -1162,12 +1184,13 @@ class DemoNonprofitSeeder extends Seeder
     {
         $totalCents = array_sum(array_map(fn (array $entry): int => $entry[1]->amountCents, $entries));
 
-        $batch = $this->at($this->moment($entries[0][0]), fn (): GiftBatch => GiftBatch::create([
-            'name' => $name,
-            'expected_count' => count($entries) + $missingCount,
-            'expected_total_cents' => $totalCents + $missingCents,
-            'created_by' => $this->staff->id,
-        ]));
+        $batch = $this->at($this->moment($entries[0][0]), fn (): GiftBatch => $this->manageGiftBatch->open(new GiftBatchData(
+            name: $name,
+            depositDate: $entries[count($entries) - 1][0],
+            defaultFund: $this->funds['general'],
+            expectedCount: count($entries) + $missingCount,
+            expectedTotalCents: $totalCents + $missingCents,
+        ), $this->staff));
 
         foreach ($entries as [, $data]) {
             $this->record($data->with(batch: $batch));
@@ -1335,39 +1358,7 @@ class DemoNonprofitSeeder extends Seeder
             default => DeliveryMethod::Letter,
         };
 
-        $this->at($issuedAt->min($this->now), fn () => $this->issueReceipt->handle($document, $this->receiptBody($document), $delivery, $this->staff));
-    }
-
-    /**
-     * A plain rendering of the receipt, stored as the document that was sent.
-     */
-    private function receiptBody(ReceiptDocument $document): string
-    {
-        $rows = '';
-
-        foreach ($document->lines as $line) {
-            $rows .= sprintf(
-                '<tr><td>%s</td><td>%s</td><td>%s</td></tr>',
-                e($line->giftDate),
-                e($line->isNonCash ? (string) $line->assetDescription : $this->money($line->amountCents, $document->currency)),
-                e($line->isNonCash ? 'Not stated' : $this->money($line->taxDeductibleCents, $document->currency)),
-            );
-        }
-
-        return sprintf(
-            '<p>Dear %s,</p><p>Thank you for your support of %s.</p>'
-            .'<table><thead><tr><th>Date</th><th>Gift</th><th>Tax-deductible</th></tr></thead><tbody>%s</tbody></table>'
-            .'<p>Total tax-deductible amount: %s.</p>',
-            e($document->recipientName),
-            e(self::ORGANIZATION),
-            $rows,
-            e($this->money($document->totalTaxDeductibleCents, $document->currency)),
-        );
-    }
-
-    private function money(int $cents, string $currency): string
-    {
-        return sprintf('%s%s.%02d %s', $cents < 0 ? '-' : '', number_format(intdiv(abs($cents), 100)), abs($cents) % 100, $currency);
+        $this->at($issuedAt->min($this->now), fn () => $this->issueReceipt->handle($document, $delivery, $this->staff));
     }
 
     /**

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Enums\GiftBatchStatus;
 use App\Enums\GiftEntryType;
 use App\Enums\PaymentMethod;
+use App\Enums\ReceiptRunType;
 use App\Enums\ReceiptType;
 use App\Enums\ReversalReason;
 use App\Models\Address;
@@ -19,6 +20,7 @@ use App\Models\Interaction;
 use App\Models\OrganizationSetting;
 use App\Models\Pledge;
 use App\Models\Receipt;
+use App\Models\ReceiptRun;
 use App\Models\RecurringPlan;
 use App\Models\SoftCredit;
 use Illuminate\Support\Facades\DB;
@@ -135,6 +137,15 @@ it('refuses a row that breaks a rule of the schema', function (string $constrain
     'a fiscal year that starts in month thirteen' => ['organization_settings_fiscal_month', fn () => OrganizationSetting::factory()->fiscalYearStartingIn(13)->create()],
     'organization settings with a currency in lower case' => ['organization_settings_currency_format', fn () => OrganizationSetting::factory()->create(['currency' => 'usd'])],
     'an annual goal of zero' => ['organization_settings_goal_positive', fn () => OrganizationSetting::factory()->withGoal(0)->create()],
+    'an EIN written with its hyphen' => ['organization_settings_ein_format', fn () => OrganizationSetting::factory()->create(['ein' => '12-345678'])],
+    'an EIN of eight digits' => ['organization_settings_ein_format', fn () => OrganizationSetting::factory()->create(['ein' => '12345678'])],
+    'an organization country in lower case' => ['organization_settings_country_format', fn () => OrganizationSetting::factory()->create(['country' => 'us'])],
+    'a batch run of receipts with no batch' => ['receipt_runs_subject', fn () => ReceiptRun::factory()->create(['type' => ReceiptRunType::Batch])],
+    'a run of statements with no year' => ['receipt_runs_subject', fn () => ReceiptRun::factory()->create(['type' => ReceiptRunType::AnnualStatements])],
+    'a run of unacknowledged gifts with a year' => ['receipt_runs_subject', fn () => ReceiptRun::factory()->create(['tax_year' => 2026])],
+    'a run with a negative count' => ['receipt_runs_counts_non_negative', fn () => ReceiptRun::factory()->create(['held_count' => -1])],
+    'a receipt emailed to no one' => ['receipts_emailed_pair', fn () => Receipt::factory()->create(['emailed_at' => now()])],
+    'a receipt with an address it was never sent to' => ['receipts_emailed_pair', fn () => Receipt::factory()->create(['emailed_to' => 'ada@example.org'])],
 ]);
 
 it('keeps one row of organization settings', function () {

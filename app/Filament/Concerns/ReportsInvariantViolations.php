@@ -26,15 +26,23 @@ trait ReportsInvariantViolations
         try {
             return $work();
         } catch (InvariantViolationException $exception) {
-            Notification::make()
-                ->danger()
-                ->title('That could not be saved')
-                ->body($exception->getMessage())
-                ->send();
+            $this->refuse($exception);
 
             $action->halt();
 
             throw $exception;
         }
+    }
+
+    /**
+     * Show a refused rule where there is no action modal to keep open.
+     */
+    protected function refuse(InvariantViolationException $exception): void
+    {
+        Notification::make()
+            ->danger()
+            ->title('That could not be saved')
+            ->body($exception->getMessage())
+            ->send();
     }
 }

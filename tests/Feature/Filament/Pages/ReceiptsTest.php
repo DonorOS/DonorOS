@@ -1,0 +1,213 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Actions\Gifts\PostGiftBatchAction;
+use App\Enums\ReceiptRunStatus;
+use App\Enums\ReceiptRunType;
+use App\Filament\Pages\Receipts;
+use App\Mail\ReceiptMail;
+use App\Models\Address;
+use App\Models\Constituent;
+use App\Models\EmailAddress;
+use App\Models\GiftBatch;
+use App\Models\OrganizationSetting;
+use App\Models\ReceiptRun;
+use App\Models\User;
+use App\Services\Organization\OrganizationSettingsService;
+use App\Services\Receipts\ReceiptPreflightService;
+use Illuminate\Support\Facades\Mail;
+use Livewire\Features\SupportTesting\Testable;
+use Livewire\Livewire;
+use Tests\Fixtures\SampleLedger;
+
+/**
+ * The receipts hub, opened by a signed-in member of staff.
+ */
+function openReceipts(?User $staff = null): Testable
+{
+    return Livewire::actingAs($staff ?? User::factory()->create())->test(Receipts::class);
+}
+
+/**
+ * A donor for the hub, by first name, reached the way the test says.
+ *
+ * @param  array<string, mixed>  $consent
+ */
+function hubDonor(string $firstName, ?string $email = null, bool $hasAddress = false, array $consent = []): Constituent
+{
+    $donor = Constituent::factory()->create(['first_name' => $firstName, 'last_name' => 'Okonkwo', ...$consent]);
+
+    if ($email !== null) {
+        EmailAddress::factory()->primary()->create(['constituent_id' => $donor->id, 'email' => $email]);
+    }
+
+    if ($hasAddress) {
+        Address::factory()->primary()->create(['household_id' => $donor->household_id]);
+    }
+
+    return $donor;
+}
+
+beforeEach(function () {
+    $this->travelTo('2026-12-12 10:00:00');
+    organizationReadyForReceipts();
+    Mail::fake();
+});
+
+it('sits under Gifts, beside the ledger and batches', function () {
+    $this->actingAs(User::factory()->create())
+        ->get('/receipts')
+        ->assertOk()
+        ->assertSeeInOrder(['Ledger', 'Batches', 'Receipts', 'Unacknowledged gifts', 'A posted batch', 'Year-end statements', 'Runs']);
+});
+
+it('shows what is waiting for a receipt', function () {
+    recordGift(hubDonor('Amara', 'amara@example.org'), 10_000);
+    recordGift(hubDonor('Bayo', 'bayo@example.org'), 20_000);
+    acknowledge(recordGift(hubDonor('Chidi'), 30_000));
+    $batch = GiftBatch::factory()->create(['name' => 'Monday mail']);
+    recordGift(hubDonor('Dayo'), 40_000, batch: $batch);
+    app(PostGiftBatchAction::class)->handle($batch);
+
+    openReceipts()
+        ->assertSeeInOrder(['Unacknowledged gifts', '3', 'A posted batch', '1', 'Batch with gifts still to receipt', 'No run has been started yet.'])
+        ->assertDontSeeHtml('data-receipt-readiness');
+});
+
+it('says what is missing before receipts can be issued, and starts nothing', function () {
+    OrganizationSetting::query()->update(['ein' => null]);
+    app(OrganizationSettingsService::class)->forget();
+    recordGift(hubDonor('Amara', 'amara@example.org'), 10_000);
+
+    openReceipts()
+        ->assertSeeHtml('data-receipt-readiness')
+        ->callAction('issueUnacknowledged')
+        ->assertNotified('That could not be saved');
+
+    $this->assertDatabaseCount('receipt_runs', 0);
+    $this->assertDatabaseCount('receipts', 0);
+});
+
+it('issues receipts for every unacknowledged gift and reports how each went out', function () {
+    $staff = User::factory()->create(['name' => 'Jordan Ellis']);
+    recordGift(hubDonor('Amara', 'amara@example.org'), 10_000, giftDate: '2026-03-01');
+    recordGift(hubDonor('Bayo', hasAddress: true), 20_000, giftDate: '2026-03-02');
+    recordGift(hubDonor('Chidi'), 30_000, giftDate: '2026-03-03');
+
+    $page = openReceipts($staff)
+        ->callAction('issueUnacknowledged')
+        ->assertNotified('Receipts are being issued');
+
+    $run = ReceiptRun::query()->sole();
+
+    expect($run->status)->toBe(ReceiptRunStatus::Finished)
+        ->and($run->created_by)->toBe($staff->id)
+        ->and($run->only(['issued_count', 'emailed_count', 'print_count', 'held_count']))->toBe([
+            'issued_count' => 2,
+            'emailed_count' => 1,
+            'print_count' => 1,
+            'held_count' => 1,
+        ]);
+    Mail::assertQueued(ReceiptMail::class, fn (ReceiptMail $mail): bool => $mail->hasTo('amara@example.org'));
+
+    $page->assertSeeInOrder(['Unacknowledged gifts', '1', 'Runs', 'Receipts for unacknowledged gifts', 'Jordan Ellis', 'Finished', 'See who was held back', 'Download PDF to print'])
+        ->assertSeeHtml(route('filament.app.receipt-runs.packet', ['run' => $run]));
+});
+
+it('issues the receipts of a posted batch, chosen from those still waiting', function () {
+    $batch = GiftBatch::factory()->create(['name' => 'Monday mail']);
+    recordGift(hubDonor('Amara', 'amara@example.org'), 10_000, batch: $batch);
+    recordGift(hubDonor('Bayo', 'bayo@example.org'), 20_000, batch: $batch);
+    app(PostGiftBatchAction::class)->handle($batch);
+    recordGift(hubDonor('Chidi', 'chidi@example.org'), 30_000);
+
+    openReceipts()
+        ->mountAction('issueBatch', ['batch' => $batch->id])
+        ->assertSchemaStateSet(['batch' => $batch->id])
+        ->callMountedAction()
+        ->assertHasNoFormErrors()
+        ->assertNotified('Receipts are being issued')
+        ->assertSeeInOrder(['Runs', 'Receipts for Monday mail', 'Finished']);
+
+    $this->assertDatabaseHas('receipt_runs', ['type' => ReceiptRunType::Batch->value, 'gift_batch_id' => $batch->id, 'issued_count' => 2, 'emailed_count' => 2]);
+    $this->assertDatabaseCount('receipts', 2);
+});
+
+it('asks which batch before starting a batch run', function () {
+    openReceipts()
+        ->callAction('issueBatch')
+        ->assertHasFormErrors(['batch' => 'required']);
+
+    $this->assertDatabaseCount('receipt_runs', 0);
+});
+
+it('issues the year-end statements for a tax year', function () {
+    $ledger = SampleLedger::create();
+    EmailAddress::factory()->primary()->create(['constituent_id' => $ledger->elena->id, 'email' => 'elena@example.org']);
+
+    openReceipts()
+        ->mountAction('issueStatements')
+        ->assertSchemaStateSet(['year' => 2025])
+        ->setActionData(['year' => 2026])
+        ->callMountedAction()
+        ->assertNotified('Receipts are being issued')
+        ->assertSeeInOrder(['Runs', '2026 giving statements', 'Finished']);
+
+    $this->assertDatabaseHas('receipt_runs', ['type' => ReceiptRunType::AnnualStatements->value, 'tax_year' => 2026, 'recipient_count' => 4, 'issued_count' => 1, 'held_count' => 3]);
+    $this->assertDatabaseHas('receipts', ['household_id' => $ledger->household->id, 'emailed_to' => 'elena@example.org']);
+});
+
+it('follows a run that is still being worked through', function () {
+    ReceiptRun::factory()->create([
+        'type' => ReceiptRunType::Unacknowledged,
+        'status' => ReceiptRunStatus::Running,
+        'recipient_count' => 40,
+        'issued_count' => 18,
+        'held_count' => 2,
+    ]);
+
+    openReceipts()
+        ->assertSeeInOrder(['Receipts for unacknowledged gifts', 'In progress', '20 of 40'])
+        ->assertSeeHtml('wire:poll.4s');
+});
+
+it('stops polling once every run has finished', function () {
+    ReceiptRun::factory()->finished()->create(['type' => ReceiptRunType::Unacknowledged]);
+
+    openReceipts()->assertDontSeeHtml('wire:poll');
+});
+
+it('breaks a run down before it starts', function () {
+    recordGift(hubDonor('Amara', 'amara@example.org'), 10_000, giftDate: '2026-03-01');
+    recordGift(hubDonor('Bayo', 'bayo@example.org', hasAddress: true, consent: ['do_not_email' => true]), 20_000, giftDate: '2026-03-02');
+    recordGift(hubDonor('Chidi', hasAddress: true), 30_000, giftDate: '2026-03-03');
+    recordGift(hubDonor('Dayo'), 40_000, giftDate: '2026-03-04');
+    recordGift(hubDonor('Efe', hasAddress: true, consent: ['do_not_mail' => true]), 50_000, giftDate: '2026-03-05');
+
+    $this->view('filament.app.receipts.preflight', [
+        'preflight' => app(ReceiptPreflightService::class)->forUnacknowledged(),
+        'ready' => true,
+    ])->assertSeeInOrder([
+        'Ready to email', '1',
+        'Need printed mail', '2',
+        'Missing a mailing address', '1',
+        'No permitted way to send', '1',
+        'Who will be held back',
+        'Dayo Okonkwo', 'No email address, and no mailing address.',
+        'Efe Okonkwo', 'No email address, and Do Not Mail.',
+    ])->assertDontSee('data-receipt-readiness', false);
+});
+
+it('says when nothing is waiting, and asks for a choice before there is one', function (Closure $preflight, string $message) {
+    $this->view('filament.app.receipts.preflight', ['preflight' => $preflight(), 'ready' => true])->assertSee($message);
+})->with([
+    'nothing waiting' => [fn () => app(ReceiptPreflightService::class)->forUnacknowledged(), 'Nothing is waiting for a receipt here.'],
+    'no choice yet' => [fn () => null, 'Choose what to receipt to see how each one will go out.'],
+]);
+
+it('lists who a run held back, and why', function () {
+    $this->view('filament.app.receipts.exceptions', [
+        'exceptions' => [['name' => 'Dayo Okonkwo', 'reason' => 'No email address, and no mailing address.']],
+    ])->assertSeeInOrder(['Dayo Okonkwo', 'No email address, and no mailing address.']);
+});

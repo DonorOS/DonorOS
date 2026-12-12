@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Filament\Pages\Home;
 use App\Filament\Pages\Settings;
 use App\Models\Constituent;
+use App\Models\Fund;
 use App\Models\OrganizationSetting;
 use App\Models\User;
 use Livewire\Features\SupportTesting\Testable;
@@ -82,4 +83,89 @@ it('says why a goal of zero is refused', function () {
         ->assertNotified('The annual goal must be more than zero.');
 
     $this->assertDatabaseCount('organization_settings', 0);
+});
+
+it('shows the saved tax identity, with the EIN as it is written', function () {
+    $fund = Fund::factory()->create(['name' => 'General Fund']);
+    organizationReadyForReceipts(default_fund_id: $fund->id);
+
+    openSettings()
+        ->assertSchemaStateSet([
+            'default_fund_id' => $fund->id,
+            'legal_name' => 'Riverbend Community Fund, Inc.',
+            'ein' => '12-3456789',
+            'address_line1' => '200 Mill Street',
+            'city' => 'Riverbend',
+            'region' => 'OH',
+            'postal_code' => '45202',
+            'contact_email' => 'giving@riverbend.example',
+            'signer_name' => 'Jordan Ellis',
+            'signer_title' => 'Executive Director',
+        ])
+        ->assertDontSeeHtml('data-receipt-readiness');
+});
+
+it('saves what receipts say about the organization, and the default fund', function () {
+    $fund = Fund::factory()->create(['name' => 'General Fund']);
+
+    openSettings()
+        ->assertSeeHtml('data-receipt-readiness')
+        ->fillForm([
+            'name' => 'Riverbend Community Fund',
+            'default_fund_id' => $fund->id,
+            'legal_name' => 'Riverbend Community Fund, Inc.',
+            'ein' => '12-3456789',
+            'address_line1' => '200 Mill Street',
+            'city' => 'Riverbend',
+            'region' => 'OH',
+            'postal_code' => '45202',
+            'contact_email' => 'giving@riverbend.example',
+            'contact_phone' => '(513) 555-0100',
+            'signer_name' => 'Jordan Ellis',
+            'signer_title' => 'Executive Director',
+            'receipt_closing' => 'With thanks for all you make possible.',
+        ])
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertNotified('Settings saved')
+        ->assertDontSeeHtml('data-receipt-readiness');
+
+    $this->assertDatabaseHas('organization_settings', [
+        'name' => 'Riverbend Community Fund',
+        'default_fund_id' => $fund->id,
+        'legal_name' => 'Riverbend Community Fund, Inc.',
+        'ein' => '123456789',
+        'address_line1' => '200 Mill Street',
+        'city' => 'Riverbend',
+        'region' => 'OH',
+        'postal_code' => '45202',
+        'contact_email' => 'giving@riverbend.example',
+        'contact_phone' => '(513) 555-0100',
+        'receipt_disclosure' => null,
+        'signer_name' => 'Jordan Ellis',
+        'signer_title' => 'Executive Director',
+        'receipt_closing' => 'With thanks for all you make possible.',
+    ]);
+});
+
+it('refuses an EIN that does not have nine digits', function () {
+    organizationReadyForReceipts();
+
+    openSettings()
+        ->fillForm(['ein' => '12-34567'])
+        ->call('save')
+        ->assertHasFormErrors(['ein']);
+
+    $this->assertDatabaseHas('organization_settings', ['ein' => '123456789']);
+});
+
+it('keeps the organization profile as it was when the tax identity is refused', function () {
+    organizationReadyForReceipts();
+
+    openSettings()
+        ->fillForm(['name' => 'Renamed Fund', 'contact_email' => 'giving@riverbend'])
+        ->call('save')
+        ->assertNotified('The contact email is not a valid email address.');
+
+    $this->assertDatabaseHas('organization_settings', ['name' => 'Riverbend Community Fund', 'contact_email' => 'giving@riverbend.example']);
 });

@@ -74,7 +74,7 @@ final class GiftForm
                     ->live(),
                 TextInput::make('check_number')
                     ->label('Check number')
-                    ->maxLength(50)
+                    ->maxLength(32)
                     ->extraInputAttributes(['class' => 'font-mono'])
                     ->visible(fn (Get $get): bool => $get('payment_method') === PaymentMethod::Check),
             ]),

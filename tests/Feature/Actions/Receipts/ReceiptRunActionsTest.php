@@ -1,0 +1,271 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Actions\Gifts\PostGiftBatchAction;
+use App\Actions\Receipts\ProcessReceiptRunAction;
+use App\Actions\Receipts\StartReceiptRunAction;
+use App\Enums\DeliveryMethod;
+use App\Enums\ReceiptRunStatus;
+use App\Enums\ReceiptRunType;
+use App\Enums\ReceiptType;
+use App\Exceptions\InvariantViolationException;
+use App\Jobs\ProcessReceiptRun;
+use App\Mail\ReceiptMail;
+use App\Models\Address;
+use App\Models\Constituent;
+use App\Models\EmailAddress;
+use App\Models\Gift;
+use App\Models\GiftBatch;
+use App\Models\OrganizationSetting;
+use App\Models\Receipt;
+use App\Models\ReceiptRun;
+use App\Models\User;
+use App\Services\Organization\OrganizationSettingsService;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
+use Tests\Fixtures\SampleLedger;
+
+/**
+ * A donor for a run, by first name, reached the way the test says.
+ *
+ * @param  array<string, mixed>  $consent
+ */
+function runDonor(string $firstName, ?string $email = null, bool $hasAddress = false, array $consent = []): Constituent
+{
+    $donor = Constituent::factory()->create(['first_name' => $firstName, 'last_name' => 'Nakamura', ...$consent]);
+
+    if ($email !== null) {
+        EmailAddress::factory()->primary()->create(['constituent_id' => $donor->id, 'email' => $email]);
+    }
+
+    if ($hasAddress) {
+        Address::factory()->primary()->create(['household_id' => $donor->household_id]);
+    }
+
+    return $donor;
+}
+
+/**
+ * Work a run of the given kind through to the end.
+ */
+function workRun(ReceiptRunType $type, ?GiftBatch $batch = null, ?int $taxYear = null): ReceiptRun
+{
+    $run = ReceiptRun::factory()->create([
+        'type' => $type,
+        'gift_batch_id' => $batch?->id,
+        'tax_year' => $taxYear,
+    ]);
+
+    return app(ProcessReceiptRunAction::class)->handle($run);
+}
+
+beforeEach(function () {
+    $this->travelTo('2026-12-12 10:00:00');
+    organizationReadyForReceipts();
+    Mail::fake();
+});
+
+it('saves a run and hands it to the queue', function () {
+    Queue::fake();
+    $staff = User::factory()->create();
+
+    $run = app(StartReceiptRunAction::class)->handle(ReceiptRunType::AnnualStatements, taxYear: 2025, startedBy: $staff);
+
+    $this->assertDatabaseHas('receipt_runs', [
+        'id' => $run->id,
+        'type' => 'annual_statements',
+        'tax_year' => 2025,
+        'gift_batch_id' => null,
+        'status' => 'queued',
+        'created_by' => $staff->id,
+    ]);
+    Queue::assertPushed(ProcessReceiptRun::class, fn (ProcessReceiptRun $job): bool => $job->run->is($run));
+});
+
+it('refuses to start a run that could not issue a valid receipt', function (Closure $start, string $message) {
+    Queue::fake();
+
+    expect($start)->toThrow(InvariantViolationException::class, $message);
+
+    $this->assertDatabaseCount('receipt_runs', 0);
+    Queue::assertNothingPushed();
+})->with([
+    'no legal name or EIN yet' => [
+        function () {
+            OrganizationSetting::query()->update(['ein' => null]);
+            app(OrganizationSettingsService::class)->forget();
+
+            app(StartReceiptRunAction::class)->handle(ReceiptRunType::Unacknowledged);
+        },
+        'Add the organization\'s legal name and EIN in Settings before issuing receipts.',
+    ],
+    'a batch that is not posted' => [
+        fn () => app(StartReceiptRunAction::class)->handle(ReceiptRunType::Batch, GiftBatch::factory()->create()),
+        'Receipts are issued for a batch once it is posted.',
+    ],
+    'a batch run with no batch' => [
+        fn () => app(StartReceiptRunAction::class)->handle(ReceiptRunType::Batch),
+        'Receipts are issued for a batch once it is posted.',
+    ],
+    'a year that has not begun' => [
+        fn () => app(StartReceiptRunAction::class)->handle(ReceiptRunType::AnnualStatements, taxYear: 2027),
+        'Choose a tax year up to this one.',
+    ],
+    'statements with no year' => [
+        fn () => app(StartReceiptRunAction::class)->handle(ReceiptRunType::AnnualStatements),
+        'Choose a tax year up to this one.',
+    ],
+]);
+
+it('issues, emails, and holds back according to what each donor allows', function () {
+    $emailed = recordGift(runDonor('Aiko', 'aiko@example.org'), 10_000, giftDate: '2026-03-01');
+    $printed = recordGift(runDonor('Botan', 'botan@example.org', hasAddress: true, consent: ['do_not_email' => true]), 20_000, giftDate: '2026-03-02');
+    $noAddress = recordGift(runDonor('Chiyo'), 30_000, giftDate: '2026-03-03');
+    $noConsent = recordGift(runDonor('Daiki', hasAddress: true, consent: ['do_not_mail' => true]), 40_000, giftDate: '2026-03-04');
+
+    $run = workRun(ReceiptRunType::Unacknowledged);
+
+    expect($run->status)->toBe(ReceiptRunStatus::Finished)
+        ->and($run->only(['recipient_count', 'issued_count', 'emailed_count', 'print_count', 'held_count', 'failed_count']))->toBe([
+            'recipient_count' => 4,
+            'issued_count' => 2,
+            'emailed_count' => 1,
+            'print_count' => 1,
+            'held_count' => 2,
+            'failed_count' => 0,
+        ])
+        ->and($run->exceptions)->toBe([
+            ['name' => 'Chiyo Nakamura', 'reason' => 'No email address, and no mailing address.'],
+            ['name' => 'Daiki Nakamura', 'reason' => 'No email address, and Do Not Mail.'],
+        ])
+        ->and($run->finished_at?->toDateTimeString())->toBe('2026-12-12 10:00:00');
+
+    $this->assertDatabaseHas('receipts', [
+        'receipt_run_id' => $run->id,
+        'constituent_id' => $emailed->donor_id,
+        'delivery_method' => DeliveryMethod::Email->value,
+        'emailed_to' => 'aiko@example.org',
+    ]);
+    $this->assertDatabaseHas('receipts', [
+        'receipt_run_id' => $run->id,
+        'constituent_id' => $printed->donor_id,
+        'delivery_method' => DeliveryMethod::PdfPrint->value,
+        'emailed_to' => null,
+    ]);
+    Mail::assertQueued(ReceiptMail::class, fn (ReceiptMail $mail): bool => $mail->hasTo('aiko@example.org'));
+    Mail::assertQueuedCount(1);
+    expect(Gift::query()->unacknowledged()->pluck('gifts.id')->all())->toBe([$noAddress->id, $noConsent->id]);
+});
+
+it('never emails a donor marked Do Not Email, whatever the run', function () {
+    recordGift(runDonor('Botan', 'botan@example.org', hasAddress: true, consent: ['do_not_email' => true]), 20_000);
+
+    workRun(ReceiptRunType::Unacknowledged);
+    workRun(ReceiptRunType::AnnualStatements, taxYear: 2026);
+
+    Mail::assertNothingQueued();
+    $this->assertDatabaseMissing('receipts', ['emailed_to' => 'botan@example.org']);
+    $this->assertDatabaseCount('receipts', 2);
+});
+
+it('issues only what is still waiting when a run is started again', function () {
+    recordGift(runDonor('Aiko', 'aiko@example.org'), 10_000);
+    $held = runDonor('Chiyo');
+    recordGift($held, 30_000);
+    workRun(ReceiptRunType::Unacknowledged);
+
+    Address::factory()->primary()->create(['household_id' => $held->household_id]);
+    $second = workRun(ReceiptRunType::Unacknowledged);
+
+    expect($second->only(['recipient_count', 'issued_count', 'emailed_count', 'print_count', 'held_count']))->toBe([
+        'recipient_count' => 1,
+        'issued_count' => 1,
+        'emailed_count' => 0,
+        'print_count' => 1,
+        'held_count' => 0,
+    ]);
+    $this->assertDatabaseCount('receipts', 2);
+    Mail::assertQueuedCount(1);
+});
+
+it('issues the receipts of one posted batch and leaves other gifts waiting', function () {
+    $batch = GiftBatch::factory()->create();
+    $inBatch = recordGift(runDonor('Aiko', 'aiko@example.org'), 10_000, batch: $batch);
+    app(PostGiftBatchAction::class)->handle($batch);
+    $elsewhere = recordGift(runDonor('Botan', 'botan@example.org'), 20_000);
+
+    $run = workRun(ReceiptRunType::Batch, $batch);
+
+    expect($run->issued_count)->toBe(1)
+        ->and($inBatch->refresh()->receiptInForce()?->receipt_run_id)->toBe($run->id)
+        ->and(Gift::query()->unacknowledged()->pluck('gifts.id')->all())->toBe([$elsewhere->id]);
+});
+
+it('issues a joint statement to a household and an individual one to everyone else', function () {
+    $ledger = SampleLedger::create();
+    EmailAddress::factory()->primary()->create(['constituent_id' => $ledger->elena->id, 'email' => 'elena@example.org']);
+    EmailAddress::factory()->primary()->create(['constituent_id' => $ledger->sam->id, 'email' => 'sam@example.org']);
+    Address::factory()->ownedBy($ledger->employer)->primary()->create();
+
+    $run = workRun(ReceiptRunType::AnnualStatements, taxYear: 2026);
+
+    expect($run->only(['recipient_count', 'issued_count', 'emailed_count', 'print_count', 'held_count']))->toBe([
+        'recipient_count' => 4,
+        'issued_count' => 3,
+        'emailed_count' => 2,
+        'print_count' => 1,
+        'held_count' => 1,
+    ])->and($run->exceptions)->toBe([
+        ['name' => 'Lakeshore Charitable Fund', 'reason' => 'No email address, and no mailing address.'],
+    ]);
+
+    $this->assertDatabaseHas('receipts', [
+        'type' => ReceiptType::AnnualStatement->value,
+        'household_id' => $ledger->household->id,
+        'constituent_id' => null,
+        'total_amount_cents' => 145_000,
+        'total_tax_deductible_cents' => 137_000,
+        'emailed_to' => 'elena@example.org',
+    ]);
+    $this->assertDatabaseHas('receipts', [
+        'type' => ReceiptType::AnnualStatement->value,
+        'constituent_id' => $ledger->sam->id,
+        'total_amount_cents' => 30_000,
+        'emailed_to' => 'sam@example.org',
+    ]);
+    $this->assertDatabaseMissing('receipts', ['constituent_id' => $ledger->elena->id]);
+    $this->assertDatabaseMissing('receipts', ['constituent_id' => $ledger->david->id]);
+});
+
+it('does nothing to a run that has already finished', function () {
+    recordGift(runDonor('Aiko', 'aiko@example.org'), 10_000);
+    $run = ReceiptRun::factory()->finished()->create(['type' => ReceiptRunType::Unacknowledged]);
+
+    app(ProcessReceiptRunAction::class)->handle($run);
+
+    $this->assertDatabaseCount('receipts', 0);
+    Mail::assertNothingQueued();
+});
+
+it('marks an interrupted run as stopped and keeps what it issued', function () {
+    recordGift(runDonor('Aiko', 'aiko@example.org'), 10_000);
+    $run = ReceiptRun::factory()->create(['type' => ReceiptRunType::Unacknowledged, 'status' => ReceiptRunStatus::Running]);
+    Receipt::factory()->create(['receipt_run_id' => $run->id]);
+
+    $stopped = app(ProcessReceiptRunAction::class)->fail($run, 'The run stopped before it finished.');
+
+    expect($stopped->status)->toBe(ReceiptRunStatus::Failed)
+        ->and($stopped->exceptions)->toBe([['name' => 'This run', 'reason' => 'The run stopped before it finished.']])
+        ->and($stopped->finished_at)->not->toBeNull();
+    $this->assertDatabaseCount('receipts', 1);
+});
+
+it('leaves a finished run finished when its job reports a failure late', function () {
+    $run = ReceiptRun::factory()->finished()->create(['type' => ReceiptRunType::Unacknowledged]);
+
+    (new ProcessReceiptRun($run))->failed(null);
+
+    expect($run->refresh()->status)->toBe(ReceiptRunStatus::Finished)
+        ->and($run->exceptions)->toBe([]);
+});

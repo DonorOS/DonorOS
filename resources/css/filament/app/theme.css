@@ -194,6 +194,27 @@
     @apply bg-success-600 dark:bg-success-400 h-full rounded-full;
 }
 
+/*
+ * A row that was just saved: a brief wash of the success role that fades out.
+ */
+@keyframes dos-row-saved {
+    from {
+        background-color: color-mix(in oklab, var(--success-500) 16%, transparent);
+    }
+
+    to {
+        background-color: transparent;
+    }
+}
+
+@utility dos-row-saved {
+    animation: dos-row-saved 2.4s ease-out;
+
+    @media (prefers-reduced-motion: reduce) {
+        animation: none;
+    }
+}
+
 @utility dos-link {
     @apply text-primary-600 dark:text-primary-400 font-medium hover:underline;
 }

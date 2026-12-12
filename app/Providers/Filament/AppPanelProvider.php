@@ -6,6 +6,9 @@ namespace App\Providers\Filament;
 
 use App\Filament\Avatars\InitialsAvatarProvider;
 use App\Filament\Search\WorkspaceSearchProvider;
+use App\Http\Controllers\DepositSummaryController;
+use App\Http\Controllers\ReceiptPdfController;
+use App\Http\Controllers\ReceiptRunPacketController;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -21,6 +24,7 @@ use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\Route;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 final class AppPanelProvider extends PanelProvider
@@ -158,6 +162,11 @@ final class AppPanelProvider extends PanelProvider
                 fn (): string => Blade::render('@livewire(\App\Livewire\QuickGift::class)'),
             )
             ->defaultAvatarProvider(InitialsAvatarProvider::class)
+            ->authenticatedRoutes(function (): void {
+                Route::get('/receipts/{receipt}/pdf', ReceiptPdfController::class)->name('receipts.pdf');
+                Route::get('/receipt-runs/{run}/packet', ReceiptRunPacketController::class)->name('receipt-runs.packet');
+                Route::get('/gift-batches/{batch}/deposit-summary', DepositSummaryController::class)->name('gift-batches.deposit-summary');
+            })
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->discoverClusters(in: app_path('Filament/Clusters'), for: 'App\Filament\Clusters')

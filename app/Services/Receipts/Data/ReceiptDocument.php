@@ -35,6 +35,28 @@ final class ReceiptDocument
     }
 
     /**
+     * The value of the goods and services received for the cash gifts.
+     */
+    public int $totalFairMarketValueCents {
+        get => array_sum(array_map(
+            fn (ReceiptLine $line): int => $line->isNonCash ? 0 : $line->fairMarketValueCents,
+            $this->lines,
+        ));
+    }
+
+    /**
+     * Whether any gift was made in exchange for goods or services, or is
+     * deductible only in part.
+     */
+    public bool $hasBenefits {
+        get => array_any($this->lines, fn (ReceiptLine $line): bool => $line->hasBenefits());
+    }
+
+    public bool $hasNonCash {
+        get => array_any($this->lines, fn (ReceiptLine $line): bool => $line->isNonCash);
+    }
+
+    /**
      * The gifts the receipt acknowledges. A line that only carries a refund
      * of an earlier gift is stated on the document but acknowledges nothing.
      *
@@ -87,6 +109,7 @@ final class ReceiptDocument
             'currency' => $this->currency,
             'lines' => array_map(fn (ReceiptLine $line): array => $line->toArray(), $this->lines),
             'total_amount_cents' => $this->totalAmountCents,
+            'total_fair_market_value_cents' => $this->totalFairMarketValueCents,
             'total_tax_deductible_cents' => $this->totalTaxDeductibleCents,
         ];
     }

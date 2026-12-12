@@ -9,7 +9,9 @@ use App\Enums\PaymentMethod;
 use App\Models\Constituent;
 use App\Models\Fund;
 use App\Models\Gift;
+use App\Models\OrganizationSetting;
 use App\Models\Receipt;
+use App\Services\Organization\OrganizationSettingsService;
 use Database\Seeders\DemoNonprofitSeeder;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -82,6 +84,19 @@ function acknowledge(Gift $gift): Receipt
     $receipt->gifts()->attach($gift);
 
     return $receipt;
+}
+
+/**
+ * Give the organization what a receipt needs: Riverbend Community Fund,
+ * Inc., EIN 12-3456789, at 200 Mill Street, signed by Jordan Ellis.
+ */
+function organizationReadyForReceipts(mixed ...$attributes): OrganizationSetting
+{
+    $settings = OrganizationSetting::factory()->readyForReceipts()->create(['name' => 'Riverbend Community Fund', ...$attributes]);
+
+    app(OrganizationSettingsService::class)->forget();
+
+    return $settings;
 }
 
 /**

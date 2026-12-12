@@ -24,6 +24,7 @@ bootstrap/cache/*.php
 # Local runtime state
 database/*.sqlite*
 storage/app/*
+storage/fonts/*
 storage/framework/cache/data/*
 storage/framework/sessions/*
 storage/framework/views/*

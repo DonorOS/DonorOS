@@ -12,21 +12,28 @@ use App\Actions\Gifts\ReverseGiftAction;
 use App\Actions\Gifts\UpdateGiftAttributionAction;
 use App\Enums\LedgerStatus;
 use App\Enums\ReversalReason;
-use App\Filament\Concerns\ReportsInvariantViolations;
+use App\Filament\Concerns\ManagesReceipts;
 use App\Filament\Forms\MoneyInput;
 use App\Filament\Resources\Gifts\GiftResource;
 use App\Filament\Resources\Gifts\Schemas\GiftForm;
 use App\Filament\Resources\Gifts\Schemas\GiftFormState;
 use App\Models\Gift;
+use App\Models\Receipt;
 use App\Models\User;
 use App\Services\Money\MoneyService;
+use App\Services\Receipts\Data\ReceiptDocument;
+use App\Services\Receipts\ReceiptDocumentService;
+use App\Services\Receipts\ReceiptHistoryService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
+use Filament\Schemas\Components\View as ViewComponent;
 use Filament\Support\Enums\Width;
+use Filament\Support\Icons\Heroicon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 
@@ -37,7 +44,7 @@ use Illuminate\Support\Facades\Auth;
  */
 final class ViewGift extends ViewRecord
 {
-    use ReportsInvariantViolations;
+    use ManagesReceipts;
 
     protected static string $resource = GiftResource::class;
 
@@ -99,6 +106,7 @@ final class ViewGift extends ViewRecord
             $this->postAction(),
             $this->editDraftAction(),
             $this->discardAction(),
+            $this->issueReceiptAction(),
             $this->editAttributionAction(),
             $this->adjustAction(),
             $this->reverseAction(),
@@ -265,6 +273,48 @@ final class ViewGift extends ViewRecord
     /**
      * Whether the gift is a posted gift with something left to reverse.
      */
+    /**
+     * The receipt as it will be issued, then the choice of how it goes out.
+     */
+    private function issueReceiptAction(): Action
+    {
+        return Action::make('issueReceipt')
+            ->label('Preview and issue receipt')
+            ->icon(Heroicon::OutlinedDocumentCheck)
+            ->visible(fn (): bool => $this->canCorrect() && $this->gift()->receiptInForce() === null)
+            ->modalWidth(Width::FourExtraLarge)
+            ->modalHeading('Preview and issue receipt')
+            ->modalDescription('This is the receipt as it will be issued. Once issued it takes a number and is kept exactly as shown.')
+            ->modalSubmitActionLabel('Issue receipt')
+            ->schema(fn (): array => [
+                ViewComponent::make('filament.app.receipts.preview')
+                    ->viewData(fn (): array => $this->receiptPreview(fn (): ReceiptDocument => app(ReceiptDocumentService::class)->forGift($this->gift()))),
+                $this->deliveryField($this->gift()->donor),
+            ])
+            ->action(function (array $data, Action $action, ReceiptDocumentService $documents): void {
+                $receipt = $this->attempt($action, fn () => $this->issueAndDeliver(
+                    $documents->forGift($this->gift()),
+                    (string) $data['delivery'],
+                ));
+
+                $this->notifyIssued($receipt);
+                $this->receiptChanged();
+            });
+    }
+
+    /**
+     * @return Builder<Receipt>
+     */
+    protected function receiptsInScope(): Builder
+    {
+        return app(ReceiptHistoryService::class)->giftReceipts($this->gift());
+    }
+
+    protected function receiptChanged(): void
+    {
+        $this->redirect(GiftResource::getUrl('view', ['record' => $this->gift()]));
+    }
+
     private function canCorrect(): bool
     {
         return in_array($this->gift()->ledgerStatus(), [LedgerStatus::Posted, LedgerStatus::PartlyReversed], true);

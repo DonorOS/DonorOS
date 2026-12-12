@@ -1,0 +1,188 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Filament\Pages;
+
+use App\Actions\Receipts\StartReceiptRunAction;
+use App\Enums\ReceiptRunType;
+use App\Filament\Concerns\HasGiftsSubNavigation;
+use App\Filament\Concerns\ReportsInvariantViolations;
+use App\Filament\Resources\Gifts\GiftResource;
+use App\Models\GiftBatch;
+use App\Models\ReceiptRun;
+use App\Models\User;
+use App\Services\Organization\OrganizationSettingsService;
+use App\Services\Receipts\Data\ReceiptPreflight;
+use App\Services\Receipts\ReceiptPreflightService;
+use App\Services\Receipts\ReceiptRunService;
+use Filament\Actions\Action;
+use Filament\Forms\Components\Select;
+use Filament\Notifications\Notification;
+use Filament\Pages\Page;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\View as ViewComponent;
+use Filament\Support\Enums\Width;
+use Illuminate\Support\Facades\Auth;
+
+/**
+ * Receipts and year-end statements in bulk: for a posted batch, for every
+ * gift still waiting, or for a whole tax year.
+ *
+ * Each run starts with a count of who can be emailed, who needs a printed
+ * copy, and who cannot be sent a receipt yet. The run itself is worked
+ * through on the queue, and this page follows it.
+ */
+final class Receipts extends Page
+{
+    use HasGiftsSubNavigation;
+    use ReportsInvariantViolations;
+
+    protected static ?string $title = 'Receipts';
+
+    protected static ?string $slug = 'receipts';
+
+    protected static bool $shouldRegisterNavigation = false;
+
+    protected string $view = 'filament.app.receipts.hub';
+
+    /**
+     * @return array<string, string>
+     */
+    public function getBreadcrumbs(): array
+    {
+        return [
+            GiftResource::getUrl() => 'Gifts',
+            '#' => 'Receipts',
+        ];
+    }
+
+    public function issueUnacknowledgedAction(): Action
+    {
+        return $this->startAction('issueUnacknowledged', ReceiptRunType::Unacknowledged)
+            ->label('Review and issue')
+            ->modalHeading('Receipts for unacknowledged gifts')
+            ->modalDescription('One receipt for each posted gift that does not have one.')
+            ->schema(fn (): array => [
+                $this->preflightView(fn (): ReceiptPreflight => app(ReceiptPreflightService::class)->forUnacknowledged()),
+            ]);
+    }
+
+    public function issueBatchAction(): Action
+    {
+        return $this->startAction('issueBatch', ReceiptRunType::Batch)
+            ->label('Choose a batch')
+            ->modalHeading('Receipts for a posted batch')
+            ->modalDescription('One receipt for each gift in the batch that does not have one.')
+            ->fillForm(fn (array $arguments): array => ['batch' => $arguments['batch'] ?? null])
+            ->schema(fn (): array => [
+                Select::make('batch')
+                    ->label('Batch')
+                    ->options(app(ReceiptRunService::class)->batchesAwaitingReceipts())
+                    ->placeholder('Choose a posted batch')
+                    ->live()
+                    ->required(),
+                $this->preflightView(fn (Get $get): ?ReceiptPreflight => ($batch = $this->batch($get('batch'))) === null
+                    ? null
+                    : app(ReceiptPreflightService::class)->forBatch($batch)),
+            ]);
+    }
+
+    public function issueStatementsAction(): Action
+    {
+        return $this->startAction('issueStatements', ReceiptRunType::AnnualStatements)
+            ->label('Choose a year')
+            ->modalHeading('Year-end giving statements')
+            ->modalDescription('One statement for each donor with giving in the calendar year. A household of two or more gets one joint statement.')
+            ->schema(fn (): array => [
+                Select::make('year')
+                    ->label('Tax year')
+                    ->options(app(ReceiptRunService::class)->statementYears())
+                    ->default((int) now()->year - 1)
+                    ->selectablePlaceholder(false)
+                    ->live()
+                    ->required(),
+                $this->preflightView(fn (Get $get): ?ReceiptPreflight => blank($get('year'))
+                    ? null
+                    : app(ReceiptPreflightService::class)->forYear((int) $get('year'))),
+            ]);
+    }
+
+    /**
+     * Who a run held back, and why.
+     */
+    public function exceptionsAction(): Action
+    {
+        return Action::make('exceptions')
+            ->label('See who was held back')
+            ->link()
+            ->size('sm')
+            ->modalWidth(Width::TwoExtraLarge)
+            ->modalHeading('Held back from this run')
+            ->modalDescription('No receipt was issued for these. Correct what is missing and start a new run: it issues only what is still waiting.')
+            ->modalContent(fn (array $arguments) => view('filament.app.receipts.exceptions', [
+                'exceptions' => ReceiptRun::query()->whereKey($arguments['run'] ?? null)->firstOrFail()->exceptions,
+            ]))
+            ->modalSubmitAction(false)
+            ->modalCancelActionLabel('Close');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getViewData(): array
+    {
+        $runs = app(ReceiptRunService::class);
+
+        return [
+            'ready' => app(OrganizationSettingsService::class)->current()->isReadyForReceipts(),
+            'unacknowledgedCount' => $runs->unacknowledgedCount(),
+            'batchCount' => count($runs->batchesAwaitingReceipts()),
+            'runs' => $runs->recent(),
+            'hasPending' => $runs->hasPending(),
+        ];
+    }
+
+    /**
+     * An action that shows what a run would do and, once confirmed, starts it.
+     */
+    private function startAction(string $name, ReceiptRunType $type): Action
+    {
+        return Action::make($name)
+            ->color('gray')
+            ->modalWidth(Width::TwoExtraLarge)
+            ->modalSubmitActionLabel('Start issuing')
+            ->action(function (array $data, Action $action, StartReceiptRunAction $start) use ($type): void {
+                $user = Auth::user();
+
+                $this->attempt($action, fn () => $start->handle(
+                    $type,
+                    $this->batch($data['batch'] ?? null),
+                    blank($data['year'] ?? null) ? null : (int) $data['year'],
+                    $user instanceof User ? $user : null,
+                ));
+
+                Notification::make()
+                    ->success()
+                    ->title('Receipts are being issued')
+                    ->body('You can leave this page. The run carries on, and its progress is kept here.')
+                    ->send();
+            });
+    }
+
+    private function batch(mixed $id): ?GiftBatch
+    {
+        return blank($id) ? null : GiftBatch::query()->whereKey($id)->first();
+    }
+
+    /**
+     * @param  callable(Get): (ReceiptPreflight|null)  $preflight
+     */
+    private function preflightView(callable $preflight): ViewComponent
+    {
+        return ViewComponent::make('filament.app.receipts.preflight')->viewData(fn (Get $get): array => [
+            'preflight' => $preflight($get),
+            'ready' => app(OrganizationSettingsService::class)->current()->isReadyForReceipts(),
+        ]);
+    }
+}

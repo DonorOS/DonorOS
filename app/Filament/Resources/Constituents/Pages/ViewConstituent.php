@@ -21,7 +21,7 @@ use App\Enums\InteractionType;
 use App\Enums\ProfileScope;
 use App\Enums\TimelineFilter;
 use App\Exceptions\InvariantViolationException;
-use App\Filament\Concerns\ReportsInvariantViolations;
+use App\Filament\Concerns\ManagesReceipts;
 use App\Filament\Forms\ConstituentSelect;
 use App\Filament\Resources\Constituents\ConstituentResource;
 use App\Filament\Resources\Constituents\Schemas\AddressForm;
@@ -32,10 +32,16 @@ use App\Models\Address;
 use App\Models\Constituent;
 use App\Models\Household;
 use App\Models\Interaction;
+use App\Models\Receipt;
 use App\Models\User;
 use App\Services\Money\MoneyService;
+use App\Services\Organization\OrganizationSettingsService;
 use App\Services\Profiles\ConstituentProfileService;
 use App\Services\Profiles\Data\ConstituentProfile;
+use App\Services\Receipts\Data\ReceiptDocument;
+use App\Services\Receipts\ReceiptDocumentService;
+use App\Services\Receipts\ReceiptHistoryService;
+use App\Services\Receipts\ReceiptRunService;
 use App\Services\Timeline\TimelineService;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -50,6 +56,7 @@ use Filament\Resources\Pages\Concerns\InteractsWithRecord;
 use Filament\Resources\Pages\Page;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\View as ViewComponent;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
@@ -69,7 +76,7 @@ use Livewire\Attributes\Url;
 final class ViewConstituent extends Page
 {
     use InteractsWithRecord;
-    use ReportsInvariantViolations;
+    use ManagesReceipts;
 
     private const int PAGE_SIZE = 25;
 
@@ -375,6 +382,9 @@ final class ViewConstituent extends Page
             ),
             'filters' => TimelineFilter::cases(),
             'money' => app(MoneyService::class),
+            'receipts' => $this->statementRecipient() instanceof Household
+                ? app(ReceiptHistoryService::class)->forHousehold($this->statementRecipient())
+                : app(ReceiptHistoryService::class)->forConstituent($this->constituent()),
         ];
     }
 
@@ -385,6 +395,7 @@ final class ViewConstituent extends Page
     {
         return [
             $this->editAction(),
+            $this->annualStatementAction(),
             ActionGroup::make([
                 $this->addHouseholdMemberAction(),
                 $this->mergeAction(),
@@ -392,6 +403,89 @@ final class ViewConstituent extends Page
                 $this->restoreAction(),
             ])->label('More')->button()->color('gray'),
         ];
+    }
+
+    /**
+     * A year's giving statement: for this person, or for the household when
+     * the household is on show. It previews as it will be issued.
+     */
+    private function annualStatementAction(): Action
+    {
+        return Action::make('annualStatement')
+            ->label('Annual statement')
+            ->icon(Heroicon::OutlinedDocumentText)
+            ->color('gray')
+            ->modalWidth(Width::FourExtraLarge)
+            ->modalHeading(fn (): string => $this->statementRecipient() instanceof Household
+                ? "Annual statement for {$this->statementRecipient()->name}"
+                : "Annual statement for {$this->constituent()->display_name}")
+            ->modalDescription(fn (): string => $this->statementRecipient() instanceof Household
+                ? 'A joint statement lists the gifts of every member of the household, each counted once. Soft credits are recognition and are left out.'
+                : 'A statement lists this donor\'s own gifts. Soft credits are recognition and are left out.')
+            ->modalSubmitActionLabel('Issue statement')
+            ->schema(fn (): array => [
+                Select::make('year')
+                    ->label('Tax year')
+                    ->options(app(ReceiptRunService::class)->statementYears())
+                    ->default((int) now()->year - 1)
+                    ->selectablePlaceholder(false)
+                    ->live()
+                    ->required(),
+                ViewComponent::make('filament.app.receipts.preview')
+                    ->viewData(fn (Get $get): array => $this->receiptPreview(fn (): ReceiptDocument => $this->statementDocument((int) $get('year')))),
+                $this->deliveryField($this->statementRecipient()),
+            ])
+            ->action(function (array $data, Action $action): void {
+                $receipt = $this->attempt($action, fn () => $this->issueAndDeliver(
+                    $this->statementDocument((int) $data['year']),
+                    (string) $data['delivery'],
+                ));
+
+                $this->notifyIssued($receipt);
+                $this->receiptChanged();
+            });
+    }
+
+    /**
+     * Who a statement issued from this page is for: the household when the
+     * household is on show, and this constituent otherwise.
+     */
+    private function statementRecipient(): Constituent|Household
+    {
+        $profile = $this->profile();
+
+        return $profile->scope === ProfileScope::Household && $profile->household !== null
+            ? $profile->household
+            : $this->constituent();
+    }
+
+    private function statementDocument(int $year): ReceiptDocument
+    {
+        $recipient = $this->statementRecipient();
+        $documents = app(ReceiptDocumentService::class);
+        $currency = app(OrganizationSettingsService::class)->currency();
+
+        return $recipient instanceof Household
+            ? $documents->forHouseholdYear($recipient, $year, $currency)
+            : $documents->forConstituentYear($recipient, $year, $currency);
+    }
+
+    /**
+     * @return Builder<Receipt>
+     */
+    protected function receiptsInScope(): Builder
+    {
+        $recipient = $this->statementRecipient();
+        $history = app(ReceiptHistoryService::class);
+
+        return $recipient instanceof Household
+            ? $history->householdReceipts($recipient)
+            : $history->constituentReceipts($recipient);
+    }
+
+    protected function receiptChanged(): void
+    {
+        $this->redirect(ConstituentResource::getUrl('view', ['record' => $this->constituent(), 'scope' => $this->scope]));
     }
 
     private function editAction(): Action

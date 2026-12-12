@@ -10,11 +10,13 @@ use App\Exceptions\InvariantViolationException;
 use App\Models\Address;
 use App\Models\Constituent;
 use App\Models\Gift;
+use App\Models\GiftDesignation;
 use App\Models\Household;
 use App\Services\Giving\Data\Period;
 use App\Services\Receipts\Data\ReceiptDocument;
 use App\Services\Receipts\Data\ReceiptLine;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use stdClass;
 
 /**
@@ -107,6 +109,8 @@ final class ReceiptDocumentService
             ->whereKey($rows->pluck('donor_id')->unique()->all())
             ->pluck('display_name', 'id');
 
+        $designations = $this->designations(array_values($rows->pluck('original_id')->map(fn (mixed $id): int => (int) $id)->all()));
+
         return array_values($rows
             ->map(fn (stdClass $row): ReceiptLine => new ReceiptLine(
                 giftId: (int) $row->original_id,
@@ -119,8 +123,28 @@ final class ReceiptDocumentService
                 fairMarketValueCents: (int) $row->fair_market_value_cents,
                 taxDeductibleCents: (int) $row->tax_deductible_cents,
                 assetDescription: $row->asset_description === null ? null : (string) $row->asset_description,
+                designation: $designations[(int) $row->original_id] ?? null,
             ))
             ->all());
+    }
+
+    /**
+     * The funds each gift was designated to, by gift, in the order entered.
+     *
+     * @param  list<int>  $giftIds
+     * @return array<int, string>
+     */
+    private function designations(array $giftIds): array
+    {
+        return GiftDesignation::query()
+            ->whereIn('gift_id', $giftIds)
+            ->join('funds', 'funds.id', '=', 'gift_designations.fund_id')
+            ->orderBy('gift_designations.id')
+            ->toBase()
+            ->get(['gift_designations.gift_id', 'funds.name'])
+            ->groupBy('gift_id')
+            ->map(fn (Collection $funds): string => $funds->pluck('name')->unique()->join(', '))
+            ->all();
     }
 
     /**

@@ -27,7 +27,7 @@ COPY --chown=www-data:www-data composer.json composer.lock ./
 RUN composer install --no-dev --no-interaction --no-progress --prefer-dist --no-scripts --no-autoloader
 
 COPY --chown=www-data:www-data . .
-RUN mkdir -p bootstrap/cache storage/app/public storage/framework/cache/data \
+RUN mkdir -p bootstrap/cache storage/app/public storage/fonts storage/framework/cache/data \
         storage/framework/sessions storage/framework/views storage/logs \
     && composer dump-autoload --no-dev --optimize
 

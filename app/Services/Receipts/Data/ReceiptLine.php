@@ -23,7 +23,18 @@ final readonly class ReceiptLine
         public int $fairMarketValueCents,
         public int $taxDeductibleCents,
         public ?string $assetDescription,
+        public ?string $designation = null,
     ) {}
+
+    /**
+     * Whether the donor received something in return, or only part of the
+     * gift is deductible. The value of a non-cash gift is never stated.
+     */
+    public function hasBenefits(): bool
+    {
+        return ! $this->isNonCash
+            && ($this->fairMarketValueCents > 0 || $this->taxDeductibleCents < $this->amountCents);
+    }
 
     /**
      * @return array<string, mixed>
@@ -41,6 +52,7 @@ final readonly class ReceiptLine
             'fair_market_value_cents' => $this->isNonCash ? null : $this->fairMarketValueCents,
             'tax_deductible_cents' => $this->isNonCash ? null : $this->taxDeductibleCents,
             'asset_description' => $this->assetDescription,
+            'designation' => $this->designation,
         ];
     }
 }
