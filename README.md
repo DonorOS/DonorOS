@@ -11,6 +11,8 @@
 
 DonorOS gives small and mid-sized nonprofits, and the agencies that support them, a fast and focused place to manage the people who give and the gifts they make. It is MIT-licensed, and runs on a single small server that you control.
 
+Try it at [demo.donoros.org](https://demo.donoros.org). The demo holds sample data, asks for no account, and resets every six hours.
+
 ## What it does
 
 - **Constituents and households.** People, organizations, and the households they belong to, each with addresses, contact details, a timeline, and giving at a glance.
