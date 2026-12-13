@@ -1,0 +1,21 @@
+# DonorOS behind Caddy, which obtains and renews the TLS certificate itself.
+#
+# Replace donors.example.org with your own address. Its DNS record must point
+# to this server, and ports 80 and 443 must be open. In .env, set
+#
+#     APP_URL=https://donors.example.org
+#     TRUSTED_PROXIES=*
+#
+# and leave APP_BIND at 127.0.0.1, so that DonorOS can be reached only
+# through Caddy. Then restart the stack: docker compose up -d
+#
+# Caddy sets X-Forwarded-For, X-Forwarded-Proto, and X-Forwarded-Host itself,
+# and ignores any that a visitor sends.
+
+donors.example.org {
+	encode zstd gzip
+
+	header Strict-Transport-Security "max-age=31536000"
+
+	reverse_proxy 127.0.0.1:8000
+}

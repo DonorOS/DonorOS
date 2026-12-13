@@ -1,0 +1,249 @@
+# Self-hosting DonorOS
+
+This guide takes you from an empty server to a working DonorOS, and covers what you need to keep it running: HTTPS, email, payments, extensions, backups, upgrades, and recovery.
+
+You need a Linux server with [Docker Engine and the Compose plugin](https://docs.docker.com/engine/install/), and `git`. To serve DonorOS to your team you also need a domain name. To send receipts and invitations you need an account with an email provider that offers SMTP.
+
+## 1. Quickstart
+
+Get the code and create your settings file:
+
+```sh
+git clone https://github.com/DonorOS/DonorOS.git donoros
+cd donoros
+cp .env.example .env
+```
+
+Open `.env` and set the two values that are required:
+
+| Setting | How to make one |
+| --- | --- |
+| `APP_KEY` | `echo "base64:$(openssl rand -base64 32)"` |
+| `DB_PASSWORD` | `openssl rand -hex 24` |
+
+Start DonorOS:
+
+```sh
+docker compose up -d --build
+```
+
+The first start builds the image, which takes a few minutes. When it has finished, check that everything is running:
+
+```sh
+docker compose ps -a
+```
+
+`postgres`, `app`, `worker`, and `scheduler` should each be `healthy`, and `migrate` should have exited with code 0.
+
+Open <http://localhost:8000>. A new installation opens on a short setup, where you create the first admin account, name your organization, and choose its default fund. After that, no command line is needed for daily use.
+
+DonorOS listens only on the server itself until you put HTTPS in front of it, which section 3 covers. To finish setup on a remote server before then, open a tunnel from your own computer and use the same address:
+
+```sh
+ssh -L 8000:localhost:8000 you@your-server
+```
+
+### What is running
+
+| Service | What it does |
+| --- | --- |
+| `postgres` | PostgreSQL 16. Everything DonorOS keeps is in this database, in the `database` volume. |
+| `migrate` | Brings the database up to the version of the code, then exits. The others wait for it. |
+| `app` | Serves the workspace and the public pages on port 8000. |
+| `worker` | Does queued work: bulk receipts, imports, email, and outbound webhooks. |
+| `scheduler` | Runs the daily housekeeping, such as clearing expired password reset links. |
+
+`app` is healthy while `/up` answers, which it does only while the application can reach the database.
+
+## 2. Settings
+
+Settings live in `.env`. After changing one, apply it with `docker compose up -d`, which restarts what the change affects.
+
+| Setting | Required | What it is |
+| --- | --- | --- |
+| `APP_KEY` | Yes | The encryption key. Set it once and keep a copy. |
+| `DB_PASSWORD` | Yes | The password of the database the stack creates. Set it before the first start. |
+| `APP_URL` | For a server | The address people use, such as `https://donors.example.org`. Links in email start with it. |
+| `TRUSTED_PROXIES` | Behind a proxy | The proxies whose forwarded headers are believed. See section 3. |
+| `APP_BIND`, `APP_PORT` | No | The address and port the server listens on. `127.0.0.1` and `8000` unless set. |
+| `MAIL_*` | To send email | Your email provider's SMTP details. See below. |
+| `STRIPE_*` | To take gifts online | Your Stripe keys. See section 4. |
+| `DONOROS_ENABLED_EXTENSIONS` | No | The extensions to turn on. See section 5. |
+
+The stack sets the rest itself: the database connection, and the database as the store for sessions, cache, and queues.
+
+### Email
+
+DonorOS emails receipts, year-end statements, invitations to your team, and password reset links. Until a mailer is set, each message is written to the log instead of being sent. Set these to send:
+
+```ini
+MAIL_MAILER=smtp
+MAIL_HOST=smtp.example.com
+MAIL_PORT=587
+MAIL_USERNAME=your-username
+MAIL_PASSWORD=your-password
+MAIL_FROM_ADDRESS=giving@example.org
+MAIL_FROM_NAME="Riverbend Community Fund"
+```
+
+Use the port your provider gives, usually 587 or 465. `MAIL_FROM_ADDRESS` must be an address your provider lets you send from. To test it, invite a colleague from Settings, under Team & Access.
+
+## 3. HTTPS
+
+Serve DonorOS over HTTPS before your team uses it. A reverse proxy on the same server receives the public traffic, holds the certificate, and passes requests to DonorOS. Two examples are ready to copy:
+
+- [`self-hosting/Caddyfile`](self-hosting/Caddyfile) for Caddy, which obtains and renews the certificate itself
+- [`self-hosting/nginx.conf`](self-hosting/nginx.conf) for Nginx, with a certificate from Let's Encrypt
+
+With either, set these in `.env` and run `docker compose up -d`:
+
+```ini
+APP_URL=https://donors.example.org
+TRUSTED_PROXIES=*
+```
+
+The proxy tells DonorOS the visitor's address and that the request arrived over HTTPS, in `X-Forwarded-*` headers. DonorOS believes those headers only from the proxies in `TRUSTED_PROXIES`, and from no one while it is unset. `*` trusts whichever host connects, which is right here because of the next point.
+
+By default the stack listens on `127.0.0.1`, so only the server itself can connect and every visitor comes through the proxy. Docker publishes ports past most host firewalls, so do not rely on a firewall to keep port 8000 private. Set `APP_BIND=0.0.0.0` only to reach DonorOS directly on a network you trust. If you do, name your proxy's address in `TRUSTED_PROXIES` in place of `*`.
+
+## 4. Stripe
+
+DonorOS takes online gifts through Stripe's hosted checkout, so no card or bank detail reaches your server. Stripe must be able to reach DonorOS over HTTPS. Try it with Stripe's test mode keys first.
+
+1. In Stripe, copy your secret key into `.env` as `STRIPE_SECRET`.
+2. In Stripe, add a webhook endpoint at `https://donors.example.org/webhooks/stripe`, with your own address, and choose these events:
+
+   - `checkout.session.completed`
+   - `checkout.session.async_payment_succeeded`
+   - `payment_intent.succeeded`
+   - `invoice.paid`
+   - `invoice.payment_failed`
+   - `customer.subscription.updated`
+   - `customer.subscription.deleted`
+   - `customer.subscription.paused`
+   - `customer.subscription.resumed`
+   - `charge.refunded`
+   - `charge.dispute.funds_withdrawn`
+   - `charge.dispute.funds_reinstated`
+
+3. Copy the endpoint's signing secret into `.env` as `STRIPE_WEBHOOK_SECRET`.
+4. Run `docker compose up -d`.
+
+Settings then shows whether Stripe is connected in test or live mode, the endpoint and its events to copy, a button to test the connection, and what each event that arrives came to. An event that could not be applied is listed there to retry.
+
+If donors may add the processing fee to a gift, set `STRIPE_FEE_BASIS_POINTS` and `STRIPE_FEE_FIXED_CENTS` to your Stripe rate. The defaults, 290 and 30, are 2.9% and 30 cents.
+
+## 5. Extensions
+
+The image carries every official extension. One does nothing until its slug is listed in `DONOROS_ENABLED_EXTENSIONS`, separated from the others by commas. To turn on Outbound Webhooks:
+
+```ini
+DONOROS_ENABLED_EXTENSIONS=webhooks
+```
+
+Run `docker compose up -d`. Settings, under Extensions, shows what is installed and what is turned on, with a link to each active extension's own settings.
+
+Outbound Webhooks sends requests only to public addresses, and only over HTTPS. To send to a receiver on your own network, such as an automation tool beside DonorOS, loosen it deliberately:
+
+```ini
+DONOROS_WEBHOOKS_ALLOW_PRIVATE_NETWORK=true
+DONOROS_WEBHOOKS_REQUIRE_HTTPS=false
+```
+
+The first admits private and loopback addresses. The second admits `http://` addresses, and is needed only if the receiver does not serve HTTPS. From inside a container, `localhost` is the container itself, so give a receiver on the same server by the server's network address.
+
+## 6. Backups, restores, and upgrades
+
+### Back up
+
+Everything DonorOS keeps is in the database, so a backup is one file:
+
+```sh
+scripts/backup.sh
+```
+
+It writes `backups/donoros-<date>-<time>.dump`, readable only by you, and checks that the file can be read back before it reports success. Pass a directory to write somewhere else.
+
+A backup on the server it protects is lost with the server. Copy each one elsewhere, and keep a copy of `.env` with them: a restored installation needs the same `APP_KEY` to read the secrets it has stored, such as webhook signing secrets.
+
+To back up every night and keep thirty days, add this to the crontab of the user who runs DonorOS, with your own path:
+
+```cron
+0 2 * * * cd /opt/donoros && scripts/backup.sh >> backups/backup.log 2>&1 && find backups -name 'donoros-*.dump' -mtime +30 -delete
+```
+
+### Restore
+
+```sh
+scripts/restore.sh backups/donoros-20270115-020000.dump
+```
+
+It asks you to confirm, stops DonorOS, saves the database as it is to `backups/`, and replaces it with the backup. The backup is restored into a database of its own first and takes the place of the current one only once it has been read to the end, so a damaged file changes nothing. DonorOS is then started again, and the database is brought up to the version of the code.
+
+Restore a backup with the release that made it, or a newer one.
+
+### Test a restore
+
+A backup is proven only by restoring it. On another machine with Docker, do this once now and again from time to time:
+
+```sh
+git clone https://github.com/DonorOS/DonorOS.git donoros && cd donoros
+# Copy your .env and a backup file here.
+scripts/restore.sh donoros-20270115-020000.dump --yes
+```
+
+Then sign in at <http://localhost:8000> and check that your recent gifts are there. `docker compose down -v` removes the test when you are done.
+
+### Upgrade
+
+```sh
+git pull
+docker compose build
+docker compose stop app worker scheduler
+scripts/backup.sh
+docker compose up -d
+```
+
+The new release is built while the old one is still running. DonorOS is then stopped, so that nothing is written while the database changes, and backed up. The last command migrates the database and starts the new release. Expect under a minute of downtime.
+
+If `docker compose ps -a` shows that `migrate` did not exit with code 0, the new release has not started. Read why with `docker compose logs migrate`. To go back, check out the release you were running, run `docker compose build`, and restore the backup you just made.
+
+To run a particular release in place of the latest code, check out its tag before building, such as `git checkout v1.0.0`.
+
+## 7. Recovery and troubleshooting
+
+### No admin can sign in
+
+A user who has forgotten their password asks for a reset link from the sign-in page. If no admin can sign in at all, create one from the server:
+
+```sh
+docker compose exec app php artisan donoros:admin
+```
+
+It asks for a name, an email address, and a password, and changes no other account.
+
+### Finding out what is wrong
+
+| Question | Command |
+| --- | --- |
+| Is everything running? | `docker compose ps -a` |
+| What did the application report? | `docker compose logs app` |
+| Why was an email or a bulk receipt run not done? | `docker compose logs worker` |
+| Did the database migrate? | `docker compose logs migrate` |
+| Can the application reach the database? | `curl -i http://localhost:8000/up` |
+
+While `MAIL_MAILER` is `log`, messages are written to these logs and not sent. An invitation or a receipt appears in the log of `worker`, and a password reset link in the log of `app`.
+
+A page that shows `http://` links or signs you out at once behind a proxy means the forwarded headers are not believed: check `APP_URL` and `TRUSTED_PROXIES` in section 3.
+
+## Running the image another way
+
+The Compose stack is one way to run the image. On a platform that runs containers for you, give the image the same settings, with `DB_CONNECTION=pgsql` and your database's `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, and `DB_PASSWORD`. Run it three times:
+
+| Process | Command |
+| --- | --- |
+| Web | the image's default command, serving HTTP on port 8080 |
+| Worker | `php artisan queue:work --tries=3 --backoff=30 --timeout=60 --max-time=3600` |
+| Scheduler | `php artisan schedule:work` |
+
+On start, a container applies pending migrations and then caches its configuration. Set `AUTORUN_LARAVEL_MIGRATION=false` on the worker and the scheduler, so that only the web container migrates.
