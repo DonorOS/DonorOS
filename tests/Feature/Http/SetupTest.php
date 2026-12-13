@@ -68,6 +68,18 @@ describe('a new installation', function () {
         'a page inside the workspace' => ['/settings'],
     ]);
 
+    it('is light on every device, as every page outside the workspace is', function () {
+        $this->get('/setup')
+            ->assertOk()
+            ->assertSee('brand/donoros-logo.svg', false)
+            ->assertDontSee('brand/donoros-logo-dark-bg.svg', false)
+            ->assertDontSee('prefers-color-scheme', false);
+
+        expect(file_get_contents(resource_path('css/public.css')))
+            ->toContain('color-scheme: only light')
+            ->not->toContain('prefers-color-scheme');
+    });
+
     it('shows the three steps with their defaults', function () {
         $this->get('/setup')
             ->assertOk()

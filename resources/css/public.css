@@ -9,9 +9,10 @@
  * public giving pages. They carry none of the panel's styles.
  *
  * The tokens are the workspace's own, by the same names: a paper canvas,
- * Ink for headings and figures, Emerald for the one action on the page. In
- * dark mode the canvas is Obsidian and the green is Bright Emerald, as in
- * the logo.
+ * Ink for headings and figures, Emerald for the one action on the page.
+ *
+ * These pages are light on every device. They have no menu to choose a
+ * mode from, and the workspace they lead to opens light.
  */
 :root {
     --canvas: #ffffff;
@@ -26,23 +27,6 @@
     --on-action: #ffffff;
     --danger: #b42318;
     --danger-soft: #fef3f2;
-}
-
-@media (prefers-color-scheme: dark) {
-    :root {
-        --canvas: #0f1412; /* Obsidian */
-        --rail: #161c19;
-        --hairline: rgb(255 255 255 / 0.12);
-        --ink: #ffffff;
-        --ink-soft: #dfe5e1;
-        --ink-muted: #9aa6a0;
-        --accent: #2bc48a; /* Bright Emerald */
-        --action: #2bc48a;
-        --action-hover: #4fd6a2;
-        --on-action: #0f1412;
-        --danger: #fda29b;
-        --danger-soft: rgb(180 35 24 / 0.18);
-    }
 }
 
 @theme inline {
@@ -69,7 +53,7 @@
 
 @layer base {
     html {
-        color-scheme: light dark;
+        color-scheme: only light;
     }
 
     body {

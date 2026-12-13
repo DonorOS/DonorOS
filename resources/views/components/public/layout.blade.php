@@ -39,10 +39,7 @@
             @if (filled($heading))
                 <p class="font-display text-ink text-center text-xl font-semibold tracking-tight">{{ $heading }}</p>
             @else
-                <picture>
-                    <source media="(prefers-color-scheme: dark)" srcset="{{ asset('brand/donoros-logo-dark-bg.svg') }}">
-                    <img src="{{ asset('brand/donoros-logo.svg') }}" alt="DonorOS" width="150" height="29">
-                </picture>
+                <img src="{{ asset('brand/donoros-logo.svg') }}" alt="DonorOS" width="150" height="29">
             @endif
         </header>
 
