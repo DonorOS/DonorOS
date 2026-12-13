@@ -9,6 +9,9 @@ use App\Services\Extensions\ExtensionRegistry;
 use DonorOS\Webhooks\Contracts\HostResolver;
 use DonorOS\Webhooks\Models\WebhookDelivery;
 use DonorOS\Webhooks\Models\WebhookEndpoint;
+use Illuminate\Console\Scheduling\Event as ScheduledTask;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
@@ -61,6 +64,11 @@ it('hears no event and sends nothing, even with an endpoint on file', function (
     Queue::assertNothingPushed();
     Http::assertNothingSent();
     expect(WebhookDelivery::query()->count())->toBe(0);
+});
+
+it('adds no command and schedules nothing', function () {
+    expect(array_keys(Artisan::all()))->not->toContain('webhooks:prune')
+        ->and(collect(app(Schedule::class)->events())->filter(fn (ScheduledTask $task): bool => str_contains((string) $task->command, 'webhooks')))->toBeEmpty();
 });
 
 it('binds nothing of its own', function () {

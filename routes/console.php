@@ -2,9 +2,20 @@
 
 declare(strict_types=1);
 
-use Illuminate\Foundation\Inspiring;
-use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
 
-Artisan::command('inspire', function () {
-    $this->comment(Inspiring::quote());
-})->purpose('Display an inspiring quote');
+/*
+ * Housekeeping, run by `php artisan schedule:work`. Each task removes what
+ * has expired and is of no further use. Times are in UTC. An extension
+ * adds its own tasks from its provider.
+ */
+
+// Password reset links that were never used.
+Schedule::command('auth:clear-resets')->dailyAt('03:00');
+
+// Jobs that failed more than thirty days ago. A failed job can hold a
+// message addressed to a donor.
+Schedule::command('queue:prune-failed', ['--hours=720'])->dailyAt('03:10');
+
+// Expired entries in the database cache.
+Schedule::command('donoros:prune-cache')->dailyAt('03:20');

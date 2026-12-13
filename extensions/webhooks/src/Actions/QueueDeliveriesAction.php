@@ -8,7 +8,6 @@ use App\Contracts\Events\DomainEvent;
 use DonorOS\Webhooks\Jobs\DeliverWebhook;
 use DonorOS\Webhooks\Models\WebhookDelivery;
 use DonorOS\Webhooks\Models\WebhookEndpoint;
-use Illuminate\Contracts\Config\Repository;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -29,7 +28,7 @@ final class QueueDeliveriesAction
     public const string TEST_EVENT = 'webhook.test';
 
     public function __construct(
-        private readonly Repository $config,
+        private readonly PruneDeliveriesAction $prune,
     ) {}
 
     /**
@@ -48,7 +47,7 @@ final class QueueDeliveriesAction
             ->values());
 
         // Housekeeping never fails the event that prompted it.
-        rescue(fn () => $this->prune());
+        rescue(fn () => $this->pruneOnceADay());
 
         return $deliveries;
     }
@@ -85,16 +84,13 @@ final class QueueDeliveriesAction
     }
 
     /**
-     * Drop deliveries older than the log keeps, at most once a day.
+     * Prune the log at most once a day. The scheduler does this too. Here
+     * it covers an installation that runs without one.
      */
-    private function prune(): void
+    private function pruneOnceADay(): void
     {
-        if (! Cache::add('ext_webhooks:pruned', true, now()->addDay())) {
-            return;
+        if (Cache::add('ext_webhooks:pruned', true, now()->addDay())) {
+            $this->prune->handle();
         }
-
-        $days = max(1, (int) $this->config->get('donoros-webhooks.retention_days', 30));
-
-        WebhookDelivery::query()->where('created_at', '<', now()->subDays($days))->delete();
     }
 }

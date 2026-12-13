@@ -244,7 +244,7 @@ A failed attempt is tried again after one minute, then after five times as long 
 
 Each attempt is claimed by its number before the request is made, so an attempt is made once however many jobs ask for it. Delivery is still at least once: a receiver may answer after the time limit, and be sent the event again. A receiver that must not act twice keeps the `X-DonorOS-Delivery` values it has seen.
 
-The log is pruned as deliveries are recorded, at most once a day, so it does not depend on the scheduler.
+The log is pruned every day by the scheduler, through the `webhooks:prune` command that the extension adds and schedules while it is enabled. It is also pruned as deliveries are recorded, at most once a day, so an installation that runs no scheduler keeps a bounded log.
 
 ### Disabled
 

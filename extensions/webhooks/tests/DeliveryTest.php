@@ -19,6 +19,8 @@ use DonorOS\Webhooks\Models\WebhookDelivery;
 use DonorOS\Webhooks\Models\WebhookEndpoint;
 use DonorOS\Webhooks\Services\Signer;
 use DonorOS\Webhooks\Testing\FakeHostResolver;
+use Illuminate\Console\Scheduling\Event as ScheduledTask;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Events\CallQueuedListener;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
@@ -435,4 +437,22 @@ it('drops deliveries older than the log keeps, once a day', function () {
 
     expect(WebhookDelivery::query()->whereKey($older->id)->exists())->toBeFalse()
         ->and(WebhookDelivery::query()->whereKey($recent->id)->exists())->toBeTrue();
+});
+
+it('prunes the log every day on the scheduler, whether or not an event is raised', function () {
+    $endpoint = WebhookEndpoint::factory()->create();
+    $old = WebhookDelivery::factory()->failed()->create(['endpoint_id' => $endpoint->id, 'created_at' => now()->subDays(31)]);
+    $recent = WebhookDelivery::factory()->delivered()->create(['endpoint_id' => $endpoint->id, 'created_at' => now()->subDays(29)]);
+
+    $task = collect(app(Schedule::class)->events())
+        ->sole(fn (ScheduledTask $task): bool => str_contains((string) $task->command, 'webhooks:prune'));
+
+    expect($task->expression)->toBe('30 3 * * *');
+
+    $this->artisan('webhooks:prune')
+        ->expectsOutputToContain('1 delivery was dropped.')
+        ->assertSuccessful();
+
+    expect(WebhookDelivery::query()->pluck('id')->all())->toBe([$recent->id])
+        ->and(WebhookDelivery::query()->whereKey($old->id)->exists())->toBeFalse();
 });

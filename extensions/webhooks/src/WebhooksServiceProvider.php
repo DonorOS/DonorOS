@@ -7,9 +7,11 @@ namespace DonorOS\Webhooks;
 use App\Contracts\Events\DomainEvent;
 use App\Contracts\Extensions\DonorOSExtension;
 use App\Providers\ExtensionServiceProvider;
+use DonorOS\Webhooks\Console\PruneDeliveriesCommand;
 use DonorOS\Webhooks\Contracts\HostResolver;
 use DonorOS\Webhooks\Listeners\QueueWebhookDeliveries;
 use DonorOS\Webhooks\Services\DnsHostResolver;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 
 /**
@@ -40,5 +42,10 @@ final class WebhooksServiceProvider extends ExtensionServiceProvider
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'donoros-webhooks');
 
         Event::listen(DomainEvent::class, QueueWebhookDeliveries::class);
+
+        $this->commands([PruneDeliveriesCommand::class]);
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
+            $schedule->command(PruneDeliveriesCommand::class)->dailyAt('03:30');
+        });
     }
 }
