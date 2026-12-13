@@ -1118,6 +1118,7 @@ A user has one role, and a role is a fixed list of abilities. There are no per-u
 | Manage organization settings and the payment gateway | yes | | | |
 | Manage the team | yes | | | |
 | Manage imports | yes | | | |
+| See what extensions are installed, and configure them | yes | | | |
 
 Each ability is a gate. Policies, page access, and the visibility of actions all ask the same gates, and the actions behind them are reached only through pages that have asked. Finance may add a donor while recording a gift, and changes nothing else about a constituent.
 
@@ -1519,3 +1520,4 @@ Changes made to the accepted design after it was implemented. The sections above
 | 2026-12-12 | Added `setup_completed_at` and `getting_started_dismissed_at` to `organization_settings`. | A new installation is set up in the browser, and the Home page then points its admin to the first things to do. |
 | 2026-12-12 | Added `receipt_run_recipients`. A run lists its recipients when it begins and works through them a slice at a time. | A run that outlasted the queue's retry interval could be marked stopped while still at work. Short jobs and a lock on each recipient keep the run's state true and each receipt single. |
 | 2026-12-12 | A user who can sign in may choose a new password from an emailed link. | A forgotten password should not need access to the server. |
+| 2026-12-12 | Added the ability to see and configure extensions, held by Admin. Extensions and their tables are the subject of [RFC 002](002-extensions.md). | Work that is not part of the core is added beside it, and never changes this schema. |

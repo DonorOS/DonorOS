@@ -74,7 +74,7 @@ Each person has one of four roles. An admin invites the others from Settings, un
 
 | Role | Access |
 | --- | --- |
-| Admin | Everything, including settings, the payment gateway, imports, and the team |
+| Admin | Everything, including settings, the payment gateway, imports, extensions, and the team |
 | Development | Constituents, gifts, batches, receipts, campaigns, funds, giving pages, and reports |
 | Finance | Gifts, batches, receipts, and reports. Constituents, campaigns, and funds can be read and not changed |
 | Viewer | The Home page, campaigns and funds, and reports with their exports. Nothing can be changed |
@@ -98,6 +98,44 @@ Receipts and statements are sent with the mailer set in `.env`. The default, `lo
 To record online gifts, set `STRIPE_SECRET` and `STRIPE_WEBHOOK_SECRET` in `.env`, and add `/webhooks/stripe` at your public address as a webhook endpoint in Stripe. Settings shows the endpoint, the events to send, whether the connection works, and what each event came to. One-time gifts, recurring gifts, failed payments, and refunds are recorded as they are reported. DonorOS runs without Stripe until these are set.
 
 Giving pages take gifts from the public at `/give` and `/give/{address}`. Create them under Campaigns & Funds, where each page has a link and a button to copy to your website. A donor chooses an amount, gives once or monthly, and pays on Stripe's hosted checkout, so no card or bank detail reaches DonorOS. If donors may add the processing fee to their gift, set `STRIPE_FEE_BASIS_POINTS` and `STRIPE_FEE_FIXED_CENTS` to your Stripe rate.
+
+## Extensions
+
+The core covers what nearly every nonprofit needs. Work that only some need is added as an extension: a Composer package that keeps its data in tables of its own and builds on a small set of public seams. [RFC 002](docs/rfcs/002-extensions.md) describes the model and the rules that protect the ledger.
+
+An extension is installed with DonorOS and does nothing until its slug is listed in `DONOROS_ENABLED_EXTENSIONS`, separated from the others by commas. Settings, under Extensions, shows what is installed and what is turned on. The Docker image carries every official extension, so turning one on is a change to `.env` and a restart.
+
+An extension builds on:
+
+- **Domain events**, raised once the core's work is committed. Each carries ids and plain values, and no names or contact details.
+- **The workspace**: pages under Settings, widgets on Home, and sections and actions on a constituent's profile, each open only to the roles it names.
+- **Payment gateways**: a driver registered by name and chosen with `DONOROS_PAYMENT_GATEWAY`.
+
+| Event | Raised when |
+| --- | --- |
+| `gift.posted` | A gift enters the ledger, alone or with its batch |
+| `gift.reversed` | A refund, a returned payment, or a correction is recorded |
+| `gift.adjusted` | A posted gift is corrected by a reversal and a replacement |
+| `batch.closed` | A batch is closed for posting |
+| `batch.posted` | A batch and its gifts are posted |
+| `receipt.issued` | A receipt or statement is issued |
+| `receipt.voided` | A receipt is voided |
+| `constituent.created` | A person or organization is added |
+| `constituent.updated` | A constituent's own details are saved |
+| `constituent.merged` | A duplicate is merged into the record that is kept |
+| `recurring_plan.created` | A recurring plan begins with its first payment |
+| `recurring_plan.payment_failed` | A payment on a recurring plan fails |
+| `recurring_plan.canceled` | A recurring plan is canceled |
+
+### Outbound Webhooks
+
+The first official extension sends a signed HTTP request to an address you choose when one of these events is raised, so that automation tools, chat, email services, and anything else that accepts a webhook can follow what happens in DonorOS. Turn it on with `DONOROS_ENABLED_EXTENSIONS=webhooks`. An admin then adds an endpoint under Settings, Extensions, Outbound Webhooks: its address, the events it receives, and whether an event names the constituent.
+
+Each request carries the event's name in `X-DonorOS-Event`, an identifier in `X-DonorOS-Delivery`, the time in `X-DonorOS-Timestamp`, and a signature in `X-DonorOS-Signature`. The signature is `v1=` followed by the HMAC-SHA256 of the timestamp, a full stop, and the body, under the endpoint's secret. The secret is shown once, when the endpoint is added or the secret is rotated. A receiver computes the same value, compares the two in constant time, and refuses a timestamp more than a few minutes old.
+
+A request that is not answered with a status from 200 to 299 within ten seconds is tried again, six times in all over about nine hours. The delivery log shows the status, the time taken, and the attempts for each request, and a failed one can be sent again by hand. Deliveries are made by the queue worker.
+
+Requests go only to public addresses, and in production only over HTTPS. To reach a receiver on your own network, set `DONOROS_WEBHOOKS_ALLOW_PRIVATE_NETWORK=true`, and `DONOROS_WEBHOOKS_REQUIRE_HTTPS=false` if it does not serve HTTPS.
 
 ## Quality checks
 
