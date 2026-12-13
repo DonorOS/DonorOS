@@ -79,7 +79,7 @@ jobs:
       - name: Prepare environment
         run: |
           cp .env.example .env
-          php artisan key:generate
+          php artisan key:generate --force
 
       # Check constraints and triggers exist only on PostgreSQL. Their tests
       # are left out here and run in the job below.
@@ -137,7 +137,7 @@ jobs:
       - name: Prepare environment
         run: |
           cp .env.example .env
-          php artisan key:generate
+          php artisan key:generate --force
 
       # The whole suite runs here, and a skipped test fails the job.
       - run: vendor/bin/pest --fail-on-skipped

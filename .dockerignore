@@ -6,9 +6,10 @@
 .mcp.json
 boost.json
 
-# Local environment and secrets
+# Local environment, secrets, and backups
 .env
 .env.*
+backups
 
 # Dependencies and build output, recreated inside the image
 node_modules
@@ -34,6 +35,8 @@ storage/pail
 # Not needed at runtime
 tests
 extensions/*/tests
+docs
+scripts
 phpunit.xml
 phpstan.neon
 pint.json

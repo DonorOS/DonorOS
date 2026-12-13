@@ -2,9 +2,11 @@
 
 # DonorOS production image.
 #
-# The base image runs as the unprivileged www-data user, serves HTTP on 8080
-# through FrankenPHP, and ships a HEALTHCHECK that requests HEALTHCHECK_PATH.
-# All runtime configuration is supplied through environment variables.
+# One image runs the application, the queue worker, and the scheduler. The
+# Compose stack starts it with a different command for each. It serves HTTP
+# on 8080 through FrankenPHP as the unprivileged www-data user, holds no
+# development dependencies, and takes all of its configuration from the
+# environment. Nothing secret is built into it.
 
 ARG PHP_VERSION=8.4
 ARG NODE_VERSION=24
@@ -30,8 +32,8 @@ COPY --chown=www-data:www-data extensions ./extensions
 RUN composer install --no-dev --no-interaction --no-progress --prefer-dist --no-scripts --no-autoloader
 
 COPY --chown=www-data:www-data . .
-RUN mkdir -p bootstrap/cache storage/app/public storage/fonts storage/framework/cache/data \
-        storage/framework/sessions storage/framework/views storage/logs \
+RUN mkdir -p bootstrap/cache storage/app/private storage/app/public storage/fonts \
+        storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs \
     && composer dump-autoload --no-dev --optimize
 
 ############################################
@@ -58,15 +60,39 @@ RUN npm run build
 ############################################
 FROM base
 
-# On start: link storage, run pending migrations, and cache configuration,
-# routes, views, and events. Set AUTORUN_ENABLED=false on containers that
-# should not do this, such as queue workers.
+# The code in an image never changes, so OPcache keeps every script
+# compiled and does not look at the files again.
+ENV PHP_OPCACHE_ENABLE=1 \
+    PHP_OPCACHE_VALIDATE_TIMESTAMPS=0 \
+    PHP_OPCACHE_MEMORY_CONSUMPTION=256 \
+    PHP_OPCACHE_INTERNED_STRINGS_BUFFER=32 \
+    PHP_OPCACHE_MAX_ACCELERATED_FILES=32531
+
+# The largest upload is a 10 MB import file. A request much larger than
+# that is refused before it is read.
+ENV PHP_UPLOAD_MAX_FILE_SIZE=12M \
+    PHP_POST_MAX_SIZE=16M
+
+# On start, cache configuration, routes, views, and events for the
+# environment the container was given, and apply pending migrations one
+# container at a time. The Compose stack migrates in a service of its own
+# and sets AUTORUN_LARAVEL_MIGRATION=false on the rest.
 ENV AUTORUN_ENABLED=true \
     AUTORUN_LARAVEL_MIGRATION_ISOLATION=true \
+    AUTORUN_LARAVEL_STORAGE_LINK=false \
     HEALTHCHECK_PATH=/up \
-    PHP_OPCACHE_ENABLE=1
+    SHOW_WELCOME_MESSAGE=false
 
-COPY --chown=www-data:www-data --from=app /var/www/html /var/www/html
-COPY --chown=www-data:www-data --from=assets /app/public/build /var/www/html/public/build
+# Forwarded headers are believed only where TRUSTED_PROXIES says so, through
+# config/trustedproxy.php. The web server trusts no proxy of its own.
+ENV TRUSTED_PROXY=off
 
+# The application belongs to root and is read by www-data, which can write
+# only where the application keeps its caches and temporary files.
+COPY --chown=root:root --from=app /var/www/html /var/www/html
+COPY --chown=root:root --from=assets /app/public/build /var/www/html/public/build
+
+USER root
+RUN chown root:root /var/www/html \
+    && chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache
 USER www-data

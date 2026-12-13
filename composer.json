@@ -49,7 +49,7 @@
     "scripts": {
         "setup": [
             "composer install",
-            "@php -r \"file_exists('.env') || copy('.env.example', '.env');\"",
+            "@php -r \"file_exists('.env') || file_put_contents('.env', str_replace(['APP_ENV=production', 'APP_DEBUG=false', 'DONOROS_ENABLED_EXTENSIONS='], ['APP_ENV=local', 'APP_DEBUG=true', 'DONOROS_ENABLED_EXTENSIONS=webhooks'], file_get_contents('.env.example')));\"",
             "@php artisan key:generate",
             "@php artisan migrate --force",
             "npm install --ignore-scripts",

@@ -1,7 +1,15 @@
-# DonorOS on a single server: the application, a queue worker, and PostgreSQL.
+# DonorOS on a single server. docs/self-hosting.md is the guide.
 #
-# Sessions, cache, and queues use the database, so no other services are
-# needed. APP_KEY and DB_PASSWORD are read from .env; see .env.example.
+#   postgres    PostgreSQL 16, where DonorOS keeps everything
+#   migrate     applies database migrations, then exits
+#   app         serves HTTP on APP_PORT
+#   worker      does queued work: bulk receipts, imports, email, and webhooks
+#   scheduler   runs the daily housekeeping
+#
+# app, worker, and scheduler start only once migrate has finished, so the
+# database is migrated once, by one container, before anything uses it.
+# Sessions, cache, and queues use the database, so nothing else is needed.
+# APP_KEY and DB_PASSWORD are read from .env. See .env.example.
 
 x-donoros: &donoros
     image: donoros:local
@@ -15,7 +23,7 @@ x-donoros: &donoros
         TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
         LOG_CHANNEL: stderr
         DB_CONNECTION: pgsql
-        DB_HOST: db
+        DB_HOST: postgres
         DB_PORT: 5432
         DB_DATABASE: donoros
         DB_USERNAME: donoros
@@ -30,45 +38,27 @@ x-donoros: &donoros
         MAIL_PASSWORD: ${MAIL_PASSWORD:-}
         MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-hello@example.com}
         MAIL_FROM_NAME: ${MAIL_FROM_NAME:-DonorOS}
-        STRIPE_KEY: ${STRIPE_KEY:-}
         STRIPE_SECRET: ${STRIPE_SECRET:-}
         STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+        STRIPE_FEE_BASIS_POINTS: ${STRIPE_FEE_BASIS_POINTS:-290}
+        STRIPE_FEE_FIXED_CENTS: ${STRIPE_FEE_FIXED_CENTS:-30}
         DONOROS_PAYMENT_GATEWAY: ${DONOROS_PAYMENT_GATEWAY:-stripe}
         DONOROS_ENABLED_EXTENSIONS: ${DONOROS_ENABLED_EXTENSIONS:-}
         DONOROS_WEBHOOKS_ALLOW_PRIVATE_NETWORK: ${DONOROS_WEBHOOKS_ALLOW_PRIVATE_NETWORK:-false}
         DONOROS_WEBHOOKS_REQUIRE_HTTPS: ${DONOROS_WEBHOOKS_REQUIRE_HTTPS:-}
+        # The migrate service applies migrations. On start, each of the
+        # others only caches its configuration, routes, views, and events.
+        AUTORUN_LARAVEL_MIGRATION: "false"
+    security_opt:
+        - no-new-privileges:true
+    depends_on:
+        postgres:
+            condition: service_healthy
+        migrate:
+            condition: service_completed_successfully
 
 services:
-    app:
-        <<: *donoros
-        build: .
-        ports:
-            - "${APP_PORT:-8000}:8080"
-        volumes:
-            - storage:/var/www/html/storage/app
-        depends_on:
-            db:
-                condition: service_healthy
-
-    queue:
-        <<: *donoros
-        # Uses the image built by the app service.
-        pull_policy: never
-        command: ["php", "artisan", "queue:work", "--tries=3", "--max-time=3600"]
-        environment:
-            <<: *donoros-environment
-            # The app container runs migrations and builds the caches.
-            AUTORUN_ENABLED: "false"
-        healthcheck:
-            test: ["CMD", "healthcheck-queue"]
-            start_period: 10s
-        volumes:
-            - storage:/var/www/html/storage/app
-        depends_on:
-            app:
-                condition: service_healthy
-
-    db:
+    postgres:
         image: postgres:16-alpine
         restart: unless-stopped
         environment:
@@ -78,11 +68,73 @@ services:
         volumes:
             - database:/var/lib/postgresql/data
         healthcheck:
-            test: ["CMD-SHELL", "pg_isready --username donoros --dbname donoros"]
+            # Asked over TCP: while a new database is being created,
+            # PostgreSQL answers on its socket and is not yet ready.
+            test: ["CMD-SHELL", "pg_isready --host 127.0.0.1 --username donoros --dbname donoros"]
             interval: 5s
             timeout: 5s
-            retries: 10
+            retries: 12
+        stop_grace_period: 60s
+
+    migrate:
+        <<: *donoros
+        # Uses the image built by the app service, as worker and scheduler do.
+        pull_policy: never
+        restart: "no"
+        command: ["php", "artisan", "migrate", "--force"]
+        environment:
+            <<: *donoros-environment
+            # Nothing is cached in a container that runs one command and exits.
+            AUTORUN_ENABLED: "false"
+        healthcheck:
+            disable: true
+        depends_on:
+            postgres:
+                condition: service_healthy
+
+    app:
+        <<: *donoros
+        build: .
+        ports:
+            # Only this server can reach the port. Put a TLS proxy in front
+            # of it, or set APP_BIND=0.0.0.0 on a network you trust.
+            - "${APP_BIND:-127.0.0.1}:${APP_PORT:-8000}:8080"
+        healthcheck:
+            # /up answers 200 only while the application can query PostgreSQL.
+            test: ["CMD", "curl", "--fail", "--silent", "--show-error", "--output", "/dev/null", "http://localhost:8080/up"]
+            interval: 10s
+            timeout: 5s
+            retries: 3
+            start_period: 60s
+            start_interval: 3s
+
+    worker:
+        <<: *donoros
+        pull_policy: never
+        # A job is given 60 seconds unless it sets its own limit. Both stay
+        # under the 90 seconds after which the queue offers a job again.
+        command: ["php", "artisan", "queue:work", "--tries=3", "--backoff=30", "--timeout=60", "--sleep=3", "--max-time=3600"]
+        # Long enough for the job in hand to finish before the container stops.
+        stop_grace_period: 90s
+        healthcheck:
+            test: ["CMD", "healthcheck-queue"]
+            interval: 30s
+            timeout: 5s
+            retries: 3
+            start_period: 60s
+            start_interval: 3s
+
+    scheduler:
+        <<: *donoros
+        pull_policy: never
+        command: ["php", "artisan", "schedule:work"]
+        healthcheck:
+            test: ["CMD", "healthcheck-schedule"]
+            interval: 30s
+            timeout: 5s
+            retries: 3
+            start_period: 60s
+            start_interval: 3s
 
 volumes:
     database:
-    storage:

@@ -35,7 +35,6 @@ return [
      * stay in the environment and are never stored in the database.
      */
     'stripe' => [
-        'key' => env('STRIPE_KEY'),
         'secret' => env('STRIPE_SECRET'),
         'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
 
