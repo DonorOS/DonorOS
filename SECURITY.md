@@ -2,7 +2,7 @@
 
 DonorOS holds personal and financial information about donors. This document summarizes the threats the project is designed against, its payment data policy, and how to report a vulnerability.
 
-DonorOS is in early development. Safeguards marked *planned* are design commitments for features that are not built yet.
+Safeguards marked *planned* are design commitments for features that are not built yet.
 
 ## Reporting a vulnerability
 
@@ -31,7 +31,12 @@ Please keep the issue private until a fix is released, or until 90 days after we
 
 ## Supported versions
 
-DonorOS has not yet had a stable release. Security fixes are applied to the `main` branch.
+Security fixes are released for the latest minor version of DonorOS, and are applied to the `main` branch.
+
+| Version | Supported |
+| --- | --- |
+| 1.x | Yes |
+| Earlier than 1.0 | No |
 
 ## Threat model
 
@@ -56,12 +61,14 @@ DonorOS has not yet had a stable release. Security fixes are applied to the `mai
 | An extension that changes financial records | An extension is installed with DonorOS and does nothing until the operator enables it. It keeps its data in tables of its own, changes core records only through the core's actions, and is refused by the same PostgreSQL rules as any other writer. Official extensions are tested for writes outside their own tables. |
 | Requests the server is tricked into making | Outbound Webhooks sends requests to addresses an admin enters. An address is checked when it is saved and again before each request: it must use HTTPS in production, and every address its host resolves to must be public. The request goes only to the addresses that were checked, and redirects are not followed. Each request is signed, its secret is stored encrypted and shown once, and no response body is kept. |
 | Leakage to third parties | Fonts, avatars, and other assets are served by the application itself. An outbound webhook carries ids, amounts, and dates, and names a constituent only where an admin turns that on for the endpoint. *Planned:* AI features are optional, off by default, and use the organization's own API key. |
-| Compromise of the deployment | The container runs as an unprivileged user. Secrets are supplied through the environment and are never built into the image. |
+| A visitor who poses as the proxy | DonorOS believes the `X-Forwarded-*` headers that carry a visitor's address and scheme only from the proxies named in `TRUSTED_PROXIES`, and from none while it is unset. The image's web server trusts no proxy of its own. |
+| Compromise of the deployment | The container runs as an unprivileged user that cannot change the application's code, and cannot gain privileges. Secrets are supplied through the environment and are never built into the image. The Compose stack listens only on the server itself until the operator chooses otherwise, and does not publish the database. |
+| Loss of the database | `scripts/backup.sh` writes a complete copy of the database that only its owner can read, and `scripts/restore.sh` replaces the database only once a backup has been read to the end. |
 | Vulnerable or malicious dependencies | Dependencies are locked. Every change is checked by static analysis, automated tests, and architecture rules that reject unsafe functions. |
 
 ### Operator responsibilities
 
-Anyone who hosts DonorOS is responsible for TLS, network access to the database, backups, encryption at rest, and applying updates.
+Anyone who hosts DonorOS is responsible for TLS, network access to the server and its database, taking backups and keeping them somewhere else, encryption at rest, and applying updates. [The self-hosting guide](docs/self-hosting.md) covers each.
 
 ## Payment data policy
 

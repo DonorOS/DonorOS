@@ -1,0 +1,76 @@
+# Changelog
+
+All notable changes to DonorOS are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and DonorOS follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.0.0] - Unreleased
+
+The first stable release.
+
+### Added
+
+#### Constituents and households
+
+- Individuals and organizations as constituents, with contact details and each one's wishes about email and mail.
+- Households, created with each person, with shared and personal postal addresses and one primary address for each owner.
+- A profile for each constituent: giving at a glance, a timeline, interactions, soft credits, and household giving.
+- Merging of duplicate constituents, and archiving in place of deletion.
+- Search across constituents from every page.
+
+#### Gifts and the ledger
+
+- An immutable gift ledger. A posted gift is never edited or deleted: a reversal or an adjustment is recorded as a new entry.
+- Amounts stored as integer cents with an ISO 4217 currency code.
+- Designations to funds and campaigns that total the gift exactly, soft credits, tributes, pledges, and recurring plans.
+- Quick Gift, available from every page.
+- Check constraints and ledger triggers on PostgreSQL that enforce the financial rules a second time.
+
+#### Batches
+
+- Batch entry for checks and cash. Each entry is saved as it is keyed, the entry in progress is kept in the browser, and a failed save can be retried without retyping.
+- Optional expected totals, and posting that accepts a difference only when the person posting says so.
+
+#### Receipts
+
+- Tax receipts for single gifts and year-end statements, rendered to PDF from a stored snapshot and never rendered again from live data.
+- Bulk receipt runs on the queue, in short slices, with each recipient receipted once.
+- Delivery by email or print according to each constituent's preferences, with voiding and reissuing that keep the original.
+
+#### Online giving
+
+- Stripe as the first payment gateway, through hosted checkout. No card or bank account number reaches DonorOS.
+- Verified, idempotent webhooks for one-time gifts, recurring gifts, failed payments, refunds, and disputes, with retry of failed events from Settings.
+- Public giving pages at `/give` and `/give/{slug}`, for one-time and monthly gifts, with an option for the donor to cover the processing fee.
+- Payment gateway drivers registered by name, so that an extension can add another gateway.
+
+#### Campaigns, funds, and reports
+
+- Campaigns and funds, with progress against goals.
+- A Home dashboard for the fiscal year, a stewardship queue, and pinned views with CSV export.
+
+#### Import
+
+- CSV import of constituents and past gifts in three stages: map the columns, check every row without changing a record, and import the rows that passed.
+- Matching against records already on file, including by an identifier from previous records, and a downloadable file of rows that had a problem.
+
+#### Access
+
+- Four roles, Admin, Development, Finance, and Viewer, checked on every page, action, and record.
+- Invitations by signed link, password reset by email, and deactivation in place of deletion.
+- Guided first-run setup, and `php artisan donoros:admin` for an installation that no admin can sign in to.
+
+#### Extensions
+
+- An extension model: Composer packages that are installed with DonorOS and enabled with `DONOROS_ENABLED_EXTENSIONS`, keep their data in `ext_<slug>_*` tables, and change core records only through the core's actions.
+- Thirteen domain events, raised once a change is committed.
+- Panel hooks for Settings pages, Home widgets, and sections and actions on a constituent's profile.
+- Outbound Webhooks, the first official extension: signed requests to addresses an admin chooses, protection against requests to private addresses, retries with growing waits, and a delivery log.
+
+#### Self-hosting
+
+- A production Docker image that runs as an unprivileged user and cannot change its own code.
+- A Docker Compose stack of the application, a queue worker, a scheduler, and PostgreSQL 16, with migrations applied by a service of their own before anything else starts.
+- A health check at `/up` that answers for the database as well as the application.
+- Daily housekeeping on the scheduler.
+- `scripts/backup.sh` and `scripts/restore.sh`, and a self-hosting guide with reverse-proxy examples for Caddy and Nginx.
+
+[1.0.0]: https://github.com/DonorOS/DonorOS/releases/tag/v1.0.0
