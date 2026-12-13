@@ -8,6 +8,7 @@ use App\Actions\Interactions\CompleteTaskAction;
 use App\Actions\Interactions\Data\InteractionData;
 use App\Actions\Interactions\LogInteractionAction;
 use App\Actions\Organization\DismissGettingStartedAction;
+use App\Contracts\Extensions\ContributesToHome;
 use App\Enums\Ability;
 use App\Enums\InteractionType;
 use App\Filament\Clusters\CampaignsAndFunds\Resources\GivingPages\GivingPageResource;
@@ -19,6 +20,7 @@ use App\Models\Constituent;
 use App\Models\Interaction;
 use App\Models\User;
 use App\Services\Dashboard\HomeDashboardService;
+use App\Services\Extensions\ExtensionRegistry;
 use App\Services\Money\MoneyService;
 use App\Services\Setup\GettingStartedService;
 use App\Services\Stewardship\StewardshipQueueService;
@@ -31,6 +33,7 @@ use Filament\Pages\Page;
 use Filament\Panel;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
+use Filament\Widgets\Widget;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\On;
@@ -143,6 +146,22 @@ final class Home extends Page
 
                 Notification::make()->success()->title('Outreach logged')->send();
             });
+    }
+
+    /**
+     * The widgets that enabled extensions add, below the core's figures.
+     *
+     * @return list<class-string<Widget>>
+     */
+    protected function getFooterWidgets(): array
+    {
+        $widgets = [];
+
+        foreach (app(ExtensionRegistry::class)->implementing(ContributesToHome::class) as $extension) {
+            array_push($widgets, ...$extension->homeWidgets());
+        }
+
+        return $widgets;
     }
 
     /**

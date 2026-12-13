@@ -39,4 +39,7 @@ enum Ability: string
 
     /** Import constituents and gifts from a file. */
     case ManageImports = 'manage-imports';
+
+    /** See which extensions are installed, and configure them. */
+    case ManageExtensions = 'manage-extensions';
 }

@@ -273,6 +273,15 @@
 
                 @include('filament.app.receipts.history', ['receipts' => $receipts])
             </section>
+
+            {{-- What enabled extensions add --}}
+            @foreach ($extensionSections as $key => $section)
+                <section class="dos-card flex flex-col gap-3 p-5" aria-labelledby="extension-{{ $key }}-heading" data-extension-section="{{ $key }}">
+                    <h2 id="extension-{{ $key }}-heading" class="dos-eyebrow">{{ $section->heading }}</h2>
+
+                    @livewire($section->component, ['constituentId' => $constituent->id], key('extension-'.$key.'-'.$constituent->id))
+                </section>
+            @endforeach
         </aside>
 
         {{-- Timeline --}}

@@ -1,0 +1,142 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Extensions;
+
+use App\Contracts\Extensions\DonorOSExtension;
+use Illuminate\Container\Attributes\Singleton;
+use Illuminate\Contracts\Config\Repository;
+use InvalidArgumentException;
+use LogicException;
+
+/**
+ * The extensions installed with the application, and which of them are
+ * enabled.
+ *
+ * An extension's service provider registers it here whether or not it is
+ * enabled. Enabling is the operator's choice, made in the environment with
+ * `DONOROS_ENABLED_EXTENSIONS`: an extension cannot enable itself.
+ */
+#[Singleton]
+final class ExtensionRegistry
+{
+    /**
+     * @var array<string, DonorOSExtension>
+     */
+    private array $extensions = [];
+
+    public function __construct(
+        private readonly Repository $config,
+    ) {}
+
+    /**
+     * @throws InvalidArgumentException
+     * @throws LogicException
+     */
+    public function register(DonorOSExtension $extension): void
+    {
+        $slug = $extension->slug();
+
+        if (preg_match('/^[a-z][a-z0-9_]*$/', $slug) !== 1) {
+            throw new InvalidArgumentException(
+                "An extension's slug holds lowercase letters, digits, and underscores, and starts with a letter. [{$slug}] does not.",
+            );
+        }
+
+        $registered = $this->extensions[$slug] ?? null;
+
+        if ($registered !== null && $registered::class !== $extension::class) {
+            throw new LogicException('Two extensions are named ['.$slug.']: '.$registered::class.' and '.$extension::class.'.');
+        }
+
+        $this->extensions[$slug] = $extension;
+    }
+
+    /**
+     * Every installed extension, by name.
+     *
+     * @return list<DonorOSExtension>
+     */
+    public function all(): array
+    {
+        $extensions = array_values($this->extensions);
+
+        usort($extensions, fn (DonorOSExtension $a, DonorOSExtension $b): int => strcasecmp($a->name(), $b->name()));
+
+        return $extensions;
+    }
+
+    public function find(string $slug): ?DonorOSExtension
+    {
+        return $this->extensions[$slug] ?? null;
+    }
+
+    public function isEnabled(string $slug): bool
+    {
+        return isset($this->extensions[$slug]) && in_array($slug, $this->enabledSlugs(), true);
+    }
+
+    /**
+     * The installed extensions that are enabled, by name.
+     *
+     * @return list<DonorOSExtension>
+     */
+    public function enabled(): array
+    {
+        return array_values(array_filter(
+            $this->all(),
+            fn (DonorOSExtension $extension): bool => $this->isEnabled($extension->slug()),
+        ));
+    }
+
+    /**
+     * The enabled extensions that take part in a hook.
+     *
+     * @template T of object
+     *
+     * @param  class-string<T>  $contract
+     * @return list<T>
+     */
+    public function implementing(string $contract): array
+    {
+        $implementing = [];
+
+        foreach ($this->enabled() as $extension) {
+            if ($extension instanceof $contract) {
+                $implementing[] = $extension;
+            }
+        }
+
+        return $implementing;
+    }
+
+    /**
+     * Slugs that are enabled in configuration and name nothing installed.
+     *
+     * @return list<string>
+     */
+    public function missing(): array
+    {
+        return array_values(array_filter(
+            $this->enabledSlugs(),
+            fn (string $slug): bool => ! isset($this->extensions[$slug]),
+        ));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function enabledSlugs(): array
+    {
+        $slugs = [];
+
+        foreach ((array) $this->config->get('donoros.extensions.enabled', []) as $slug) {
+            if (is_string($slug) && $slug !== '' && ! in_array($slug, $slugs, true)) {
+                $slugs[] = $slug;
+            }
+        }
+
+        return $slugs;
+    }
+}

@@ -71,6 +71,7 @@ it('opens each page to the roles that may use it', function (Closure $path, arra
     'Team & Access' => [fn () => '/settings/team', [UserRole::Admin]],
     'Imports' => [fn () => '/settings/imports', [UserRole::Admin]],
     'an import' => [fn () => '/settings/imports/'.ImportRun::factory()->create()->id, [UserRole::Admin]],
+    'Extensions' => [fn () => '/settings/extensions', [UserRole::Admin]],
 ]);
 
 it('refuses a run\'s packet to a viewer', function () {

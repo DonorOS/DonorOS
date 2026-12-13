@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Concerns;
 
+use App\Filament\Pages\Extensions;
 use App\Filament\Pages\Imports;
 use App\Filament\Pages\Settings;
 use App\Filament\Pages\TeamAndAccess;
@@ -11,8 +12,11 @@ use Filament\Navigation\NavigationItem;
 use Filament\Pages\Enums\SubNavigationPosition;
 
 /**
- * The tabs across the top of Settings: the organization, the team, and
- * imports. The sidebar keeps one Settings item for all three.
+ * The tabs across the top of Settings: the organization, the team,
+ * imports, and extensions. The sidebar keeps one Settings item for all of
+ * them. An extension's settings page takes a slug under
+ * `settings/extensions/` and uses this trait, which keeps Extensions
+ * selected while it is open.
  */
 trait HasSettingsSubNavigation
 {
@@ -33,6 +37,10 @@ trait HasSettingsSubNavigation
                 ->url(Imports::getUrl())
                 ->visible(fn (): bool => Imports::canAccess())
                 ->isActiveWhen(fn (): bool => request()->routeIs(Imports::getRouteName().'*')),
+            NavigationItem::make('Extensions')
+                ->url(Extensions::getUrl())
+                ->visible(fn (): bool => Extensions::canAccess())
+                ->isActiveWhen(fn (): bool => request()->routeIs(Extensions::getRouteName().'*')),
         ];
     }
 

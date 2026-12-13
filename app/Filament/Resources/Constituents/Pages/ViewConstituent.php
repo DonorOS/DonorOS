@@ -13,6 +13,9 @@ use App\Actions\Households\ManageHouseholdMembersAction;
 use App\Actions\Interactions\CompleteTaskAction;
 use App\Actions\Interactions\Data\InteractionData;
 use App\Actions\Interactions\LogInteractionAction;
+use App\Contracts\Extensions\ContributesToConstituentProfile;
+use App\Contracts\Extensions\Data\ProfileSection;
+use App\Contracts\Extensions\DonorOSExtension;
 use App\Enums\Ability;
 use App\Enums\AddressOwner;
 use App\Enums\AddressType;
@@ -35,6 +38,7 @@ use App\Models\Household;
 use App\Models\Interaction;
 use App\Models\Receipt;
 use App\Models\User;
+use App\Services\Extensions\ExtensionRegistry;
 use App\Services\Money\MoneyService;
 use App\Services\Organization\OrganizationSettingsService;
 use App\Services\Profiles\ConstituentProfileService;
@@ -396,7 +400,49 @@ final class ViewConstituent extends Page
             'receipts' => $this->statementRecipient() instanceof Household
                 ? app(ReceiptHistoryService::class)->forHousehold($this->statementRecipient())
                 : app(ReceiptHistoryService::class)->forConstituent($this->constituent()),
+            'extensionSections' => $this->extensionSections(),
         ];
+    }
+
+    /**
+     * The sections that enabled extensions add to the side column, for
+     * this user, keyed by the extension's slug and the section's own key.
+     *
+     * @return array<string, ProfileSection>
+     */
+    private function extensionSections(): array
+    {
+        $sections = [];
+
+        foreach (app(ExtensionRegistry::class)->implementing(ContributesToConstituentProfile::class) as $extension) {
+            if (! $extension instanceof DonorOSExtension) {
+                continue;
+            }
+
+            foreach ($extension->profileSections() as $section) {
+                if ($section->ability === null || Gate::allows($section->ability)) {
+                    $sections[$extension->slug().'-'.$section->key] = $section;
+                }
+            }
+        }
+
+        return $sections;
+    }
+
+    /**
+     * The actions that enabled extensions add to the More menu.
+     *
+     * @return list<Action>
+     */
+    private function extensionActions(): array
+    {
+        $actions = [];
+
+        foreach (app(ExtensionRegistry::class)->implementing(ContributesToConstituentProfile::class) as $extension) {
+            array_push($actions, ...$extension->profileActions($this->constituent()));
+        }
+
+        return $actions;
     }
 
     /**
@@ -412,6 +458,7 @@ final class ViewConstituent extends Page
                 $this->mergeAction(),
                 $this->archiveAction(),
                 $this->restoreAction(),
+                ...$this->extensionActions(),
             ])->label('More')->button()->color('gray'),
         ];
     }

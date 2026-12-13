@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Providers\Filament;
 
+use App\Contracts\Extensions\ContributesToConstituentProfile;
+use App\Contracts\Extensions\ContributesToHome;
+use App\Contracts\Extensions\Data\ProfileSection;
 use App\Enums\Ability;
 use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
@@ -14,6 +17,7 @@ use App\Http\Controllers\ReceiptPdfController;
 use App\Http\Controllers\ReceiptRunPacketController;
 use App\Http\Middleware\Authenticate;
 use App\Http\Middleware\RedirectToSetup;
+use App\Services\Extensions\ExtensionRegistry;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
@@ -136,7 +140,7 @@ final class AppPanelProvider extends PanelProvider
         // Body text is Filament's bundled, self-hosted Inter. Calling font()
         // would switch it to a third-party font CDN. The display and mono
         // faces are bundled by Vite from the theme stylesheet.
-        return $panel
+        $panel
             ->default()
             ->id('app')
             ->path('')
@@ -195,5 +199,37 @@ final class AppPanelProvider extends PanelProvider
             ->authMiddleware([
                 Authenticate::class,
             ], isPersistent: true);
+
+        return $this->withExtensions($panel);
+    }
+
+    /**
+     * Add what each enabled extension brings to the panel: its plugin, its
+     * Home widgets, and the components of its profile sections.
+     */
+    private function withExtensions(Panel $panel): Panel
+    {
+        $extensions = app(ExtensionRegistry::class);
+
+        foreach ($extensions->enabled() as $extension) {
+            $plugin = $extension->filamentPlugin();
+
+            if ($plugin !== null) {
+                $panel->plugin($plugin);
+            }
+        }
+
+        foreach ($extensions->implementing(ContributesToHome::class) as $extension) {
+            $panel->widgets($extension->homeWidgets());
+        }
+
+        foreach ($extensions->implementing(ContributesToConstituentProfile::class) as $extension) {
+            $panel->livewireComponents(array_map(
+                fn (ProfileSection $section): string => $section->component,
+                $extension->profileSections(),
+            ));
+        }
+
+        return $panel;
     }
 }
