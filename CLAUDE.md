@@ -168,8 +168,8 @@ Use the services in `App\Services\Giving` and `App\Services\Receipts`. They foll
 
 - The product is branded DonorOS only. Interface footers, documentation, email and PDF templates, and the setup wizard carry no other brand.
 - The logo is a wordmark: "Donor" with a green OS chip. `public/brand` holds only what the application serves: `donoros-logo.svg` for light surfaces and `donoros-logo-dark-bg.svg` for dark ones. The favicons are in `public`, drawn for 16 and 32 pixels with a chip that carries no lettering.
-- `docs/brand` holds the brand guide and everything the application does not serve: the one-color black and white logos for print and for photographs, PNG versions, and the icon. The icon is the "D" of the wordmark with the chip level with its cap height, on an Obsidian tile.
-- `docs/brand/build-icons.py` draws the icon and the favicons from the wordmark. Change the script and run it. Do not edit what it writes.
+- `docs/brand` holds the brand guide and everything the application does not serve: the one-color black and white logos for print and for photographs, PNG versions, the icon, and the social card that a shared link shows. The icon is the "D" of the wordmark with the chip level with its cap height, on an Obsidian tile.
+- `docs/brand/build-icons.py` draws the icon, the favicons, and the social card from the wordmark. Change the script and run it. Do not edit what it writes.
 - Use the files as they are. Do not redraw or recolor the logo, set it in type, or add effects to it. Keep clear space the height of the chip on every side. Below 120 pixels wide, use the icon.
 - The brand colors are Ink `#111111`, Emerald `#0E9A67` on light surfaces, Bright Emerald `#2BC48A` on dark ones, Obsidian `#0F1412`, and Mist `#F6F7F5`. The interface carries them as the `ink` and `rail` tokens, the `success` role, and the dark canvas.
 - Copyright notices name `DonorOS Contributors`, as `LICENSE` does.

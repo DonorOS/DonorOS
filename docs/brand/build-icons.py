@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the DonorOS icons and favicons from the wordmark.
+"""Draws the DonorOS icons, favicons, and social card from the wordmark.
 
     python3 docs/brand/build-icons.py            write the files
     python3 docs/brand/build-icons.py --check    compare them with the repository, and write nothing
@@ -8,7 +8,7 @@ The "D", the chip, and the OS lettering are the wordmark's own outlines, read
 from public/brand/donoros-logo-dark-bg.svg and placed with a transform. The
 favicon is the exception. It is drawn on a 16-unit grid, so that every straight
 edge lands on a whole pixel at 16, 32, and 48 pixels, and its chip carries no
-lettering.
+lettering. The social card is the whole wordmark on a Mist field.
 
 Needs Python 3.9 or newer, rsvg-convert (librsvg), and magick (ImageMagick 7).
 The SVG files come out the same everywhere. The PNG and ICO files can differ
@@ -53,6 +53,13 @@ CAP_HEIGHT = 66.0
 D_LEFT = 4.3
 D_RIGHT = 59.1
 
+# The social card is what a shared link shows. It is twice as wide as it is
+# tall. Some previews show only the square at its center, so the wordmark and
+# its clear space, the height of the chip on every side, are kept inside it.
+CARD_WIDTH = 1280
+CARD_HEIGHT = 640
+CARD_WORDMARK_WIDTH = 480.0
+
 ICON_PNG_SIZES = (512, 1024)
 AVATAR_PNG_SIZES = (400, 1024)
 FAVICON_SIZES = (16, 32, 48)
@@ -64,28 +71,34 @@ def number(value: float) -> str:
     return ('%.4f' % value).rstrip('0').rstrip('.')
 
 
-def read_wordmark() -> tuple[str, str, tuple[float, ...]]:
-    """The outline of the "D", the outline of the OS lettering, and the chip."""
+def read_wordmark() -> tuple[str, str, tuple[float, ...], tuple[float, ...]]:
+    """The outline of "Donor", the outline of the OS lettering, the chip, and the box the wordmark is drawn in."""
     svg = (ROOT / WORDMARK).read_text()
     paths = re.findall(r'<path d="([^"]+)"', svg)
     chip = re.search(r'<rect x="([\d.]+)" y="(-?[\d.]+)" width="([\d.]+)" height="([\d.]+)" rx="([\d.]+)"', svg)
+    box = re.search(r'viewBox="(-?[\d.]+) (-?[\d.]+) ([\d.]+) ([\d.]+)"', svg)
 
-    if len(paths) != 2 or chip is None:
+    if len(paths) != 2 or chip is None or box is None:
         sys.exit(f'{WORDMARK} is not drawn as this script expects: one path of letters, one of chip lettering, and the chip.')
 
-    # The first path draws "Donor" one letter after another, a space between them.
     letters, lettering = paths
-    d = letters.split(' M')[0]
+    d = first_letter(letters)
 
     if not d.startswith('M11.0 0.0') or not d.endswith('Z'):
         sys.exit(f'The first letter in {WORDMARK} is not the "D" this script expects. Check D_LEFT, D_RIGHT, and CAP_HEIGHT against it.')
 
-    return d, lettering, tuple(float(value) for value in chip.groups())
+    return letters, lettering, tuple(float(value) for value in chip.groups()), tuple(float(value) for value in box.groups())
+
+
+def first_letter(letters: str) -> str:
+    """The "D". The path draws "Donor" one letter after another, a space between them."""
+    return letters.split(' M')[0]
 
 
 def mark(d_fill: str, chip_fill: str, lettering_fill: str) -> str:
     """The "D" with the chip to its right, the chip's top level with the cap height."""
-    d, lettering, (chip_x, chip_y, chip_width, chip_height, chip_radius) = read_wordmark()
+    letters, lettering, (chip_x, chip_y, chip_width, chip_height, chip_radius), _ = read_wordmark()
+    d = first_letter(letters)
 
     scale = D_HEIGHT / CAP_HEIGHT
     top = (100 - D_HEIGHT) / 2
@@ -123,10 +136,28 @@ def favicon() -> str:
     )
 
 
-def render(svg: Path, size: int, png: Path) -> None:
-    """Renders an SVG as a square PNG."""
+def card() -> str:
+    """The social card: the whole wordmark, in its colors for light surfaces, at the center of a Mist field."""
+    letters, lettering, (chip_x, chip_y, chip_width, chip_height, chip_radius), (left, top, width, height) = read_wordmark()
+
+    scale = CARD_WORDMARK_WIDTH / width
+    x = (CARD_WIDTH - CARD_WORDMARK_WIDTH) / 2 - left * scale
+    y = (CARD_HEIGHT - height * scale) / 2 - top * scale
+
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {CARD_WIDTH} {CARD_HEIGHT}" width="{CARD_WIDTH}" height="{CARD_HEIGHT}" role="img" aria-label="DonorOS">'
+        f'<rect width="{CARD_WIDTH}" height="{CARD_HEIGHT}" fill="{MIST}"/>'
+        f'<g transform="translate({number(x)} {number(y)}) scale({number(scale)})">'
+        f'<path d="{letters}" fill="{INK}"/>'
+        f'<rect x="{number(chip_x)}" y="{number(chip_y)}" width="{number(chip_width)}" height="{number(chip_height)}" rx="{number(chip_radius)}" fill="{EMERALD}"/>'
+        f'<path d="{lettering}" fill="{WHITE}"/></g></svg>\n'
+    )
+
+
+def render(svg: Path, width: int, png: Path, height: int | None = None) -> None:
+    """Renders an SVG as a PNG, square unless a height is given."""
     png.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(['rsvg-convert', '-w', str(size), '-h', str(size), str(svg), '-o', str(png)], check=True)
+    subprocess.run(['rsvg-convert', '-w', str(width), '-h', str(height or width), str(svg), '-o', str(png)], check=True)
 
 
 def build(out: Path) -> list[str]:
@@ -138,6 +169,7 @@ def build(out: Path) -> list[str]:
         'docs/brand/icon/donoros-icon.svg': icon(OBSIDIAN, TILE_RADIUS, on_dark),
         'docs/brand/icon/donoros-icon-light.svg': icon(MIST, TILE_RADIUS, on_light),
         'docs/brand/icon/donoros-avatar.svg': icon(OBSIDIAN, 0, on_dark, AVATAR_SCALE),
+        'docs/brand/social/donoros-social-card.svg': card(),
         'public/favicon.svg': favicon(),
     }
 
@@ -151,6 +183,9 @@ def build(out: Path) -> list[str]:
         for size in sizes:
             files.append(f'docs/brand/icon/png/donoros-{name}-{size}.png')
             render(out / f'docs/brand/icon/donoros-{name}.svg', size, out / files[-1])
+
+    files.append('docs/brand/social/donoros-social-card.png')
+    render(out / 'docs/brand/social/donoros-social-card.svg', CARD_WIDTH, out / files[-1], CARD_HEIGHT)
 
     # A home screen rounds the corners itself, so its icon fills the square.
     scratch = out / 'scratch'
@@ -169,7 +204,7 @@ def build(out: Path) -> list[str]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description='Draws the DonorOS icons and favicons from the wordmark.')
+    parser = argparse.ArgumentParser(description='Draws the DonorOS icons, favicons, and social card from the wordmark.')
     parser.add_argument('--check', action='store_true', help='compare the files in the repository with what this script draws, and write nothing')
     arguments = parser.parse_args()
 

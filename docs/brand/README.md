@@ -19,6 +19,7 @@ The application serves the two color logos from `public/brand` and the favicons 
 | `icon/donoros-icon-light.svg` | App icon on a light tile |
 | `icon/donoros-avatar.svg` | Full-bleed square for GitHub, social profiles and other circle crops |
 | `icon/png/` | Icon PNGs (512, 1024) and avatar PNGs (400, 1024) |
+| `social/donoros-social-card.png` | The image a shared link shows: the logo on Mist, 1280 by 640 px. Its SVG is beside it |
 | `public/favicon.svg` | Modern browsers (chip without lettering, for clarity at 16-32 px) |
 | `public/favicon.ico` | Legacy browsers (16, 32, 48 px) |
 | `public/apple-touch-icon.png` | iOS home screen (180 px) |
@@ -52,15 +53,19 @@ The icon is the "D" of the wordmark with the OS chip beside it. As in the wordma
 
 The favicon is drawn separately, on a 16-unit grid: a plain "D" whose straight edges land on whole pixels at 16, 32, and 48 px, and a chip without lettering.
 
-### Drawing them again
+## Social card
 
-`build-icons.py` draws every icon and favicon from `public/brand/donoros-logo-dark-bg.svg`. Its colors and layout are the constants at the top of the script. After a change to the wordmark or to those constants, run it from anywhere in the repository:
+The social card is the primary logo at the center of a Mist field, twice as wide as it is tall. Some previews show only the square at its center, so the logo and its clear space stay inside that square. Use it wherever a link to DonorOS is given a picture.
+
+## Drawing them again
+
+`build-icons.py` draws every icon and favicon, and the social card, from `public/brand/donoros-logo-dark-bg.svg`. Its colors and layout are the constants at the top of the script. After a change to the wordmark or to those constants, run it from anywhere in the repository:
 
 ```sh
 python3 docs/brand/build-icons.py
 ```
 
-It writes the icons into `icon/` and the favicons into `public`. Do not edit those files by hand. To confirm that they are what the script draws, without writing anything:
+It writes the icons into `icon/`, the social card into `social/`, and the favicons into `public`. Do not edit those files by hand. To confirm that they are what the script draws, without writing anything:
 
 ```sh
 python3 docs/brand/build-icons.py --check
