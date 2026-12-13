@@ -6,6 +6,8 @@ use App\Actions\Gifts\PostGiftBatchAction;
 use App\Actions\Receipts\ProcessReceiptRunAction;
 use App\Actions\Receipts\StartReceiptRunAction;
 use App\Enums\DeliveryMethod;
+use App\Enums\ReceiptChannel;
+use App\Enums\ReceiptRunRecipientStatus;
 use App\Enums\ReceiptRunStatus;
 use App\Enums\ReceiptRunType;
 use App\Enums\ReceiptType;
@@ -20,6 +22,7 @@ use App\Models\GiftBatch;
 use App\Models\OrganizationSetting;
 use App\Models\Receipt;
 use App\Models\ReceiptRun;
+use App\Models\ReceiptRunRecipient;
 use App\Models\User;
 use App\Services\Organization\OrganizationSettingsService;
 use Illuminate\Support\Facades\Mail;
@@ -236,6 +239,137 @@ it('issues a joint statement to a household and an individual one to everyone el
     ]);
     $this->assertDatabaseMissing('receipts', ['constituent_id' => $ledger->elena->id]);
     $this->assertDatabaseMissing('receipts', ['constituent_id' => $ledger->david->id]);
+});
+
+it('lists a run\'s recipients when it begins, and holds back at once those it cannot reach', function () {
+    $aiko = recordGift(runDonor('Aiko', 'aiko@example.org'), 10_000, giftDate: '2026-03-01');
+    $chiyo = recordGift(runDonor('Chiyo'), 30_000, giftDate: '2026-03-03');
+
+    $run = workRun(ReceiptRunType::Unacknowledged);
+
+    expect($run->recipients()->orderBy('position')->get()->map->only(['position', 'name', 'gift_id', 'channel', 'status', 'reason'])->all())->toBe([
+        ['position' => 1, 'name' => 'Aiko Nakamura', 'gift_id' => $aiko->id, 'channel' => ReceiptChannel::Email, 'status' => ReceiptRunRecipientStatus::Issued, 'reason' => null],
+        ['position' => 2, 'name' => 'Chiyo Nakamura', 'gift_id' => $chiyo->id, 'channel' => ReceiptChannel::MissingAddress, 'status' => ReceiptRunRecipientStatus::Held, 'reason' => 'No email address, and no mailing address.'],
+    ])->and($run->recipients()->where('position', 1)->sole()->receipt_id)->toBe($aiko->receiptInForce()?->id);
+});
+
+it('works a long run a slice at a time, each job queueing the next', function () {
+    foreach (['Aiko', 'Botan', 'Chiyo'] as $day => $name) {
+        recordGift(runDonor($name, mb_strtolower($name).'@example.org'), 10_000, giftDate: '2026-03-0'.($day + 1));
+    }
+    Queue::fake();
+    $run = app(StartReceiptRunAction::class)->handle(ReceiptRunType::Unacknowledged);
+
+    (new ProcessReceiptRun($run, 2))->handle(app(ProcessReceiptRunAction::class));
+
+    expect($run->refresh()->only(['status', 'recipient_count', 'issued_count', 'emailed_count']))->toBe([
+        'status' => ReceiptRunStatus::Running,
+        'recipient_count' => 3,
+        'issued_count' => 2,
+        'emailed_count' => 2,
+    ])->and($run->recipients()->orderBy('position')->pluck('status')->all())->toBe([
+        ReceiptRunRecipientStatus::Issued, ReceiptRunRecipientStatus::Issued, ReceiptRunRecipientStatus::Pending,
+    ]);
+    Queue::assertPushed(ProcessReceiptRun::class, 2);
+    Queue::assertPushed(ProcessReceiptRun::class, fn (ProcessReceiptRun $job): bool => $job->run->is($run) && $job->recipients === 2);
+
+    (new ProcessReceiptRun($run, 2))->handle(app(ProcessReceiptRunAction::class));
+
+    expect($run->refresh()->only(['status', 'issued_count', 'emailed_count']))->toBe(['status' => ReceiptRunStatus::Finished, 'issued_count' => 3, 'emailed_count' => 3]);
+    Queue::assertPushed(ProcessReceiptRun::class, 2);
+    $this->assertDatabaseCount('receipts', 3);
+    Mail::assertQueuedCount(3);
+});
+
+it('receipts nobody twice when a slice is worked again', function () {
+    recordGift(runDonor('Aiko', 'aiko@example.org'), 10_000, giftDate: '2026-03-01');
+    recordGift(runDonor('Botan', 'botan@example.org'), 20_000, giftDate: '2026-03-02');
+    $run = ReceiptRun::factory()->create(['type' => ReceiptRunType::Unacknowledged]);
+    $process = app(ProcessReceiptRunAction::class);
+
+    $process->handle($run, 1);
+    $process->handle($run, 1);
+    $run = $process->handle($run, 1);
+    $process->handle($run, 1);
+
+    expect($run->only(['status', 'recipient_count', 'issued_count']))->toBe(['status' => ReceiptRunStatus::Finished, 'recipient_count' => 2, 'issued_count' => 2]);
+    $this->assertDatabaseCount('receipt_run_recipients', 2);
+    $this->assertDatabaseCount('receipts', 2);
+    Mail::assertQueuedCount(2);
+});
+
+it('passes over a recipient that another worker receipted in the meantime', function () {
+    recordGift(runDonor('Aiko', 'aiko@example.org'), 10_000, giftDate: '2026-03-01');
+    $second = recordGift(runDonor('Botan', 'botan@example.org'), 20_000, giftDate: '2026-03-02');
+    recordGift(runDonor('Chiyo', 'chiyo@example.org'), 30_000, giftDate: '2026-03-03');
+    $run = ReceiptRun::factory()->create(['type' => ReceiptRunType::Unacknowledged]);
+
+    // While the first receipt is issued here, another worker takes the second recipient.
+    $taken = false;
+    Receipt::created(function () use ($run, &$taken): void {
+        if (! $taken) {
+            $taken = true;
+            $run->recipients()->where('position', 2)->update(['status' => 'issued']);
+        }
+    });
+
+    $run = app(ProcessReceiptRunAction::class)->handle($run);
+
+    expect($run->only(['status', 'issued_count']))->toBe(['status' => ReceiptRunStatus::Finished, 'issued_count' => 3])
+        ->and($second->receiptInForce())->toBeNull();
+    $this->assertDatabaseCount('receipts', 2);
+    Mail::assertQueuedCount(2);
+});
+
+it('keeps a receipt only when what became of its recipient is saved with it', function () {
+    recordGift(runDonor('Aiko', 'aiko@example.org'), 10_000, giftDate: '2026-03-01');
+    $second = recordGift(runDonor('Botan', 'botan@example.org'), 20_000, giftDate: '2026-03-02');
+    $run = ReceiptRun::factory()->create(['type' => ReceiptRunType::Unacknowledged]);
+
+    // The second receipt is issued, and its recipient cannot be saved.
+    ReceiptRunRecipient::saving(function (ReceiptRunRecipient $recipient): void {
+        if ($recipient->position === 2) {
+            throw new RuntimeException('The recipient could not be saved.');
+        }
+    });
+
+    expect(fn () => app(ProcessReceiptRunAction::class)->handle($run))->toThrow(RuntimeException::class, 'The recipient could not be saved.');
+
+    expect($second->receiptInForce())->toBeNull()
+        ->and($run->recipients()->orderBy('position')->pluck('status')->all())->toBe([ReceiptRunRecipientStatus::Issued, ReceiptRunRecipientStatus::Pending]);
+    $this->assertDatabaseCount('receipts', 1);
+
+    (new ProcessReceiptRun($run))->failed(null);
+
+    expect($run->refresh()->only(['status', 'issued_count', 'exceptions']))->toBe([
+        'status' => ReceiptRunStatus::Failed,
+        'issued_count' => 1,
+        'exceptions' => [['name' => 'This run', 'reason' => 'The run stopped before it finished. Receipts already issued are kept. Start a new run to issue the rest.']],
+    ]);
+});
+
+it('gives the reason when a gift was receipted by another run first', function () {
+    $gift = recordGift(runDonor('Aiko', 'aiko@example.org'), 10_000);
+    $first = ReceiptRun::factory()->create(['type' => ReceiptRunType::Unacknowledged]);
+    $second = ReceiptRun::factory()->create(['type' => ReceiptRunType::Unacknowledged]);
+    $process = app(ProcessReceiptRunAction::class);
+
+    // Both runs list the gift before either has issued its receipt.
+    $process->handle($first, 1);
+    $second->recipients()->create(['position' => 1, 'name' => 'Aiko Nakamura', 'gift_id' => $gift->id, 'constituent_id' => $gift->donor_id, 'channel' => ReceiptChannel::Email]);
+    $second->forceFill(['status' => ReceiptRunStatus::Running, 'recipient_count' => 1])->save();
+    $second = $process->handle($second);
+
+    $number = $gift->receiptInForce()?->formattedNumber();
+
+    expect($second->only(['status', 'issued_count', 'failed_count', 'exceptions']))->toBe([
+        'status' => ReceiptRunStatus::Finished,
+        'issued_count' => 0,
+        'failed_count' => 1,
+        'exceptions' => [['name' => 'Aiko Nakamura', 'reason' => "This gift already has receipt {$number}. Void that receipt to issue another."]],
+    ]);
+    $this->assertDatabaseCount('receipts', 1);
+    Mail::assertQueuedCount(1);
 });
 
 it('does nothing to a run that has already finished', function () {

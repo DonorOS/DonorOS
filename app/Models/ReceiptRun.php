@@ -40,6 +40,7 @@ use Illuminate\Support\Carbon;
  * @property-read GiftBatch|null $batch
  * @property-read User|null $createdBy
  * @property-read Collection<int, Receipt> $receipts
+ * @property-read Collection<int, ReceiptRunRecipient> $recipients
  */
 #[Fillable(['type', 'gift_batch_id', 'tax_year', 'created_by'])]
 class ReceiptRun extends Model
@@ -87,6 +88,16 @@ class ReceiptRun extends Model
     public function receipts(): HasMany
     {
         return $this->hasMany(Receipt::class);
+    }
+
+    /**
+     * Everyone the run set out to reach, in the order it takes them.
+     *
+     * @return HasMany<ReceiptRunRecipient, $this>
+     */
+    public function recipients(): HasMany
+    {
+        return $this->hasMany(ReceiptRunRecipient::class);
     }
 
     /**

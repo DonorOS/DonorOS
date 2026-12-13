@@ -160,7 +160,7 @@ erDiagram
     }
 ```
 
-Not drawn: gift interactions, attribution links to `users`, receipt runs, giving pages, import runs and their rows, the default fund and campaign on pledges, recurring plans, batches, and the organization's settings, and the tables without foreign keys (`custom_field_definitions`, `external_references`, `number_sequences`, `payment_webhook_events`).
+Not drawn: gift interactions, attribution links to `users`, receipt runs and their recipients, giving pages, import runs and their rows, the default fund and campaign on pledges, recurring plans, batches, and the organization's settings, and the tables without foreign keys (`custom_field_definitions`, `external_references`, `number_sequences`, `payment_webhook_events`).
 
 ## 1. Constituents and households
 
@@ -812,7 +812,36 @@ A run issues many receipts at once: for a posted batch, for every gift that has 
 
 - Checks: `gift_batch_id` is set exactly for a batch run and `tax_year` exactly for a run of statements; no count is negative.
 
-Each receipt of a run is issued in its own transaction, so one recipient who cannot be receipted does not stop the rest. A run can be started again: a gift or a recipient that already has a receipt in force is passed over. In a year-end run, a household of two or more people receives one joint statement, unless one of them already has a statement of their own for that year. The receipts of a run that are to be printed are downloaded as one PDF.
+In a year-end run, a household of two or more people receives one joint statement, unless one of them already has a statement of their own for that year. The receipts of a run that are to be printed are downloaded as one PDF. A later run issues only what is still missing: a gift or a recipient that already has a receipt in force is not listed again.
+
+### `receipt_run_recipients`
+
+One row for each receipt a run sets out to issue, listed when the run begins. It has no timestamps.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `receipt_run_id` | `bigint` | no | | FK `receipt_runs`, cascade |
+| `position` | `integer` | no | | The order the run takes its recipients in |
+| `name` | `varchar(255)` | no | | The recipient's name when the run began |
+| `gift_id` | `bigint` | yes | | FK `gifts`, set null. Set for a gift's receipt |
+| `constituent_id` | `bigint` | yes | | FK `constituents`, set null. The donor, or the recipient of a statement |
+| `household_id` | `bigint` | yes | | FK `households`, set null. Set for a joint statement |
+| `channel` | `enum` | no | | `email`, `print`, `missing_address`, `not_permitted`. How the receipt can be sent |
+| `status` | `enum` | no | `pending` | See below |
+| `reason` | `text` | yes | | Why the recipient was held back, refused, or passed over |
+| `receipt_id` | `bigint` | yes | | FK `receipts`, set null. The receipt issued |
+
+- Indexes: unique `(receipt_run_id, position)`; `(receipt_run_id, status)`; `(gift_id)`; `(constituent_id)`; `(household_id)`; `(receipt_id)`.
+
+| Status | Meaning |
+| --- | --- |
+| `pending` | Not yet reached |
+| `issued` | A receipt was issued, and emailed where the channel is `email` |
+| `held` | Cannot be sent a receipt. Set when the run begins, with the reason |
+| `failed` | A rule refused the receipt, with the rule's own words |
+| `skipped` | Nothing was left to receipt by the time the recipient was reached |
+
+A run works through its recipients a slice at a time. A job takes the next pending rows, saves where the run stands, and queues the next job while rows are left, so no job runs long enough for the queue to hand it to a second worker. A recipient's receipt and the row's new status are saved in one transaction, under a lock on the row. One recipient who cannot be receipted does not stop the rest, and none is receipted twice, whether the run was interrupted or two workers took it up at the same moment. The run's counts and its `exceptions` are read from these rows.
 
 ### `gift_receipt`
 
@@ -1241,6 +1270,8 @@ Models live in `App\Models`, one per table except the two pivots and `number_seq
 | | `replacedBy` | HasOne | `Receipt` (`replaces_receipt_id`) |
 | | `gifts` | BelongsToMany | `Gift` through `gift_receipt` |
 | `ReceiptRun` | `batch`, `createdBy` | BelongsTo | `GiftBatch`, `User` |
+| | `recipients` | HasMany | `ReceiptRunRecipient` |
+| `ReceiptRunRecipient` | `run`, `receipt` | BelongsTo | `ReceiptRun`, `Receipt` |
 | | `receipts` | HasMany | `Receipt` |
 | `OrganizationSetting` | `defaultFund` | BelongsTo | `Fund` |
 | `GivingPage` | `fund`, `campaign` | BelongsTo | `Fund`, `Campaign` |
@@ -1283,6 +1314,8 @@ Each is a string-backed enum in `App\Enums`, cast on its model.
 | `DeliveryMethod` | `email`, `pdf_print`, `letter` |
 | `ReceiptRunType` | `batch`, `unacknowledged`, `annual_statements` |
 | `ReceiptRunStatus` | `queued`, `running`, `finished`, `failed` |
+| `ReceiptRunRecipientStatus` | `pending`, `issued`, `held`, `failed`, `skipped` |
+| `ReceiptChannel` | `email`, `print`, `missing_address`, `not_permitted` |
 | `WebhookEventStatus` | `received`, `processed`, `skipped`, `failed` |
 | `UserRole` | `admin`, `development`, `finance`, `viewer` |
 | `ImportType` | `constituents`, `gifts` |
@@ -1482,3 +1515,4 @@ Changes made to the accepted design after it was implemented. The sections above
 | 2026-12-12 | Added `giving_pages`, `funds.is_public`, and `giving_page_id` on `gifts` and `recurring_plans`, and section 7. The page is frozen with a posted gift. | An organization takes gifts online from pages of its own, and each gift should say which page it came from. |
 | 2026-12-12 | Added `import_runs`, `import_run_rows`, and `gifts.acknowledged_elsewhere`, and section 9. The flag is frozen with a posted gift. | A file is checked in full before it changes a record, and what it did is kept. History that was receipted elsewhere must not ask for receipts again. |
 | 2026-12-12 | Added `setup_completed_at` and `getting_started_dismissed_at` to `organization_settings`. | A new installation is set up in the browser, and the Home page then points its admin to the first things to do. |
+| 2026-12-12 | Added `receipt_run_recipients`. A run lists its recipients when it begins and works through them a slice at a time. | A run that outlasted the queue's retry interval could be marked stopped while still at work. Short jobs and a lock on each recipient keep the run's state true and each receipt single. |
