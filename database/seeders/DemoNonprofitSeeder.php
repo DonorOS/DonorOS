@@ -26,11 +26,13 @@ use App\Actions\Organization\UpdateOrganizationSettingsAction;
 use App\Actions\Organization\UpdateReceiptSettingsAction;
 use App\Actions\Receipts\IssueReceiptAction;
 use App\Actions\Users\CreateUserAction;
+use App\Contracts\Extensions\ProvidesDemoData;
 use App\Enums\AddressType;
 use App\Enums\AffiliationRole;
 use App\Enums\CustomFieldEntity;
 use App\Enums\CustomFieldType;
 use App\Enums\DeliveryMethod;
+use App\Enums\DemoAccount;
 use App\Enums\EmailType;
 use App\Enums\FundRestriction;
 use App\Enums\GiftEntryType;
@@ -48,7 +50,6 @@ use App\Enums\RecurringPlanStatus;
 use App\Enums\ReversalReason;
 use App\Enums\SoftCreditType;
 use App\Enums\TributeType;
-use App\Enums\UserRole;
 use App\Enums\WebhookEventStatus;
 use App\Models\Address;
 use App\Models\Affiliation;
@@ -71,6 +72,7 @@ use App\Models\Pledge;
 use App\Models\RecurringPlan;
 use App\Models\Tag;
 use App\Models\User;
+use App\Services\Extensions\ExtensionRegistry;
 use App\Services\Imports\ImportMatcher;
 use App\Services\Money\MoneyService;
 use App\Services\Receipts\Data\ReceiptDocument;
@@ -155,18 +157,6 @@ class DemoNonprofitSeeder extends Seeder
     private const array CITIES = [
         ['Springfield', 'OR', '97477'], ['Eugene', 'OR', '97401'], ['Corvallis', 'OR', '97330'],
         ['Albany', 'OR', '97321'], ['Cottage Grove', 'OR', '97424'], ['Junction City', 'OR', '97448'],
-    ];
-
-    /**
-     * The demo accounts: name, email, and role.
-     *
-     * @var list<array{string, string, UserRole}>
-     */
-    private const array TEAM = [
-        ['Demo Admin', 'admin@example.org', UserRole::Admin],
-        ['Demo Development', 'development@example.org', UserRole::Development],
-        ['Demo Finance', 'finance@example.org', UserRole::Finance],
-        ['Demo Viewer', 'viewer@example.org', UserRole::Viewer],
     ];
 
     private Randomizer $random;
@@ -259,6 +249,7 @@ class DemoNonprofitSeeder extends Seeder
         private readonly ManageGivingPagesAction $manageGivingPages,
         private readonly StartImportAction $startImport,
         private readonly MoneyService $money,
+        private readonly ExtensionRegistry $extensions,
     ) {}
 
     /**
@@ -296,6 +287,8 @@ class DemoNonprofitSeeder extends Seeder
             $this->seedWebhookActivity();
             $this->seedImports();
         });
+
+        $this->seedExtensions();
     }
 
     /**
@@ -328,16 +321,18 @@ class DemoNonprofitSeeder extends Seeder
      * Entries are attributed to the first account there is.
      *
      * The password is `password` on a development machine. Anywhere else it
-     * is made up, and shown once when the seeder is run from the console.
+     * is made up, and shown once when the seeder is run from the console. A
+     * public demo needs none: its sign-in page signs a visitor in as one of
+     * these accounts.
      */
     private function seedStaff(): void
     {
         $password = app()->environment('local', 'testing') ? 'password' : Str::password(20, symbols: false);
         $created = [];
 
-        foreach (self::TEAM as [$name, $email, $role]) {
-            if (User::query()->where('email', $email)->doesntExist()) {
-                $created[] = $this->createUser->handle($name, $email, $role, $password);
+        foreach (DemoAccount::cases() as $account) {
+            if (User::query()->where('email', $account->email())->doesntExist()) {
+                $created[] = $this->createUser->handle($account->displayName(), $account->email(), $account->role(), $password);
             }
         }
 
@@ -349,6 +344,18 @@ class DemoNonprofitSeeder extends Seeder
                 fn (User $user): array => [(string) $user->role->getLabel(), $user->email],
                 $created,
             ));
+        }
+    }
+
+    /**
+     * What each enabled extension adds of its own. It is asked once the
+     * core's sample data is committed and its events have been raised, so
+     * that an extension which listens to them starts with a short history.
+     */
+    private function seedExtensions(): void
+    {
+        foreach ($this->extensions->implementing(ProvidesDemoData::class) as $extension) {
+            $extension->seedDemoData();
         }
     }
 

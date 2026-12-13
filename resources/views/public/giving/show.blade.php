@@ -233,7 +233,11 @@
                         <span data-submit-label>Continue to payment</span>
                     </button>
                     <p class="text-ink-muted mt-3 text-center text-xs">
-                        You will enter your payment details on {{ $gateway }}'s secure page. {{ $organization }} never sees your card number.
+                        @if ($isDemo)
+                            This is a demo. The next page asks for no card and takes no payment.
+                        @else
+                            You will enter your payment details on {{ $gateway }}'s secure page. {{ $organization }} never sees your card number.
+                        @endif
                     </p>
                 </div>
             </form>

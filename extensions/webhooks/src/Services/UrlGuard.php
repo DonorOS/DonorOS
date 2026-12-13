@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DonorOS\Webhooks\Services;
 
+use App\Contracts\Extensions\PublicDemo;
 use App\Exceptions\InvariantViolationException;
 use DonorOS\Webhooks\Contracts\HostResolver;
 use DonorOS\Webhooks\Services\Data\WebhookTarget;
@@ -18,6 +19,9 @@ use Illuminate\Contracts\Foundation\Application;
  * network, or at a cloud host's metadata service. The guard is asked when
  * an endpoint is saved and again each time a request is sent, and the
  * request goes only to the addresses the guard saw.
+ *
+ * A public demo sends no request, so there a host name is checked as it is
+ * written and is not looked up.
  */
 final class UrlGuard
 {
@@ -26,6 +30,7 @@ final class UrlGuard
         private readonly IpRanges $ranges,
         private readonly Repository $config,
         private readonly Application $app,
+        private readonly PublicDemo $demo,
     ) {}
 
     /**
@@ -62,9 +67,15 @@ final class UrlGuard
             throw new InvariantViolationException('Enter a full address, such as https://example.org/hooks/donoros.');
         }
 
-        $addresses = $isAddress ? [$host] : $this->resolver->resolve($host);
+        // A demo sends nothing, so it looks no host up.
+        $isLookedUp = ! $this->demo->isEnabled();
+        $addresses = match (true) {
+            $isAddress => [$host],
+            $isLookedUp => $this->resolver->resolve($host),
+            default => [],
+        };
 
-        if ($addresses === []) {
+        if ($addresses === [] && $isLookedUp) {
             throw new InvariantViolationException("The host {$host} could not be found.");
         }
 

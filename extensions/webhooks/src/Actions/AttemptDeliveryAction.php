@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DonorOS\Webhooks\Actions;
 
+use App\Contracts\Extensions\PublicDemo;
 use App\Exceptions\InvariantViolationException;
 use DonorOS\Webhooks\Enums\DeliveryStatus;
 use DonorOS\Webhooks\Models\WebhookDelivery;
@@ -23,6 +24,9 @@ use Illuminate\Support\Str;
  * made once however many jobs ask for it. A response from 200 to 299
  * delivers it. Anything else is tried again later, a bounded number of
  * times. An address the guard refuses is not tried again.
+ *
+ * A public demo sends nothing. There, an attempt is recorded as simulated
+ * and no request is made.
  */
 final class AttemptDeliveryAction
 {
@@ -31,6 +35,7 @@ final class AttemptDeliveryAction
         private readonly Signer $signer,
         private readonly PayloadBuilder $payloads,
         private readonly Repository $config,
+        private readonly PublicDemo $demo,
     ) {}
 
     /**
@@ -58,6 +63,10 @@ final class AttemptDeliveryAction
 
         if (! $endpoint->is_active && ! $delivery->is_test) {
             return $this->failed($delivery, 'The endpoint was paused before this could be sent.', isFinal: true);
+        }
+
+        if ($this->demo->isEnabled()) {
+            return $this->simulated($delivery);
         }
 
         try {
@@ -106,6 +115,23 @@ final class AttemptDeliveryAction
             'status' => DeliveryStatus::Delivered,
             'response_status' => $response->status(),
             'duration_ms' => $durationMs,
+            'error' => null,
+            'delivered_at' => now(),
+        ])->save();
+
+        return null;
+    }
+
+    /**
+     * Record a delivery that a public demo did not send: delivered, with
+     * no response, because no request was made.
+     */
+    private function simulated(WebhookDelivery $delivery): null
+    {
+        $delivery->forceFill([
+            'status' => DeliveryStatus::Delivered,
+            'response_status' => null,
+            'duration_ms' => null,
             'error' => null,
             'delivered_at' => now(),
         ])->save();

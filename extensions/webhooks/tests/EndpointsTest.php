@@ -9,6 +9,7 @@ use DonorOS\Webhooks\Actions\ManageEndpointsAction;
 use DonorOS\Webhooks\Models\WebhookDelivery;
 use DonorOS\Webhooks\Models\WebhookEndpoint;
 use DonorOS\Webhooks\Testing\FakeHostResolver;
+use DonorOS\Webhooks\WebhooksExtension;
 use Illuminate\Support\Facades\DB;
 
 beforeEach(function () {
@@ -152,4 +153,11 @@ it('deletes an endpoint with its delivery log, and no other', function () {
 
     expect(WebhookEndpoint::query()->pluck('id')->all())->toBe([$other->id])
         ->and(WebhookDelivery::query()->pluck('id')->all())->toBe([$kept->id]);
+});
+
+it('adds no sample endpoint to an installation that is not a public demo', function () {
+    app(WebhooksExtension::class)->seedDemoData();
+
+    expect(WebhookEndpoint::query()->count())->toBe(0)
+        ->and(WebhookDelivery::query()->count())->toBe(0);
 });

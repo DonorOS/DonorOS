@@ -14,6 +14,7 @@ use App\Filament\Concerns\HasSettingsSubNavigation;
 use App\Filament\Concerns\ReportsInvariantViolations;
 use App\Filament\Concerns\RequiresAbility;
 use App\Models\User;
+use App\Services\Demo\DemoMode;
 use App\Services\Users\InvitationLinkService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Radio;
@@ -77,7 +78,9 @@ final class TeamAndAccess extends Page implements HasTable
             ->columns([
                 TextColumn::make('name')
                     ->weight('medium')
-                    ->description(fn (User $record): string => $record->email)
+                    ->description(fn (User $record, DemoMode $demo): string => $demo->protects($record)
+                        ? "{$record->email} · Demo account, which stays as it is"
+                        : $record->email)
                     ->searchable(['name', 'email'])
                     ->sortable(),
                 TextColumn::make('role')
@@ -98,7 +101,7 @@ final class TeamAndAccess extends Page implements HasTable
                     ->label('Change role')
                     ->icon(Heroicon::OutlinedKey)
                     ->color('gray')
-                    ->visible(fn (User $record): bool => $record->isActive())
+                    ->visible(fn (User $record, DemoMode $demo): bool => $record->isActive() && ! $demo->protects($record))
                     ->modalWidth(Width::Large)
                     ->modalHeading(fn (User $record): string => "Change {$record->name}'s role")
                     ->modalSubmitActionLabel('Save role')
@@ -130,7 +133,7 @@ final class TeamAndAccess extends Page implements HasTable
                 Action::make('deactivate')
                     ->icon(Heroicon::OutlinedNoSymbol)
                     ->color('gray')
-                    ->visible(fn (User $record): bool => $record->isActive())
+                    ->visible(fn (User $record, DemoMode $demo): bool => $record->isActive() && ! $demo->protects($record))
                     ->requiresConfirmation()
                     ->modalHeading(fn (User $record): string => "Deactivate {$record->name}?")
                     ->modalDescription('They will no longer be able to sign in. Their name stays on everything they recorded, and you can reactivate them at any time.')

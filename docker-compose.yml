@@ -48,6 +48,7 @@ x-donoros: &donoros
         DONOROS_ENABLED_EXTENSIONS: ${DONOROS_ENABLED_EXTENSIONS:-}
         DONOROS_WEBHOOKS_ALLOW_PRIVATE_NETWORK: ${DONOROS_WEBHOOKS_ALLOW_PRIVATE_NETWORK:-false}
         DONOROS_WEBHOOKS_REQUIRE_HTTPS: ${DONOROS_WEBHOOKS_REQUIRE_HTTPS:-}
+        DONOROS_DEMO_MODE: ${DONOROS_DEMO_MODE:-false}
         # The migrate service applies migrations. On start, each of the
         # others only caches its configuration, routes, views, and events.
         AUTORUN_LARAVEL_MIGRATION: "false"

@@ -11,6 +11,7 @@ use App\Exceptions\GatewayUnavailableException;
 use App\Exceptions\InvariantViolationException;
 use App\Http\Requests\StartGivingCheckoutRequest;
 use App\Models\User;
+use App\Services\Demo\DemoMode;
 use App\Services\GivingPages\GivingPageService;
 use App\Services\Money\MoneyService;
 use App\Services\Organization\OrganizationSettingsService;
@@ -31,7 +32,7 @@ final class GivingPageController extends Controller
         private readonly OrganizationSettingsService $settings,
     ) {}
 
-    public function show(Request $request, StartGivingCheckoutAction $checkout, PaymentGateway $gateway, MoneyService $money, ?string $slug = null): Response
+    public function show(Request $request, StartGivingCheckoutAction $checkout, PaymentGateway $gateway, MoneyService $money, DemoMode $demo, ?string $slug = null): Response
     {
         $page = $this->pages->find($slug);
 
@@ -69,6 +70,7 @@ final class GivingPageController extends Controller
             'wasCanceled' => $request->boolean('canceled'),
             'fees' => $gateway->feeSchedule(),
             'gateway' => $gateway->label(),
+            'isDemo' => $demo->isEnabled(),
         ]);
     }
 

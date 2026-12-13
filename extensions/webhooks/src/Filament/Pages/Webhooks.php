@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DonorOS\Webhooks\Filament\Pages;
 
+use App\Contracts\Extensions\PublicDemo;
 use App\Enums\Ability;
 use App\Enums\DomainEventType;
 use App\Filament\Concerns\HasSettingsSubNavigation;
@@ -103,6 +104,8 @@ final class Webhooks extends Page implements HasTable
                 TextColumn::make('latestDelivery.status')
                     ->label('Last delivery')
                     ->badge()
+                    ->state(fn (WebhookEndpoint $record): ?string => $record->latestDelivery?->outcomeLabel())
+                    ->color(fn (WebhookEndpoint $record): string => $record->latestDelivery?->outcomeColor() ?? 'gray')
                     ->placeholder('None yet')
                     ->description(fn (WebhookEndpoint $record): ?string => $record->latestDelivery?->created_at?->diffForHumans()),
             ])
@@ -116,12 +119,12 @@ final class Webhooks extends Page implements HasTable
                     ->label('Send test event')
                     ->icon(Heroicon::OutlinedPaperAirplane)
                     ->color('gray')
-                    ->action(function (WebhookEndpoint $record, QueueDeliveriesAction $queue): void {
+                    ->action(function (WebhookEndpoint $record, QueueDeliveriesAction $queue, PublicDemo $demo): void {
                         $queue->test($record);
 
                         Notification::make()
                             ->success()
-                            ->title("Test event sent to {$record->name}")
+                            ->title($demo->isEnabled() ? "Test event simulated for {$record->name}" : "Test event sent to {$record->name}")
                             ->body('Its result is in the delivery log.')
                             ->send();
                     }),

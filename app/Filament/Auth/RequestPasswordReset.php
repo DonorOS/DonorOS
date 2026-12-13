@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Filament\Auth;
 
 use App\Models\User;
+use App\Services\Demo\DemoMode;
 use Filament\Auth\Pages\PasswordReset\RequestPasswordReset as BaseRequestPasswordReset;
 use Filament\Notifications\Notification;
+use Filament\Support\Components\Attributes\Exposed;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Password;
 
@@ -14,9 +16,31 @@ use Illuminate\Support\Facades\Password;
  * Where someone who has forgotten their password asks for a link to choose
  * a new one. The answer is the same whether or not the address has an
  * account, so the page says nothing about who has one.
+ *
+ * A public demo sends no email, so it sends no link and says so.
  */
 final class RequestPasswordReset extends BaseRequestPasswordReset
 {
+    #[Exposed]
+    public function request(): void
+    {
+        if (! app(DemoMode::class)->isEnabled()) {
+            parent::request();
+
+            return;
+        }
+
+        $this->form->getState();
+
+        Notification::make()
+            ->info()
+            ->title('No email was sent')
+            ->body('The public demo does not send email. Choose a role on the sign-in page instead.')
+            ->send();
+
+        $this->form->fill();
+    }
+
     /**
      * Only someone who could sign in is sent a link: not a deactivated
      * account, and not one still waiting on its invitation.

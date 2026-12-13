@@ -15,7 +15,7 @@ The main choices:
 - An extension is a **Composer package** with a Laravel service provider. It is installed with the application and found by package discovery.
 - An installed extension does nothing until it is **enabled** in the environment, with `DONOROS_ENABLED_EXTENSIONS`. Enabling one is a change of configuration, not of code.
 - An extension **never writes to a core table**. It keeps its own data in tables named `ext_<slug>_*` and reaches core records only through the core's actions.
-- An extension builds on a small set of **public seams**: domain events, the extension contract and registry, panel hooks, payment gateway drivers, and the core abilities. Everything else in the application is internal and may change.
+- An extension builds on a small set of **public seams**: domain events, the extension contract and registry, panel hooks, payment gateway drivers, the core abilities, and the public demo contracts. Everything else in the application is internal and may change.
 
 There is no marketplace and no installation from the browser. Settings lists what is installed and whether it is active, and nothing more.
 
@@ -163,6 +163,17 @@ An extension gates what it adds with the abilities in `App\Enums\Ability`, in th
 
 An extension does not add roles or permissions for single users. One that needs a distinction the core does not make defines a gate of its own, named `ext-<slug>.<ability>`, in terms of a role or a core ability.
 
+### Public demo
+
+`DONOROS_DEMO_MODE` makes an installation a public demo: sample data that anyone may sign in to. A demo is open to strangers, so nothing typed there may reach another server. Two contracts in `App\Contracts\Extensions` let an extension take part.
+
+| Contract | What it is for |
+| --- | --- |
+| `PublicDemo` | `isEnabled()` answers whether this installation is a demo. An extension that sends anything out asks first and, on a demo, records what it would have sent without sending it |
+| `ProvidesDemoData` | An extension that has sample records of its own implements `seedDemoData()`. The demo nonprofit's seeder calls it on each enabled extension, once the core's sample data is committed and its events have been raised |
+
+An extension seeds through its own actions and into its own tables, as it writes anywhere else. Whether an installation is a demo is decided by the environment alone, and an extension cannot change it.
+
 ## 4. Settings → Extensions
 
 An admin sees every installed extension with its name, version, description, and whether it is active, and a link to its settings when it is active and has any. The page changes nothing. It says how an extension is turned on, and names any slug in the configuration that matches nothing installed.
@@ -245,6 +256,10 @@ A failed attempt is tried again after one minute, then after five times as long 
 Each attempt is claimed by its number before the request is made, so an attempt is made once however many jobs ask for it. Delivery is still at least once: a receiver may answer after the time limit, and be sent the event again. A receiver that must not act twice keeps the `X-DonorOS-Delivery` values it has seen.
 
 The log is pruned every day by the scheduler, through the `webhooks:prune` command that the extension adds and schedules while it is enabled. It is also pruned as deliveries are recorded, at most once a day, so an installation that runs no scheduler keeps a bounded log.
+
+### On a public demo
+
+A demo sends no request and looks up no host. An address is still checked as it is written, so one that names a private or reserved IP address is refused. Each attempt is recorded as delivered with no response status, and the log shows it as simulated. The demo nonprofit is given one sample endpoint with a simulated test event.
 
 ### Disabled
 

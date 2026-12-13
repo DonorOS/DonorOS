@@ -1,0 +1,80 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Providers;
+
+use App\Contracts\Extensions\PublicDemo;
+use App\Contracts\Payments\PaymentGateway;
+use App\Livewire\DemoSignIn;
+use App\Services\Demo\DemoMode;
+use App\Services\Payments\DemoPaymentGateway;
+use App\Services\Payments\PaymentGatewayManager;
+use Filament\Support\Facades\FilamentView;
+use Filament\View\PanelsRenderHook;
+use Illuminate\Contracts\Container\Container;
+use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\ServiceProvider;
+
+/**
+ * Makes an installation a public demo while `DONOROS_DEMO_MODE` is on:
+ * sample data anyone may sign in to, which sends nothing out.
+ *
+ * Everything demo mode adds is added here, and only while it is on: the
+ * demo gateway, the mailer that sends nothing, the notice in the top bar,
+ * and the one-click sign-in. What it refuses is refused by the actions,
+ * which ask `DemoMode`. Off, this provider adds nothing: it only answers
+ * an extension that asks whether this is a demo.
+ */
+final class DemoModeServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        // An extension asks through the contract, on or off.
+        $this->app->bind(PublicDemo::class, DemoMode::class);
+
+        if (! $this->isEnabled()) {
+            return;
+        }
+
+        // Whatever the environment says, no message leaves a demo and no
+        // payment provider is reached. App\Listeners\HoldDemoMail stops a
+        // message before it reaches this mailer, which would only discard it.
+        config([
+            'mail.default' => 'array',
+            'donoros.payments.gateway' => DemoPaymentGateway::PROVIDER,
+        ]);
+
+        $this->callAfterResolving(PaymentGatewayManager::class, function (PaymentGatewayManager $gateways): void {
+            $gateways->extend(
+                DemoPaymentGateway::PROVIDER,
+                fn (Container $app): PaymentGateway => $app->make(DemoPaymentGateway::class),
+            );
+        });
+    }
+
+    public function boot(): void
+    {
+        if (! $this->isEnabled()) {
+            return;
+        }
+
+        $this->loadRoutesFrom(base_path('routes/demo.php'));
+
+        FilamentView::registerRenderHook(
+            PanelsRenderHook::TOPBAR_BEFORE,
+            fn (): View => view('filament.app.demo.banner', ['hours' => DemoMode::RESET_EVERY_HOURS]),
+        );
+
+        FilamentView::registerRenderHook(
+            PanelsRenderHook::AUTH_LOGIN_FORM_BEFORE,
+            fn (): string => Blade::render('@livewire(\''.DemoSignIn::class.'\')'),
+        );
+    }
+
+    private function isEnabled(): bool
+    {
+        return $this->app->make(DemoMode::class)->isEnabled();
+    }
+}

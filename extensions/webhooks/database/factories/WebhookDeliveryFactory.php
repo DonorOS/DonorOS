@@ -46,6 +46,19 @@ final class WebhookDeliveryFactory extends Factory
         ]));
     }
 
+    /**
+     * A delivery that a public demo recorded without sending it.
+     */
+    public function simulated(): static
+    {
+        return $this->afterMaking(fn (WebhookDelivery $delivery) => $delivery->forceFill([
+            'status' => DeliveryStatus::Delivered,
+            'attempts' => 1,
+            'last_attempt_at' => now(),
+            'delivered_at' => now(),
+        ]));
+    }
+
     public function failed(int $attempts = 6): static
     {
         return $this->afterMaking(fn (WebhookDelivery $delivery) => $delivery->forceFill([

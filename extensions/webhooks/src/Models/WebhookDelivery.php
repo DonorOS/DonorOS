@@ -72,6 +72,28 @@ final class WebhookDelivery extends Model
     }
 
     /**
+     * Whether a public demo recorded this delivery without sending it. A
+     * request that was really delivered always has a response status.
+     */
+    public function isSimulated(): bool
+    {
+        return $this->status === DeliveryStatus::Delivered && $this->response_status === null;
+    }
+
+    /**
+     * What became of the delivery, in a word.
+     */
+    public function outcomeLabel(): string
+    {
+        return $this->isSimulated() ? 'Simulated' : $this->status->getLabel();
+    }
+
+    public function outcomeColor(): string
+    {
+        return $this->isSimulated() ? 'info' : $this->status->getColor();
+    }
+
+    /**
      * @return BelongsTo<WebhookEndpoint, $this>
      */
     public function endpoint(): BelongsTo

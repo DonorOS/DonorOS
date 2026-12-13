@@ -4,6 +4,8 @@
     'width' => 'max-w-xl',
 ])
 
+@inject('demo', \App\Services\Demo\DemoMode::class)
+
 {{--
     The page around everything outside the workspace: setup, an invitation,
     and the public giving pages. `heading` is the name shown above the card:
@@ -23,6 +25,15 @@
     {{ $head ?? '' }}
 </head>
 <body class="min-h-screen">
+    @if ($demo->isEnabled())
+        {{-- A public demo says so on every page a visitor can open. --}}
+        <p class="border-hairline bg-canvas text-ink-soft border-b px-4 py-1.5 text-center text-xs" role="note" data-demo-banner>
+            <span class="text-ink font-medium">Public demo</span>
+            <span aria-hidden="true">·</span>
+            Sample data resets every {{ $demo::RESET_EVERY_HOURS }} hours. Nothing is emailed or charged
+        </p>
+    @endif
+
     <div class="mx-auto flex min-h-screen w-full {{ $width }} flex-col px-4 py-8 sm:py-12">
         <header class="mb-6 flex items-center justify-center sm:mb-8">
             @if (filled($heading))

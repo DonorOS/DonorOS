@@ -247,3 +247,32 @@ The Compose stack is one way to run the image. On a platform that runs container
 | Scheduler | `php artisan schedule:work` |
 
 On start, a container applies pending migrations and then caches its configuration. Set `AUTORUN_LARAVEL_MIGRATION=false` on the worker and the scheduler, so that only the web container migrates.
+
+## Running a public demo
+
+A public demo lets people try DonorOS on sample data without an account of their own. It is a separate installation with a database of its own. Never turn demo mode on where real records are kept: a demo lets anyone sign in, and it erases its database on a schedule.
+
+```ini
+DONOROS_DEMO_MODE=true
+DONOROS_ENABLED_EXTENSIONS=webhooks
+```
+
+Start the stack, then seed the sample data once:
+
+```sh
+docker compose up -d
+docker compose exec app php artisan donoros:demo-reset --force
+```
+
+While demo mode is on:
+
+- The sign-in page offers four accounts, one for each role, and signs a visitor in with no password. Those accounts cannot be given another role or password, or be deactivated.
+- A notice at the top of the workspace and of every public page says that this is a demo and when its data resets.
+- No email is sent. An invitation, a receipt, or a password reset link is held back, and the person who asked for it is told.
+- Outbound Webhooks sends no request and looks up no host. A delivery is recorded as simulated.
+- The giving pages use a demo gateway in place of Stripe. A donor is shown a page that asks for no card, and completing it records the gift.
+- First-run setup is closed.
+
+`donoros:demo-reset` erases the database, applies the migrations, seeds the sample data, and clears the cache. It refuses to run unless `DONOROS_DEMO_MODE` is true, and it refuses a database whose accounts are not the demo's. The scheduler runs it every six hours, at 00:00, 06:00, 12:00, and 18:00 UTC. For a minute or two a visitor is shown a page that says the demo is being reset.
+
+On a platform with no scheduler process, run `php artisan donoros:demo-reset --force` on the same schedule, `0 */6 * * *`, with the settings the web process has. On one with no worker process either, set `QUEUE_CONNECTION=sync`: a receipt run or an import is then done while the page waits.

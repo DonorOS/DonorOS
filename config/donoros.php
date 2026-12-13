@@ -24,4 +24,14 @@ return [
         'gateway' => env('DONOROS_PAYMENT_GATEWAY', 'stripe'),
     ],
 
+    /*
+     * Demo mode runs DonorOS as a public sandbox on sample data: anyone
+     * may sign in, nothing leaves the server, and the database is erased
+     * and seeded again on a schedule. Never turn it on for an installation
+     * that holds real records. Read it through App\Services\Demo\DemoMode.
+     */
+    'demo' => [
+        'enabled' => filter_var(env('DONOROS_DEMO_MODE', false), FILTER_VALIDATE_BOOLEAN),
+    ],
+
 ];

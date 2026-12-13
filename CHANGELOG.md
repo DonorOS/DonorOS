@@ -73,4 +73,10 @@ The first stable release.
 - Daily housekeeping on the scheduler.
 - `scripts/backup.sh` and `scripts/restore.sh`, and a self-hosting guide with reverse-proxy examples for Caddy and Nginx.
 
+#### Public demo
+
+- Demo mode, turned on with `DONOROS_DEMO_MODE`, for an installation that anyone may try on sample data: sign-in as any of the four roles without a password, and a notice on every page.
+- Nothing leaves a demo: email is held back, Outbound Webhooks records each delivery as simulated, and the giving pages use a demo gateway that takes no payment.
+- `php artisan donoros:demo-reset`, which erases a demo's database and seeds it again, runs every six hours, and refuses to run anywhere else.
+
 [1.0.0]: https://github.com/DonorOS/DonorOS/releases/tag/v1.0.0

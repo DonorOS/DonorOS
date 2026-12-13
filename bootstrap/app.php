@@ -2,10 +2,13 @@
 
 declare(strict_types=1);
 
+use App\Services\Demo\DemoMode;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -22,4 +25,10 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        // While a public demo's data is reset its tables are gone for a
+        // moment. A visitor who arrives then is told so, not shown an error.
+        $exceptions->render(fn (QueryException $exception): ?Response => app(DemoMode::class)->isResetting($exception)
+            ? response()->view('public.demo.resetting', status: 503, headers: ['Retry-After' => '60'])
+            : null);
     })->create();

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Services\Demo\DemoMode;
 use Illuminate\Support\Facades\Schedule;
 
 /*
@@ -19,3 +20,9 @@ Schedule::command('queue:prune-failed', ['--hours=720'])->dailyAt('03:10');
 
 // Expired entries in the database cache.
 Schedule::command('donoros:prune-cache')->dailyAt('03:20');
+
+// A public demo puts its sample data back. Scheduled only in demo mode,
+// and the command itself refuses to run outside it.
+if (app(DemoMode::class)->isEnabled()) {
+    Schedule::command('donoros:demo-reset', ['--force'])->cron('0 */'.DemoMode::RESET_EVERY_HOURS.' * * *');
+}

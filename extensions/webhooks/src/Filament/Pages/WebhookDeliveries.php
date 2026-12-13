@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DonorOS\Webhooks\Filament\Pages;
 
+use App\Contracts\Extensions\PublicDemo;
 use App\Enums\Ability;
 use App\Filament\Concerns\HasSettingsSubNavigation;
 use App\Filament\Concerns\ReportsInvariantViolations;
@@ -99,7 +100,11 @@ final class WebhookDeliveries extends Page implements HasTable
                     ->description(fn (WebhookDelivery $record): ?string => $record->is_test ? 'Test event' : null),
                 TextColumn::make('status')
                     ->badge()
-                    ->description(fn (WebhookDelivery $record): ?string => $record->error),
+                    ->state(fn (WebhookDelivery $record): string => $record->outcomeLabel())
+                    ->color(fn (WebhookDelivery $record): string => $record->outcomeColor())
+                    ->description(fn (WebhookDelivery $record): ?string => $record->isSimulated()
+                        ? 'The public demo sends no requests.'
+                        : $record->error),
                 TextColumn::make('response_status')
                     ->label('Response')
                     ->placeholder('—')
@@ -146,10 +151,13 @@ final class WebhookDeliveries extends Page implements HasTable
                 ->label('Send test event')
                 ->icon(Heroicon::OutlinedPaperAirplane)
                 ->color('gray')
-                ->action(function (QueueDeliveriesAction $queue): void {
+                ->action(function (QueueDeliveriesAction $queue, PublicDemo $demo): void {
                     $queue->test($this->endpoint());
 
-                    Notification::make()->success()->title('Test event sent')->send();
+                    Notification::make()
+                        ->success()
+                        ->title($demo->isEnabled() ? 'Test event simulated' : 'Test event sent')
+                        ->send();
                 }),
         ];
     }

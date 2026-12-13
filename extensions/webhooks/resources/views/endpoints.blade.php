@@ -1,4 +1,13 @@
+@inject('demo', \App\Contracts\Extensions\PublicDemo::class)
+
 <x-filament-panels::page>
+    @if ($demo->isEnabled())
+        <p class="dos-card text-ink-soft max-w-3xl p-4 text-sm" role="note" data-demo-webhooks>
+            <span class="text-ink font-medium">Nothing is sent from the public demo.</span>
+            An endpoint is saved and its events are recorded as they would be, and each delivery is marked simulated.
+        </p>
+    @endif
+
     @if ($this->revealed !== null)
         {{-- A signing secret, shown this once. --}}
         <section class="dos-card flex flex-col gap-3 p-5 text-sm" aria-labelledby="signing-secret-heading" data-signing-secret x-data="{ copied: false }">
