@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Enums\GatewayMode;
 use App\Enums\ImportRunStatus;
 use App\Enums\UserRole;
 use App\Filament\Pages\Home;
@@ -46,6 +47,14 @@ it('shows an admin the four things to do first, each with where to do it', funct
         ->assertSeeHtml('href="'.url('/campaigns/giving-pages').'"')
         ->assertSeeHtml('href="'.url('/settings').'"')
         ->assertActionVisible('dismissGettingStarted');
+});
+
+it('names the gateway that was chosen in its last step', function () {
+    chooseNorthwind(GatewayMode::NotConfigured);
+
+    homeFor()
+        ->assertSee('Connect Northwind Pay')
+        ->assertDontSee('Stripe');
 });
 
 it('is shown to admins only', function (UserRole $role) {

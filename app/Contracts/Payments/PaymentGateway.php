@@ -7,6 +7,7 @@ namespace App\Contracts\Payments;
 use App\Contracts\Payments\Data\CheckoutRequest;
 use App\Contracts\Payments\Data\CheckoutSession;
 use App\Contracts\Payments\Data\ConnectionCheck;
+use App\Contracts\Payments\Data\ConnectionSettings;
 use App\Contracts\Payments\Data\FeeSchedule;
 use App\Contracts\Payments\Data\GatewayNotification;
 use App\Contracts\Payments\Data\GivingLink;
@@ -85,6 +86,13 @@ interface PaymentGateway
      * what is wrong.
      */
     public function testConnection(): ConnectionCheck;
+
+    /**
+     * The environment variables an admin sets to connect the gateway, by
+     * name, which Settings shows. A driver that names none leaves the page
+     * to point to the gateway's own documentation.
+     */
+    public function connectionSettings(): ConnectionSettings;
 
     /**
      * Create a hosted page where a donor can give. Its payments come back

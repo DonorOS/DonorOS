@@ -7,6 +7,7 @@ namespace App\Services\Payments;
 use App\Contracts\Payments\Data\CheckoutRequest;
 use App\Contracts\Payments\Data\CheckoutSession;
 use App\Contracts\Payments\Data\ConnectionCheck;
+use App\Contracts\Payments\Data\ConnectionSettings;
 use App\Contracts\Payments\Data\FeeSchedule;
 use App\Contracts\Payments\Data\GatewayDonor;
 use App\Contracts\Payments\Data\GatewayNotification;
@@ -192,6 +193,11 @@ final class StripePaymentGateway implements PaymentGateway
         return new ConnectionCheck(true, $this->canVerifyWebhooks()
             ? 'Connected to Stripe in '.($mode === GatewayMode::Test ? 'test' : 'live').' mode.'
             : 'Connected to Stripe, but webhooks cannot be verified until STRIPE_WEBHOOK_SECRET is set.');
+    }
+
+    public function connectionSettings(): ConnectionSettings
+    {
+        return new ConnectionSettings(['STRIPE_SECRET', 'STRIPE_WEBHOOK_SECRET'], 'STRIPE_WEBHOOK_SECRET');
     }
 
     public function createGivingLink(GivingLinkRequest $request): GivingLink

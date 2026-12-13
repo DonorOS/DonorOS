@@ -49,6 +49,14 @@ final class GettingStartedService
     }
 
     /**
+     * The name of the gateway the last step connects.
+     */
+    public function gatewayLabel(): string
+    {
+        return $this->gateway->label();
+    }
+
+    /**
      * Whether the list is still to be shown.
      */
     public function isOpen(): bool

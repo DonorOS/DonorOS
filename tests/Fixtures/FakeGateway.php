@@ -7,6 +7,7 @@ namespace Tests\Fixtures;
 use App\Contracts\Payments\Data\CheckoutRequest;
 use App\Contracts\Payments\Data\CheckoutSession;
 use App\Contracts\Payments\Data\ConnectionCheck;
+use App\Contracts\Payments\Data\ConnectionSettings;
 use App\Contracts\Payments\Data\FeeSchedule;
 use App\Contracts\Payments\Data\GatewayDonor;
 use App\Contracts\Payments\Data\GatewayNotification;
@@ -44,6 +45,8 @@ final class FakeGateway implements PaymentGateway
 
     public function __construct(
         private readonly string $provider = self::PROVIDER,
+        private readonly GatewayMode $mode = GatewayMode::Test,
+        private readonly bool $hasSigningSecret = true,
     ) {}
 
     /**
@@ -66,7 +69,7 @@ final class FakeGateway implements PaymentGateway
 
     public function mode(): GatewayMode
     {
-        return GatewayMode::Test;
+        return $this->mode;
     }
 
     public function signatureHeader(): string
@@ -81,7 +84,7 @@ final class FakeGateway implements PaymentGateway
 
     public function canVerifyWebhooks(): bool
     {
-        return true;
+        return $this->hasSigningSecret;
     }
 
     public function verifyWebhook(string $payload, ?string $signature): WebhookEvent
@@ -132,6 +135,11 @@ final class FakeGateway implements PaymentGateway
     public function testConnection(): ConnectionCheck
     {
         return new ConnectionCheck(true, 'Connected to Northwind Pay.');
+    }
+
+    public function connectionSettings(): ConnectionSettings
+    {
+        return new ConnectionSettings;
     }
 
     public function createGivingLink(GivingLinkRequest $request): GivingLink

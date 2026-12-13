@@ -32,16 +32,29 @@
                     </div>
                 </div>
 
+                {{-- The driver names its own environment variables. One that names none is described in general terms. --}}
                 @if ($gateway->mode === GatewayMode::NotConfigured)
-                    <p class="text-ink-soft">
-                        {{ $gateway->label }} is not connected yet, and everything else works without it. To connect, set
-                        <span class="dos-code">STRIPE_SECRET</span> and <span class="dos-code">STRIPE_WEBHOOK_SECRET</span>
-                        in the environment, then add the address below as a webhook endpoint in {{ $gateway->label }}.
+                    <p class="text-ink-soft" data-gateway-setup>
+                        {{ $gateway->label }} is not connected yet, and everything else works without it. To connect,
+                        @if ($gateway->settings->variables === [])
+                            set its keys in the environment as its documentation describes,
+                        @else
+                            set
+                            @foreach ($gateway->settings->variables as $variable)
+                                <span class="dos-code">{{ $variable }}</span>{{ $loop->last ? '' : ($loop->remaining > 1 ? ',' : ($loop->count > 2 ? ', and' : ' and')) }}
+                            @endforeach
+                            in the environment,
+                        @endif
+                        then add the address below as a webhook endpoint in {{ $gateway->label }}.
                     </p>
                 @elseif (! $gateway->canVerifyWebhooks)
-                    <p class="text-warning-700 dark:text-warning-400">
-                        The webhook signing secret is not set, so events are refused. Set
-                        <span class="dos-code">STRIPE_WEBHOOK_SECRET</span> in the environment.
+                    <p class="text-warning-700 dark:text-warning-400" data-gateway-setup>
+                        The webhook signing secret is not set, so events are refused.
+                        @if ($gateway->settings->webhookSecret === null)
+                            Set it in the environment as the documentation for {{ $gateway->label }} describes.
+                        @else
+                            Set <span class="dos-code">{{ $gateway->settings->webhookSecret }}</span> in the environment.
+                        @endif
                     </p>
                 @endif
 

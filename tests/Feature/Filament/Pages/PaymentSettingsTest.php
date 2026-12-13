@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Enums\GatewayMode;
 use App\Enums\WebhookEventStatus;
 use App\Filament\Pages\Settings;
 use App\Models\Fund;
@@ -42,6 +43,7 @@ it('shows that Stripe is not connected, and how to connect it, before any key is
         ->assertSee('Payments and integrations')
         ->assertSee('Not configured')
         ->assertSee('Stripe is not connected yet, and everything else works without it.')
+        ->assertSeeInOrder(['To connect,', 'STRIPE_SECRET', 'and', 'STRIPE_WEBHOOK_SECRET', 'in the environment'])
         ->assertSee('http://crm.riverbend.example/webhooks/stripe')
         ->assertSee('checkout.session.completed')
         ->assertSee('No event has been received yet.')
@@ -72,7 +74,31 @@ it('warns that events are refused while the signing secret is missing', function
 
     openPaymentSettings()
         ->assertSee('Test mode')
-        ->assertSee('The webhook signing secret is not set, so events are refused.');
+        ->assertSee('The webhook signing secret is not set, so events are refused.')
+        ->assertSeeInOrder(['Set', 'STRIPE_WEBHOOK_SECRET', 'in the environment.']);
+});
+
+it('describes connecting another gateway without naming Stripe or its settings', function () {
+    chooseNorthwind(GatewayMode::NotConfigured);
+
+    openPaymentSettings()
+        ->assertSee('Northwind Pay is not connected yet, and everything else works without it.')
+        ->assertSee('set its keys in the environment as its documentation describes')
+        ->assertSee('then add the address below as a webhook endpoint in Northwind Pay.')
+        ->assertSee(url('/webhooks/northwind'))
+        ->assertSee('payment.completed')
+        ->assertDontSee('Stripe')
+        ->assertDontSee('STRIPE_');
+});
+
+it('warns that another gateway has no signing secret without naming a Stripe setting', function () {
+    chooseNorthwind(hasSigningSecret: false);
+
+    openPaymentSettings()
+        ->assertSee('The webhook signing secret is not set, so events are refused.')
+        ->assertSee('Set it in the environment as the documentation for Northwind Pay describes.')
+        ->assertDontSee('Stripe')
+        ->assertDontSee('STRIPE_');
 });
 
 it('tests the connection and says what Stripe answered', function (Closure $arrange, string $title, array $asked) {

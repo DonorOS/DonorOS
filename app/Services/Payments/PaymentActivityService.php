@@ -29,6 +29,7 @@ final class PaymentActivityService
             webhookUrl: $this->gateways->webhookUrl($gateway),
             canVerifyWebhooks: $gateway->canVerifyWebhooks(),
             events: $gateway->handledEvents(),
+            settings: $gateway->connectionSettings(),
         );
     }
 

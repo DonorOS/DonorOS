@@ -9,7 +9,9 @@ use App\Actions\Imports\ConfirmImportAction;
 use App\Actions\Imports\Data\ImportOptionsData;
 use App\Actions\Imports\SaveImportMappingAction;
 use App\Actions\Imports\StartImportAction;
+use App\Contracts\Payments\PaymentGateway;
 use App\Enums\DuplicatePolicy;
+use App\Enums\GatewayMode;
 use App\Enums\ImportType;
 use App\Enums\PaymentMethod;
 use App\Models\Constituent;
@@ -21,11 +23,13 @@ use App\Models\OrganizationSetting;
 use App\Models\Receipt;
 use App\Models\User;
 use App\Services\Organization\OrganizationSettingsService;
+use App\Services\Payments\PaymentGatewayManager;
 use Database\Seeders\DemoNonprofitSeeder;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
+use Tests\Fixtures\FakeGateway;
 use Tests\Fixtures\FakeStripe;
 use Tests\Fixtures\StripeEvents;
 use Tests\TestCase;
@@ -158,6 +162,20 @@ function connectStripe(string $secret = 'sk_test_donoros', ?string $webhookSecre
     config(['services.stripe.secret' => $secret, 'services.stripe.webhook_secret' => $webhookSecret]);
 
     return FakeStripe::install();
+}
+
+/**
+ * Choose Northwind Pay, a gateway from outside the core, as the one in use,
+ * as an installation does with DONOROS_PAYMENT_GATEWAY.
+ */
+function chooseNorthwind(GatewayMode $mode = GatewayMode::Test, bool $hasSigningSecret = true): FakeGateway
+{
+    $northwind = new FakeGateway(mode: $mode, hasSigningSecret: $hasSigningSecret);
+
+    app(PaymentGatewayManager::class)->extend(FakeGateway::PROVIDER, fn (): PaymentGateway => $northwind);
+    config(['donoros.payments.gateway' => FakeGateway::PROVIDER]);
+
+    return $northwind;
 }
 
 /**

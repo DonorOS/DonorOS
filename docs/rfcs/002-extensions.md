@@ -155,6 +155,8 @@ The core registers Stripe the same way. The name is the gateway's `provider()`: 
 
 Everything after the driver is the core's: the webhook is verified, recorded once, and applied through `RecordGiftAction` and `ReverseGiftAction`. A driver holds what is specific to its provider and nothing else.
 
+That includes the names of its settings. A driver returns the environment variables that connect it from `connectionSettings()`, and Settings and Getting Started show the gateway's own label and variables. A driver that names none is described in general terms. The core names no provider outside its driver.
+
 ### Abilities
 
 An extension gates what it adds with the abilities in `App\Enums\Ability`, in the same three places the core does: a policy, `RequiresAbility` on a page, and `->authorize()` on an action. `Ability::ManageExtensions` covers seeing what is installed and configuring it, and belongs to the Admin role.

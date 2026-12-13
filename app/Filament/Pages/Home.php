@@ -203,7 +203,7 @@ final class Home extends Page
             GettingStartedService::IMPORT => ['Import existing donors', 'Bring constituents and past gifts in from a spreadsheet.', Imports::getUrl()],
             GettingStartedService::BATCH => ['Record your first check batch', 'Key a day\'s checks, then post them together.', GiftBatchResource::getUrl('index')],
             GettingStartedService::GIVING_PAGE => ['Set up a public giving page', 'A page where donors give once or monthly.', GivingPageResource::getUrl()],
-            GettingStartedService::GATEWAY => ['Connect Stripe', 'Take gifts online. DonorOS never sees a card number.', Settings::getUrl()],
+            GettingStartedService::GATEWAY => ["Connect {$list->gatewayLabel()}", 'Take gifts online. DonorOS never sees a card number.', Settings::getUrl()],
         ];
 
         $items = [];
