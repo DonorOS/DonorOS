@@ -36,7 +36,7 @@ trap 'rm -f "$file.partial"' EXIT
 
 docker compose exec -T postgres \
     pg_dump --username donoros --dbname donoros --format custom --no-owner --no-privileges \
-    > "$file.partial"
+    < /dev/null > "$file.partial"
 
 # A file that pg_restore cannot read is not a backup.
 docker compose exec -T postgres pg_restore --list < "$file.partial" > /dev/null

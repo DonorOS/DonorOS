@@ -45,7 +45,7 @@ fi
 sql() {
     docker compose exec -T --env PGOPTIONS=--client-min-messages=warning postgres \
         psql --username donoros --dbname postgres --no-psqlrc --quiet --tuples-only --no-align \
-        --set ON_ERROR_STOP=1 --command "$1"
+        --set ON_ERROR_STOP=1 --command "$1" < /dev/null
 }
 
 docker compose up --detach --wait postgres
