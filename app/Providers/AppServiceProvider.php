@@ -17,6 +17,7 @@ use App\Services\Payments\PaymentGatewayManager;
 use App\Services\Payments\StripePaymentGateway;
 use Filament\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
@@ -44,6 +45,14 @@ class AppServiceProvider extends ServiceProvider
             (int) config('services.stripe.fee_basis_points', 290),
             (int) config('services.stripe.fee_fixed_cents', 30),
         ));
+        // Stripe is registered as any other gateway is: by name, with the
+        // manager. An extension adds its own driver the same way.
+        $this->callAfterResolving(PaymentGatewayManager::class, function (PaymentGatewayManager $gateways): void {
+            $gateways->extend(
+                StripePaymentGateway::PROVIDER,
+                fn (Container $app): PaymentGateway => $app->make(StripePaymentGateway::class),
+            );
+        });
         $this->app->bind(PaymentGateway::class, fn (Application $app): PaymentGateway => $app->make(PaymentGatewayManager::class)->default());
 
         // The panel's password reset sends this message in place of its own.
