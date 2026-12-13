@@ -83,6 +83,10 @@ ENV AUTORUN_ENABLED=true \
     HEALTHCHECK_PATH=/up \
     SHOW_WELCOME_MESSAGE=false
 
+# A container's log is what it writes to standard error, where Docker and
+# any platform that runs the image collect it.
+ENV LOG_CHANNEL=stderr
+
 # Forwarded headers are believed only where TRUSTED_PROXIES says so, through
 # config/trustedproxy.php. The web server trusts no proxy of its own.
 ENV TRUSTED_PROXY=off

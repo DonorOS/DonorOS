@@ -12,7 +12,9 @@
 # APP_KEY and DB_PASSWORD are read from .env. See .env.example.
 
 x-donoros: &donoros
+    # The image is built here by the app service and is never pulled.
     image: donoros:local
+    pull_policy: never
     restart: unless-stopped
     environment: &donoros-environment
         APP_NAME: DonorOS
@@ -78,8 +80,6 @@ services:
 
     migrate:
         <<: *donoros
-        # Uses the image built by the app service, as worker and scheduler do.
-        pull_policy: never
         restart: "no"
         command: ["php", "artisan", "migrate", "--force"]
         environment:
@@ -110,7 +110,6 @@ services:
 
     worker:
         <<: *donoros
-        pull_policy: never
         # A job is given 60 seconds unless it sets its own limit. Both stay
         # under the 90 seconds after which the queue offers a job again.
         command: ["php", "artisan", "queue:work", "--tries=3", "--backoff=30", "--timeout=60", "--sleep=3", "--max-time=3600"]
@@ -126,7 +125,6 @@ services:
 
     scheduler:
         <<: *donoros
-        pull_policy: never
         command: ["php", "artisan", "schedule:work"]
         healthcheck:
             test: ["CMD", "healthcheck-schedule"]
