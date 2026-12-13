@@ -79,7 +79,7 @@ Each person has one of four roles. An admin invites the others from Settings, un
 | Finance | Gifts, batches, receipts, and reports. Constituents, campaigns, and funds can be read and not changed |
 | Viewer | The Home page, campaigns and funds, and reports with their exports. Nothing can be changed |
 
-DonorOS always keeps one admin who can sign in. If no admin can, create one from the server with `php artisan donoros:admin`, or `docker compose exec app php artisan donoros:admin` under Compose.
+A user who has forgotten their password asks for a link from the sign-in page, which needs the mailer described below. DonorOS always keeps one admin who can sign in. If no admin can, create one from the server with `php artisan donoros:admin`, or `docker compose exec app php artisan donoros:admin` under Compose.
 
 ## Importing data
 

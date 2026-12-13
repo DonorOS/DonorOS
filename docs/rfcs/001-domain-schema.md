@@ -1125,6 +1125,8 @@ A user's status is read from the row: deactivated, invited, or active. Users are
 
 The first admin is created by first-run setup, which is open only while the table is empty and writes the admin, the organization's settings, and the default fund in one transaction. Everyone else is invited by an admin and chooses a password through a signed link that expires and is replaced when the invitation is sent again. Users who existed before roles were introduced became admins.
 
+A user who has forgotten their password asks for a link by email and chooses a new one from it. The link works once and for a limited time, and its token is kept hashed in the framework's `password_reset_tokens` table. Only a user who could already sign in is sent one: a deactivated account stays closed, and an invited user still accepts the invitation. The page gives the same answer whether or not an address has an account.
+
 ## 9. Imports
 
 An import brings a CSV file of constituents or of historical gifts into the records. The file is staged in tables of its own, checked there without touching the records, and then imported on the queue through the same actions the workspace uses. The run and its rows remain as the history of what the file did.
@@ -1435,7 +1437,7 @@ These belong to version 1 or soon after, and each needs its own design. None req
 
 - Accounting export, period locking, and an explicit accounting date.
 - The organization's time zone.
-- Password reset by email, and a second factor at sign-in.
+- A second factor at sign-in.
 - Import of two people from one row, and of soft credits, pledges, and recurring plans.
 - A history of changes to records outside the ledger, such as who changed an address.
 - A stored installment schedule for pledges, and pledges as receivables.
@@ -1516,3 +1518,4 @@ Changes made to the accepted design after it was implemented. The sections above
 | 2026-12-12 | Added `import_runs`, `import_run_rows`, and `gifts.acknowledged_elsewhere`, and section 9. The flag is frozen with a posted gift. | A file is checked in full before it changes a record, and what it did is kept. History that was receipted elsewhere must not ask for receipts again. |
 | 2026-12-12 | Added `setup_completed_at` and `getting_started_dismissed_at` to `organization_settings`. | A new installation is set up in the browser, and the Home page then points its admin to the first things to do. |
 | 2026-12-12 | Added `receipt_run_recipients`. A run lists its recipients when it begins and works through them a slice at a time. | A run that outlasted the queue's retry interval could be marked stopped while still at work. Short jobs and a lock on each recipient keep the run's state true and each receipt single. |
+| 2026-12-12 | A user who can sign in may choose a new password from an emailed link. | A forgotten password should not need access to the server. |

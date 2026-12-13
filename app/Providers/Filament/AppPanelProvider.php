@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Providers\Filament;
 
 use App\Enums\Ability;
+use App\Filament\Auth\RequestPasswordReset;
+use App\Filament\Auth\ResetPassword;
 use App\Filament\Avatars\InitialsAvatarProvider;
 use App\Filament\Search\WorkspaceSearchProvider;
 use App\Http\Controllers\DepositSummaryController;
@@ -139,6 +141,7 @@ final class AppPanelProvider extends PanelProvider
             ->id('app')
             ->path('')
             ->login()
+            ->passwordReset(RequestPasswordReset::class, ResetPassword::class)
             ->brandName('DonorOS')
             ->brandLogo(fn (): string => asset('brand/donoros-logo.svg'))
             ->darkModeBrandLogo(fn (): string => asset('brand/donoros-logo-dark-bg.svg'))

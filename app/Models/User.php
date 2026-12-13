@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
@@ -95,8 +96,18 @@ class User extends Authenticatable implements FilamentUser
     }
 
     /**
-     * Admins who can sign in: active, and past their invitation. There is
-     * always at least one.
+     * Users who can sign in: active, and past their invitation.
+     *
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function ableToSignIn(Builder $query): void
+    {
+        self::constrainToSignIn($query);
+    }
+
+    /**
+     * Admins who can sign in. There is always at least one.
      *
      * @param  Builder<static>  $query
      */
@@ -104,9 +115,19 @@ class User extends Authenticatable implements FilamentUser
     protected function activeAdmins(Builder $query): void
     {
         $query
-            ->active()
-            ->whereNull($this->qualifyColumn('invited_at'))
+            ->ableToSignIn()
             ->where($this->qualifyColumn('role'), UserRole::Admin);
+    }
+
+    /**
+     * Narrow a query for users to those who can sign in. The password
+     * broker hands over a query of its own, which carries no scopes.
+     *
+     * @param  Builder<covariant Model>  $query
+     */
+    public static function constrainToSignIn(Builder $query): void
+    {
+        $query->whereNull('deactivated_at')->whereNull('invited_at');
     }
 
     /**

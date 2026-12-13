@@ -10,10 +10,12 @@ use App\Models\Constituent;
 use App\Models\Gift;
 use App\Models\Household;
 use App\Models\User;
+use App\Notifications\PasswordResetNotification;
 use App\Services\Money\MoneyService;
 use App\Services\Organization\OrganizationSettingsService;
 use App\Services\Payments\PaymentGatewayManager;
 use App\Services\Payments\StripePaymentGateway;
+use Filament\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -43,6 +45,9 @@ class AppServiceProvider extends ServiceProvider
             (int) config('services.stripe.fee_fixed_cents', 30),
         ));
         $this->app->bind(PaymentGateway::class, fn (Application $app): PaymentGateway => $app->make(PaymentGatewayManager::class)->default());
+
+        // The panel's password reset sends this message in place of its own.
+        $this->app->bind(ResetPassword::class, PasswordResetNotification::class);
     }
 
     /**
