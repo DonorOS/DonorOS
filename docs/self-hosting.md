@@ -129,7 +129,7 @@ DonorOS takes online gifts through Stripe's hosted checkout, so no card or bank 
 3. Copy the endpoint's signing secret into `.env` as `STRIPE_WEBHOOK_SECRET`.
 4. Run `docker compose up -d`.
 
-Settings then shows whether Stripe is connected in test or live mode, the endpoint and its events to copy, a button to test the connection, and what each event that arrives came to. An event that could not be applied is listed there to retry.
+Settings then shows whether Stripe is connected in test or live mode, the endpoint and its events to copy, a button to test the connection, and each event that arrives with its outcome. An event that could not be applied is listed there to retry.
 
 If donors may add the processing fee to a gift, set `STRIPE_FEE_BASIS_POINTS` and `STRIPE_FEE_FIXED_CENTS` to your Stripe rate. The defaults, 290 and 30, are 2.9% and 30 cents.
 
@@ -166,7 +166,7 @@ It writes `backups/donoros-<date>-<time>.dump`, readable only by you, and checks
 
 A backup on the server it protects is lost with the server. Copy each one elsewhere, and keep a copy of `.env` with them: a restored installation needs the same `APP_KEY` to read the secrets it has stored, such as webhook signing secrets.
 
-To back up every night and keep thirty days, add this to the crontab of the user who runs DonorOS, with your own path:
+To back up every night and keep thirty days, run the script once by hand, which creates `backups/`, then add this to the crontab of the user who runs DonorOS, with your own path:
 
 ```cron
 0 2 * * * cd /opt/donoros && scripts/backup.sh >> backups/backup.log 2>&1 && find backups -name 'donoros-*.dump' -mtime +30 -delete

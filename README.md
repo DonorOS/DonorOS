@@ -8,7 +8,6 @@
 # DonorOS — Open-Source Donor CRM for Nonprofits
 
 [![CI](https://github.com/DonorOS/DonorOS/actions/workflows/ci.yml/badge.svg)](https://github.com/DonorOS/DonorOS/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 DonorOS gives small and mid-sized nonprofits, and the agencies that support them, a fast and focused place to manage the people who give and the gifts they make. It is MIT-licensed, and runs on a single small server that you control.
 
