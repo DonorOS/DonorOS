@@ -26,6 +26,22 @@ it('renders the sign-in page', function () {
         ->assertSee('DonorOS');
 });
 
+it('opens in light mode, whatever the device prefers', function () {
+    User::factory()->create();
+
+    $this->get('/login')
+        ->assertOk()
+        ->assertSee('--default-theme-mode: light', false);
+});
+
+it('leaves the choice of dark mode to each person', function () {
+    $this->actingAs(User::factory()->create())
+        ->get('/')
+        ->assertOk()
+        ->assertSee('--default-theme-mode: light', false)
+        ->assertSee('fi-theme-switcher', false);
+});
+
 it('serves the logo and icons from the application', function (string $file) {
     User::factory()->create();
 

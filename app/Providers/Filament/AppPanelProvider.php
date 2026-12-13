@@ -18,6 +18,7 @@ use App\Http\Controllers\ReceiptRunPacketController;
 use App\Http\Middleware\Authenticate;
 use App\Http\Middleware\RedirectToSetup;
 use App\Services\Extensions\ExtensionRegistry;
+use Filament\Enums\ThemeMode;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
@@ -161,6 +162,7 @@ final class AppPanelProvider extends PanelProvider
                 'warning' => self::WARM_OAK,
             ])
             ->darkMode()
+            ->defaultThemeMode(ThemeMode::Light)
             ->sidebarCollapsibleOnDesktop()
             ->maxContentWidth(Width::ScreenTwoExtraLarge)
             ->globalSearch(WorkspaceSearchProvider::class)
