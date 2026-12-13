@@ -10,7 +10,9 @@ arch()->preset()->php();
 arch()->preset()->security();
 
 // Filament names its panel providers "*PanelProvider" instead of "*ServiceProvider".
-arch()->preset()->laravel()->ignoring('App\Providers\Filament');
+// ExtensionServiceProvider is the one provider meant to be used: an extension's
+// provider extends it.
+arch()->preset()->laravel()->ignoring(['App\Providers\Filament', 'App\Providers\ExtensionServiceProvider']);
 
 arch('code declares strict types')
     ->expect(['App', 'Database', 'Tests'])

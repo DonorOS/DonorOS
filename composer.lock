@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "689ab2aba100b618f05a8d66b558d0bb",
+    "content-hash": "dfd40982ff04f215d20f7d227954e0d6",
     "packages": [
         {
             "name": "anourvalar/eloquent-serialize",
@@ -1256,6 +1256,41 @@
             },
             "time": "2026-01-02T16:01:13+00:00",
             "published-time": "2026-01-02T16:02:22+00:00"
+        },
+        {
+            "name": "donoros/extension-webhooks",
+            "version": "1.0.0",
+            "dist": {
+                "type": "path",
+                "url": "extensions/webhooks",
+                "reference": "4c8b579610c0eecf504d8f14f0b1b932d02ae5cf"
+            },
+            "require": {
+                "ext-curl": "*",
+                "php": "^8.4"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "DonorOS\\Webhooks\\WebhooksServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "DonorOS\\Webhooks\\": "src/",
+                    "DonorOS\\Webhooks\\Database\\Factories\\": "database/factories/"
+                }
+            },
+            "license": [
+                "MIT"
+            ],
+            "description": "Outbound Webhooks for DonorOS: a signed HTTP request to an address you choose when something changes.",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
         },
         {
             "name": "dragonmantank/cron-expression",

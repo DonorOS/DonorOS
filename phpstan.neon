@@ -11,4 +11,14 @@ parameters:
         - bootstrap/providers.php
         - config
         - database
+        - extensions
         - routes
+
+    # An extension's tests are run, not analysed, as those in tests/ are.
+    excludePaths:
+        - extensions/*/tests
+
+    # Where env() may be read: the application's config, and each extension's.
+    configDirectories:
+        - config
+        - extensions/*/config

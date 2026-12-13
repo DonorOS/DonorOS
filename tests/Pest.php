@@ -30,9 +30,10 @@ use Tests\Fixtures\FakeStripe;
 use Tests\Fixtures\StripeEvents;
 use Tests\TestCase;
 
+// An official extension keeps its tests beside its code.
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
-    ->in('Feature');
+    ->in('Feature', '../extensions/*/tests');
 
 /*
  * Check constraints and ledger triggers exist only on PostgreSQL. Their tests

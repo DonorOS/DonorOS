@@ -1,0 +1,24 @@
+{
+    "name": "donoros/extension-webhooks",
+    "description": "Outbound Webhooks for DonorOS: a signed HTTP request to an address you choose when something changes.",
+    "type": "library",
+    "license": "MIT",
+    "version": "1.0.0",
+    "require": {
+        "php": "^8.4",
+        "ext-curl": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "DonorOS\\Webhooks\\": "src/",
+            "DonorOS\\Webhooks\\Database\\Factories\\": "database/factories/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "DonorOS\\Webhooks\\WebhooksServiceProvider"
+            ]
+        }
+    }
+}

@@ -33,6 +33,7 @@ storage/pail
 
 # Not needed at runtime
 tests
+extensions/*/tests
 phpunit.xml
 phpstan.neon
 pint.json

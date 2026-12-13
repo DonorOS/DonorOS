@@ -52,6 +52,8 @@ An extension's service provider extends `App\Providers\ExtensionServiceProvider`
 
 Official extensions are path packages. The root `composer.json` names `extensions/*` as a path repository and requires each one, so they are autoloaded and discovered like any other package.
 
+An official extension keeps its tests in `extensions/<slug>/tests`. They run with the application's suite, on both databases, with the extension enabled. A test of the disabled state boots the application with `DONOROS_ENABLED_EXTENSIONS` empty.
+
 ### Enablement
 
 `DONOROS_ENABLED_EXTENSIONS` holds the slugs to enable, separated by commas, and is read through `config/donoros.php`. Unset, nothing is enabled.
@@ -136,7 +138,7 @@ The workspace is one Filament panel. An enabled extension adds to it in four way
 
 An extension builds its screens from Filament's components, which need no build step. The workspace's surface tokens and `dos-*` utilities are available to its views. An official extension's views are compiled with the workspace theme. Any other extension that needs styles of its own registers a compiled stylesheet as a Filament asset.
 
-The page concerns in `App\Filament\Concerns` are part of this seam: `RequiresAbility`, `ReportsInvariantViolations`, and `HasSettingsSubNavigation`. An extension reports a broken rule as the core does, by throwing `App\Exceptions\InvariantViolationException` from an action of its own.
+The page concerns in `App\Filament\Concerns` are part of this seam: `RequiresAbility`, `ReportsInvariantViolations`, and `HasSettingsSubNavigation`. So is `App\Filament\Pages\Extensions`, for the address of Settings → Extensions (`getUrl()`) and the breadcrumbs that lead to a page beneath it (`breadcrumbsTo()`). An extension reports a broken rule as the core does, by throwing `App\Exceptions\InvariantViolationException` from an action of its own.
 
 ### Payment gateway drivers
 
@@ -223,19 +225,24 @@ The body names the delivery, the event, and when it was sent, with the event's p
 A webhook is a request the server makes to an address someone typed, so the address is checked when it is saved and again each time a request is sent.
 
 - The scheme is `https`. Plain `http` is accepted only outside production.
-- The address carries no user name or password.
+- The address carries no user name or password, and no space, control character, or backslash.
+- The host is an IP address or a plain name of letters, digits, hyphens, and dots. A name that some clients would read as an IP address, such as `127.1` or `0x7f.0.0.1`, is refused.
 - The host is resolved, and every address it resolves to must be public. Loopback, link-local, private (RFC 1918), carrier-grade NAT, unique local IPv6, and other reserved ranges are refused, as is an IPv6 address that wraps one of them.
 - The request is sent to the address that was checked, so a host cannot answer one way for the check and another for the request. Redirects are not followed.
 
-An operator whose receiver runs on their own network sets `DONOROS_WEBHOOKS_ALLOW_PRIVATE_NETWORK=true`, which admits loopback and private addresses. Link-local addresses stay refused. The setting is read from the environment and cannot be changed from the workspace.
+The resolver sits behind `DonorOS\Webhooks\Contracts\HostResolver`, so a test answers for the network.
+
+An operator whose receiver runs on their own network sets `DONOROS_WEBHOOKS_ALLOW_PRIVATE_NETWORK=true`, which admits loopback and private addresses. Link-local addresses stay refused. `DONOROS_WEBHOOKS_REQUIRE_HTTPS=false` accepts plain `http` in production, for a receiver on that network. Both are read from the environment and cannot be changed from the workspace.
 
 ### Delivery
 
 A queued listener records one delivery for each active endpoint subscribed to the event and queues a job for each. A job makes one attempt, with a ten-second limit. Any response outside 200–299, and any failure to connect, is a failed attempt.
 
-A failed attempt is tried again after one minute, then after five times as long each time, up to six hours: six attempts over about nine hours. After the sixth, the delivery is marked failed and can be sent again by hand. A delivery refused by the address check is marked failed at once.
+A failed attempt is tried again after one minute, then after five times as long each time, up to six hours: six attempts over about nine hours. After the sixth, the delivery is marked failed and can be sent again by hand, under the identifier it had. A delivery refused by the address check is marked failed at once, and so is one whose endpoint was paused before it was sent.
 
-Delivery is at least once. A receiver that must not act twice keeps the `X-DonorOS-Delivery` values it has seen.
+Each attempt is claimed by its number before the request is made, so an attempt is made once however many jobs ask for it. Delivery is still at least once: a receiver may answer after the time limit, and be sent the event again. A receiver that must not act twice keeps the `X-DonorOS-Delivery` values it has seen.
+
+The log is pruned as deliveries are recorded, at most once a day, so it does not depend on the scheduler.
 
 ### Disabled
 

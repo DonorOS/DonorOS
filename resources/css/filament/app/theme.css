@@ -7,6 +7,8 @@
 @source '../../../../resources/views/components/**/*';
 @source '../../../../resources/views/filament/**/*';
 @source '../../../../resources/views/livewire/**/*';
+@source '../../../../extensions/*/src/**/*';
+@source '../../../../extensions/*/resources/views/**/*';
 
 /*
  * Design tokens

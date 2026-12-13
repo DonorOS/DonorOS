@@ -23,7 +23,10 @@ USER www-data
 ############################################
 FROM base AS app
 
+# The official extensions are path packages, so Composer needs them in place
+# before it installs.
 COPY --chown=www-data:www-data composer.json composer.lock ./
+COPY --chown=www-data:www-data extensions ./extensions
 RUN composer install --no-dev --no-interaction --no-progress --prefer-dist --no-scripts --no-autoloader
 
 COPY --chown=www-data:www-data . .
@@ -41,12 +44,13 @@ WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
 RUN npm ci --no-audit --no-fund
 
-# The theme imports Filament's stylesheets from vendor/ and scans app/ and
-# resources/ for class names.
+# The theme imports Filament's stylesheets from vendor/ and scans app/,
+# resources/, and extensions/ for class names.
 COPY --from=app /var/www/html/vendor ./vendor
 COPY vite.config.js ./
 COPY app ./app
 COPY resources ./resources
+COPY extensions ./extensions
 RUN npm run build
 
 ############################################
