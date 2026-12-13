@@ -141,3 +141,46 @@ jobs:
 
       # The whole suite runs here, and a skipped test fails the job.
       - run: vendor/bin/pest --fail-on-skipped
+
+  compose:
+    name: Docker Compose stack
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - run: shellcheck scripts/*.sh
+
+      - name: Prepare environment
+        run: |
+          cp .env.example .env
+          sed -i "s|^APP_KEY=$|APP_KEY=base64:$(openssl rand -base64 32)|" .env
+          sed -i "s|^DB_PASSWORD=$|DB_PASSWORD=$(openssl rand -hex 24)|" .env
+
+      # Builds the production image, migrates a new database, and waits
+      # until the application, the worker, and the scheduler are healthy.
+      - run: docker compose up --detach --build --wait --wait-timeout 300
+
+      - name: Answer for the application and its database
+        run: |
+          curl --fail --silent --show-error --output /dev/null http://localhost:8000/up
+          curl --fail --silent --show-error --output /dev/null http://localhost:8000/setup
+
+      - name: Believe no forwarded header until a proxy is trusted
+        run: |
+          curl --silent --output /dev/null --header 'X-Forwarded-For: 203.0.113.9' http://localhost:8000/setup
+          addresses="$(docker compose exec -T postgres psql --username donoros --dbname donoros --tuples-only --no-align --command 'SELECT DISTINCT ip_address FROM sessions')"
+          echo "$addresses"
+          if grep --quiet --fixed-strings 203.0.113.9 <<< "$addresses"; then
+            echo "A forwarded address was believed." >&2
+            exit 1
+          fi
+
+      - name: Back up, restore, and come back healthy
+        run: |
+          scripts/backup.sh
+          scripts/restore.sh backups/donoros-*.dump --yes
+          curl --fail --silent --show-error --output /dev/null http://localhost:8000/up
+
+      - name: Show the logs
+        if: failure()
+        run: docker compose logs --no-color
