@@ -314,3 +314,10 @@ it('sends a test event from the log', function () {
 it('answers not found for an endpoint that does not exist', function () {
     $this->get('/settings/extensions/webhooks/999999')->assertNotFound();
 });
+
+it('answers not found for an address whose endpoint key cannot be an id', function (string $key) {
+    $this->get('/settings/extensions/webhooks/'.$key)->assertNotFound();
+})->with([
+    'a word' => 'deliveries',
+    'a number too large to be an id' => '99999999999999999999',
+]);

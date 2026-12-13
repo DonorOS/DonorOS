@@ -141,6 +141,7 @@ Use the services in `App\Services\Giving` and `App\Services\Receipts`. They foll
 - Model fixed sets of values as backed enums in `App\Enums`.
 - Put business logic in Action or Service classes. Filament resources, pages, and Livewire components stay thin: they take input, call an action, and present the result.
 - Match searched text as it was typed. Write a `LIKE` condition through `App\Services\Search\LiteralSearchService`, which escapes `%` and `_`. Filament's own table and global search already do.
+- An address names a record by its id. List a route parameter that holds one in `AppServiceProvider::RECORD_KEYS`, so that any other key is answered with 404 before it reaches a query. An extension sets the pattern for its own in `registerExtension()`. `tests/Feature/Http/RecordAddressesTest.php` fails for a parameter that is neither listed nor text by design.
 - Forwarded headers are trusted only from the proxies named in `TRUSTED_PROXIES`, read through `config/trustedproxy.php`. Unset, none are trusted.
 - Cover every change in behavior with a Pest test.
 

@@ -23,16 +23,31 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
 class AppServiceProvider extends ServiceProvider
 {
     /**
+     * The route parameters that name a record by its id.
+     *
+     * @var list<string>
+     */
+    private const array RECORD_KEYS = ['record', 'batch', 'receipt', 'run', 'user', 'export', 'import'];
+
+    /**
      * Register any application services.
      */
     public function register(): void
     {
+        // An address names a record by its id, and PostgreSQL refuses to
+        // compare an id with anything but a whole number in range. Any other
+        // key is answered as a missing page before it reaches a query. The
+        // patterns are set here, not in boot(), so that they are in place
+        // before a package draws its routes.
+        Route::patterns(array_fill_keys(self::RECORD_KEYS, '[0-9]{1,18}'));
+
         // Read once and shared for the length of a request.
         $this->app->scoped(OrganizationSettingsService::class);
         $this->app->scoped(MoneyService::class);
