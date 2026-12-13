@@ -30,6 +30,7 @@ x-donoros: &donoros
         DB_DATABASE: donoros
         DB_USERNAME: donoros
         DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+        DB_DISABLE_PREPARES: ${DB_DISABLE_PREPARES:-false}
         SESSION_DRIVER: database
         CACHE_STORE: database
         QUEUE_CONNECTION: database

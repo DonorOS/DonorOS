@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Str;
 use Pdo\Mysql;
+use Pdo\Pgsql;
 
 return [
 
@@ -102,6 +103,13 @@ return [
             // Laravel writes timestamps without an offset, so the session must be
             // UTC for `timestamptz` columns to store the instant that was meant.
             'timezone' => 'UTC',
+            // A query is normally prepared, run, and released: three trips to
+            // the database. With this on, it is sent with its values in one,
+            // which matters when the database is on another network. The
+            // database still binds the values, so nothing else changes.
+            'options' => extension_loaded('pdo_pgsql') ? array_filter([
+                Pgsql::ATTR_DISABLE_PREPARES => env('DB_DISABLE_PREPARES', false),
+            ]) : [],
         ],
 
         'sqlsrv' => [

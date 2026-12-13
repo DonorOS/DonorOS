@@ -248,6 +248,8 @@ The Compose stack is one way to run the image. On a platform that runs container
 
 On start, a container applies pending migrations and then caches its configuration. Set `AUTORUN_LARAVEL_MIGRATION=false` on the worker and the scheduler, so that only the web container migrates.
 
+When the database is on another network, set `DB_DISABLE_PREPARES=true`. DonorOS then sends each query to PostgreSQL in one trip instead of three, and a page that runs many queries is answered sooner. The database still binds the values, so nothing else changes. With the database beside the application, as in the Compose stack, leave it off.
+
 ## Running a public demo
 
 A public demo lets people try DonorOS on sample data without an account of their own. It is a separate installation with a database of its own. Never turn demo mode on where real records are kept: a demo lets anyone sign in, and it erases its database on a schedule.
