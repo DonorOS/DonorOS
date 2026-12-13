@@ -51,6 +51,22 @@ final class Extensions extends Page
     }
 
     /**
+     * The breadcrumbs of a page an extension adds beneath this one:
+     * Settings, Extensions, and then the page's own trail.
+     *
+     * @param  array<string, string>  $trail  Each crumb's label by its address, with `#` for the page itself.
+     * @return array<string, string>
+     */
+    public static function breadcrumbsTo(array $trail): array
+    {
+        return [
+            Settings::getUrl() => 'Settings',
+            self::getUrl() => 'Extensions',
+            ...$trail,
+        ];
+    }
+
+    /**
      * @return array{
      *     extensions: list<array{slug: string, name: string, version: string, description: string, enabled: bool, settingsUrl: string|null}>,
      *     missing: list<string>,

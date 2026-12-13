@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Filament\Pages\Extensions;
+use App\Filament\Pages\Settings;
 use App\Models\User;
 use App\Services\Extensions\ExtensionRegistry;
 use Livewire\Livewire;
@@ -88,4 +89,13 @@ it('joins the Settings tabs', function () {
         ->assertSeeInOrder(['Organization', 'Team &amp; Access', 'Imports', 'Extensions'], false);
 
     $this->get('/settings')->assertOk()->assertSee(url('/settings/extensions'), false);
+});
+
+it('gives a page beneath it the breadcrumbs that lead there', function () {
+    expect(Extensions::breadcrumbsTo(['https://donoros.test/settings/extensions/sample' => 'Sample Extension', '#' => 'Rules']))->toBe([
+        Settings::getUrl() => 'Settings',
+        Extensions::getUrl() => 'Extensions',
+        'https://donoros.test/settings/extensions/sample' => 'Sample Extension',
+        '#' => 'Rules',
+    ]);
 });
