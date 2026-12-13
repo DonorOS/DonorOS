@@ -72,6 +72,7 @@ use App\Models\Pledge;
 use App\Models\RecurringPlan;
 use App\Models\Tag;
 use App\Models\User;
+use App\Services\Demo\DemoMode;
 use App\Services\Extensions\ExtensionRegistry;
 use App\Services\Imports\ImportMatcher;
 use App\Services\Money\MoneyService;
@@ -250,6 +251,7 @@ class DemoNonprofitSeeder extends Seeder
         private readonly StartImportAction $startImport,
         private readonly MoneyService $money,
         private readonly ExtensionRegistry $extensions,
+        private readonly DemoMode $demo,
     ) {}
 
     /**
@@ -323,7 +325,8 @@ class DemoNonprofitSeeder extends Seeder
      * The password is `password` on a development machine. Anywhere else it
      * is made up, and shown once when the seeder is run from the console. A
      * public demo needs none: its sign-in page signs a visitor in as one of
-     * these accounts.
+     * these accounts. There the password is not shown, so that it is not
+     * left in a log.
      */
     private function seedStaff(): void
     {
@@ -339,7 +342,9 @@ class DemoNonprofitSeeder extends Seeder
         $this->staff = User::query()->orderBy('id')->firstOrFail();
 
         if ($created !== []) {
-            $this->command?->info("Demo accounts, each with the password {$password}:");
+            $this->command?->info($this->demo->isEnabled()
+                ? 'Demo accounts, which the sign-in page signs a visitor in to:'
+                : "Demo accounts, each with the password {$password}:");
             $this->command?->table(['Role', 'Email'], array_map(
                 fn (User $user): array => [(string) $user->role->getLabel(), $user->email],
                 $created,

@@ -24,9 +24,11 @@ use App\Models\Pledge;
 use App\Models\Receipt;
 use App\Models\RecurringPlan;
 use App\Models\SoftCredit;
+use App\Models\User;
 use App\Services\Giving\Data\Period;
 use App\Services\Giving\GivingSummaryService;
 use App\Services\Giving\RevenueService;
+use Database\Seeders\DemoNonprofitSeeder;
 use Illuminate\Support\Facades\DB;
 
 it('seeds 160 constituents: people on their own, families, and organizations', function () {
@@ -147,4 +149,26 @@ it('writes history up to the present and no further', function () {
         ->and(Gift::query()->where('posted_at', '>', now())->exists())->toBeFalse()
         ->and(Receipt::query()->where('issued_at', '>', now())->exists())->toBeFalse()
         ->and(Interaction::query()->where('occurred_at', '>', now())->exists())->toBeFalse();
+});
+
+it('shows the password of the accounts it creates when it is run from the console', function () {
+    $this->travelTo('2026-12-12 10:00:00');
+
+    $this->artisan('db:seed', ['--class' => DemoNonprofitSeeder::class])
+        ->expectsOutputToContain('Demo accounts, each with the password password:')
+        ->assertSuccessful();
+
+    expect(User::query()->count())->toBe(4);
+});
+
+it('shows no password on a public demo, where the sign-in page asks for none', function () {
+    config(['donoros.demo.enabled' => true]);
+    $this->travelTo('2026-12-12 10:00:00');
+
+    $this->artisan('db:seed', ['--class' => DemoNonprofitSeeder::class])
+        ->expectsOutputToContain('Demo accounts, which the sign-in page signs a visitor in to:')
+        ->doesntExpectOutputToContain('password')
+        ->assertSuccessful();
+
+    expect(User::query()->count())->toBe(4);
 });
