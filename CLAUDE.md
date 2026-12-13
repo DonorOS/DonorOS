@@ -112,7 +112,7 @@ Use the services in `App\Services\Giving` and `App\Services\Receipts`. They foll
 - **Extensions.** An extension asks `App\Contracts\Extensions\PublicDemo`, never the service, and records what it would have sent as simulated. One with sample records of its own implements `ProvidesDemoData`.
 - **Demo accounts.** The four accounts in `App\Enums\DemoAccount` are the ones `DemoNonprofitSeeder` creates. On a demo the sign-in page signs a visitor in as one, and the user actions refuse to change its role or password or to deactivate it. Setup stays closed.
 - **Reset.** `donoros:demo-reset` erases the database and seeds it again. It refuses unless demo mode is on, and refuses a database whose accounts are not the demo's. Keep both checks. The scheduler runs it every `DemoMode::RESET_EVERY_HOURS` hours, which is also what the notice says.
-- **Tests.** `Tests\Fixtures\Demo\BootsInDemoMode` boots the application as a demo. Test what a demo changes there, and what an ordinary installation keeps in `tests/Feature/Demo/DemoModeOffTest.php`.
+- **Tests.** `Tests\Fixtures\Demo\BootsInDemoMode` boots the application as a demo. Test what a demo changes there, and what an ordinary installation keeps in `tests/Feature/Demo/DemoModeOffTest.php`. `phpunit.xml` sets `DONOROS_DEMO_MODE` to off for the run, so that a value in `.env` never replaces the fixture's.
 
 ## Database enforcement
 

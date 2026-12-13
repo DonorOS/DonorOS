@@ -33,6 +33,7 @@
         <env name="DB_CONNECTION" value="sqlite"/>
         <env name="DB_DATABASE" value=":memory:"/>
         <env name="DB_URL" value=""/>
+        <env name="DONOROS_DEMO_MODE" value="false"/>
         <env name="DONOROS_ENABLED_EXTENSIONS" value="webhooks"/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
