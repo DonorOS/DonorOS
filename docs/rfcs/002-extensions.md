@@ -1,0 +1,251 @@
+# RFC 002: Extensions
+
+| | |
+| --- | --- |
+| Status | Proposed. The seams and the first official extension, Outbound Webhooks, implement it as written. |
+| Date | 2026-12-12 |
+| Scope | How work that does not belong in the core is added to DonorOS: the extension contract, discovery and enablement, the rules that protect the ledger, and the public seams an extension builds on |
+
+## Summary
+
+The core of DonorOS covers what nearly every nonprofit needs to raise money: constituents, gifts, batches, receipts, campaigns, funds, and reports. Work that only some organizations need, such as event ticketing, an accounting export, a sync with an email service, or another payment gateway, is added as an **extension**.
+
+The main choices:
+
+- An extension is a **Composer package** with a Laravel service provider. It is installed with the application and found by package discovery.
+- An installed extension does nothing until it is **enabled** in the environment, with `DONOROS_ENABLED_EXTENSIONS`. Enabling one is a change of configuration, not of code.
+- An extension **never writes to a core table**. It keeps its own data in tables named `ext_<slug>_*` and reaches core records only through the core's actions.
+- An extension builds on a small set of **public seams**: domain events, the extension contract and registry, panel hooks, payment gateway drivers, and the core abilities. Everything else in the application is internal and may change.
+
+There is no marketplace and no installation from the browser. Settings lists what is installed and whether it is active, and nothing more.
+
+## Terms
+
+- **Core.** The application in this repository outside `extensions/`.
+- **Extension.** A Composer package that implements `App\Contracts\Extensions\DonorOSExtension`.
+- **Official extension.** An extension kept in this repository under `extensions/<slug>` and released with DonorOS.
+- **Seam.** A class, interface, or convention the core promises to keep stable for extensions. The seams are listed under [Public seams](#public-seams).
+
+## 1. Contract, discovery, and enablement
+
+### The contract
+
+An extension describes itself with one class:
+
+| Method | Returns | Notes |
+| --- | --- | --- |
+| `slug()` | `string` | Lowercase letters, digits, and underscores, starting with a letter. It names the extension in configuration and in its table prefix, and never changes |
+| `name()` | `string` | As shown in Settings |
+| `version()` | `string` | The extension's own version |
+| `description()` | `string` | One sentence on what it adds |
+| `settingsUrl()` | `?string` | Where it is configured, if anywhere. Asked only while the extension is enabled |
+| `filamentPlugin()` | `?Filament\Contracts\Plugin` | What it adds to the panel, if anything. Asked only while the extension is enabled |
+
+An extension that adds to the Home page or to a constituent's profile also implements the interface for that hook. See [Panel hooks](#panel-hooks).
+
+### Discovery
+
+An extension's service provider extends `App\Providers\ExtensionServiceProvider` and is named in its `composer.json` under `extra.laravel.providers`, so Laravel finds it when the package is installed. The base provider does two things:
+
+1. It registers the extension with `App\Services\Extensions\ExtensionRegistry` whether or not it is enabled, so Settings can list it.
+2. It calls the extension's own `registerExtension()` and `bootExtension()` only when the extension is enabled. Routes, listeners, commands, and schedules are added there, so a disabled extension adds none.
+
+Official extensions are path packages. The root `composer.json` names `extensions/*` as a path repository and requires each one, so they are autoloaded and discovered like any other package.
+
+### Enablement
+
+`DONOROS_ENABLED_EXTENSIONS` holds the slugs to enable, separated by commas, and is read through `config/donoros.php`. Unset, nothing is enabled.
+
+```
+DONOROS_ENABLED_EXTENSIONS=webhooks
+```
+
+- The registry decides from configuration alone. An extension cannot enable itself.
+- A slug that names no installed extension is ignored, and Settings says so.
+- A container image carries every official extension. A self-hosted installation turns one on by setting the variable and restarting, without building an image of its own.
+
+### Migrations
+
+An extension's migrations are loaded with the application's whenever the package is installed, enabled or not. Enabling an extension later therefore needs no further step, and disabling one keeps its data. Its tables stay empty until it is enabled.
+
+## 2. Ledger guardrails
+
+These rules are not negotiable. An extension that breaks one is not accepted as official, and should not be installed.
+
+1. **No writes to core tables.** An extension does not insert, update, or delete a row in a table the core owns, through a model or through SQL. It does not add a column, an index, a constraint, or a trigger to one.
+2. **Core records change through core actions.** An extension that needs a gift recorded, reversed, or receipted calls the action in `App\Actions` that the workspace calls. The action applies every rule and raises the same events.
+3. **Extension tables are prefixed.** Every table an extension creates is named `ext_<slug>_*`. A migration in an extension touches only tables with its own prefix.
+4. **References do not bind the core.** An extension's table may refer to a core row by its id. A foreign key to a core table uses `cascade` or `set null`, so it never stops the core from removing a row.
+5. **Reading is allowed.** An extension may read core records through the models in `App\Models`. The columns it reads are the schema in [RFC 001](001-domain-schema.md), which changes only by amendment.
+6. **Money stays in integer cents**, with its currency, as in the core.
+7. **No card or bank account numbers**, and no gateway secrets, are stored, logged, or sent anywhere by an extension.
+
+PostgreSQL remains the last line of defense. The ledger triggers and check constraints of RFC 001 refuse a change to a posted gift or an unbalanced designation whoever attempts it, an extension included.
+
+Official extensions are held to rule 1 by a test that records every statement the extension runs and fails on a write to a table without its prefix.
+
+## 3. Public seams
+
+A seam is stable within a major version of DonorOS. A minor version may add to one: a new event, a new key in a payload, a new optional hook. It does not remove or rename. Classes not listed here are internal.
+
+### Domain events
+
+A core action raises an event when it has changed something an extension may care about. Events live in `App\Events`, implement `App\Contracts\Events\DomainEvent`, and are listed by the `App\Enums\DomainEventType` enum.
+
+| Event | Name | Raised when |
+| --- | --- | --- |
+| `GiftPosted` | `gift.posted` | A gift enters the ledger, alone or with its batch |
+| `GiftReversed` | `gift.reversed` | A reversal enters the ledger: a refund, a returned payment, or a correction |
+| `GiftAdjusted` | `gift.adjusted` | A posted gift is corrected by a reversal and a replacement |
+| `BatchClosed` | `batch.closed` | A batch is closed for posting |
+| `BatchPosted` | `batch.posted` | A batch and its gifts are posted |
+| `ReceiptIssued` | `receipt.issued` | A receipt or statement is issued |
+| `ReceiptVoided` | `receipt.voided` | A receipt is voided |
+| `ConstituentCreated` | `constituent.created` | A person or organization is added |
+| `ConstituentUpdated` | `constituent.updated` | A constituent's own details are saved |
+| `ConstituentMerged` | `constituent.merged` | A duplicate is merged into the record that is kept |
+| `RecurringPlanCreated` | `recurring_plan.created` | A recurring plan begins with its first payment |
+| `RecurringPlanPaymentFailed` | `recurring_plan.payment_failed` | A payment on a plan fails |
+| `RecurringPlanCanceled` | `recurring_plan.canceled` | A plan is canceled |
+
+The rules:
+
+- **After commit.** An event is dispatched only once the transaction that made the change has committed. A change that is rolled back raises nothing. Actions raise events through `App\Services\Events\DomainEventDispatcher`, and each event also implements `ShouldDispatchAfterCommit`.
+- **One event for each ledger entry.** Every entry that reaches the ledger raises exactly one of `GiftPosted` or `GiftReversed`, however it was recorded: by hand, in a batch, by a gateway, or by an import. Listening to those two gives a complete feed of the ledger. An adjustment raises both, then `GiftAdjusted`, which ties the original to its reversal and its replacement.
+- **Identifiers and scalars.** An event is immutable. It carries the ids of the records involved and a few stable values: amounts in cents, currency, dates, and status. It carries no model, no name or contact detail, and no secret. `payload()` gives the same values as an array with snake_case keys, ready to store or send. A listener that needs more reads it from the record.
+- **Order.** The events of one transaction are dispatched together when it commits. An event raised by an action follows the events of the actions it called, so a summary such as `BatchPosted` or `GiftAdjusted` comes after its parts. No other order is promised.
+- **Listeners cannot stop the core.** An exception thrown by a listener is reported and goes no further. The action's work stands, and its caller is not told. A listener that does more than a quick write runs on the queue.
+- **Volume.** An import raises the same events as entry by hand, one for each record.
+
+`ConstituentUpdated` covers the details kept by `UpdateConstituentAction`: names, contact details, and preferences. A change of address or of household membership does not raise it yet. See [Deferred](#deferred).
+
+### Extension contract and registry
+
+`DonorOSExtension`, `ExtensionServiceProvider`, and `ExtensionRegistry`, as described in section 1. The registry answers what is installed (`all()`), what is enabled (`enabled()`, `isEnabled()`), and which enabled extensions take part in a hook (`implementing()`).
+
+### Panel hooks
+
+The workspace is one Filament panel. An enabled extension adds to it in four ways.
+
+| Hook | How | Notes |
+| --- | --- | --- |
+| Pages, resources, and routes | `filamentPlugin()` returns a Filament plugin, which the panel registers | A page or resource that adds a destination sets its navigation group to `Extensions`, so it is listed below the six core destinations |
+| Settings pages | A page with a slug under `settings/extensions/<slug>` that uses `HasSettingsSubNavigation` | It keeps the Settings tabs above it, with Extensions selected. It is reached from Settings → Extensions through `settingsUrl()` and is not added to the sidebar |
+| Home | The extension implements `ContributesToHome` and names its widgets | Widgets are shown below the core's figures. Each decides who sees it with `canView()` |
+| Constituent profile | The extension implements `ContributesToConstituentProfile` and gives `ProfileSection`s and actions | A section is a Livewire component shown as a card in the profile's side column. An action joins the profile's More menu |
+
+An extension builds its screens from Filament's components, which need no build step. The workspace's surface tokens and `dos-*` utilities are available to its views. An official extension's views are compiled with the workspace theme. Any other extension that needs styles of its own registers a compiled stylesheet as a Filament asset.
+
+The page concerns in `App\Filament\Concerns` are part of this seam: `RequiresAbility`, `ReportsInvariantViolations`, and `HasSettingsSubNavigation`. An extension reports a broken rule as the core does, by throwing `App\Exceptions\InvariantViolationException` from an action of its own.
+
+### Payment gateway drivers
+
+A gateway is a class that implements `App\Contracts\Payments\PaymentGateway`. An extension registers one by name:
+
+```php
+$this->app->make(PaymentGatewayManager::class)->extend(
+    'example',
+    fn (Container $app): PaymentGateway => $app->make(ExampleGateway::class),
+);
+```
+
+The core registers Stripe the same way. The name is the gateway's `provider()`: it is stored with each gift and is the last segment of the gateway's webhook address, `/webhooks/{provider}`. `DONOROS_PAYMENT_GATEWAY` chooses which registered gateway the giving pages hand a donor to, and defaults to `stripe`.
+
+Everything after the driver is the core's: the webhook is verified, recorded once, and applied through `RecordGiftAction` and `ReverseGiftAction`. A driver holds what is specific to its provider and nothing else.
+
+### Abilities
+
+An extension gates what it adds with the abilities in `App\Enums\Ability`, in the same three places the core does: a policy, `RequiresAbility` on a page, and `->authorize()` on an action. `Ability::ManageExtensions` covers seeing what is installed and configuring it, and belongs to the Admin role.
+
+An extension does not add roles or permissions for single users. One that needs a distinction the core does not make defines a gate of its own, named `ext-<slug>.<ability>`, in terms of a role or a core ability.
+
+## 4. Settings → Extensions
+
+An admin sees every installed extension with its name, version, description, and whether it is active, and a link to its settings when it is active and has any. The page changes nothing. It says how an extension is turned on, and names any slug in the configuration that matches nothing installed.
+
+## 5. Outbound Webhooks
+
+The first official extension, in `extensions/webhooks`, is built on the seams above and nothing else. It sends a signed HTTP request to an address the organization chooses whenever a domain event it subscribed to is raised, so that automation tools, chat, email services, and anything else that accepts a webhook can follow what happens in DonorOS.
+
+### Tables
+
+`ext_webhooks_endpoints`
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `name` | `varchar(100)` | no | | What the endpoint is for |
+| `url` | `varchar(2048)` | no | | Where events are sent |
+| `secret` | `text` | no | | The signing secret, encrypted with the application key |
+| `events` | `jsonb` | no | | The names of the events it receives |
+| `includes_contact` | `boolean` | no | `false` | Whether an event carries the constituent's name and email address |
+| `is_active` | `boolean` | no | `true` | A paused endpoint receives nothing |
+
+`ext_webhooks_deliveries`
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `uuid` | `uuid` | no | | Sent as `X-DonorOS-Delivery`. Unique |
+| `endpoint_id` | `bigint` | no | | FK `ext_webhooks_endpoints`, cascade |
+| `event` | `varchar(64)` | no | | The event's name |
+| `payload` | `jsonb` | no | | The event's own values: ids, amounts, dates |
+| `is_test` | `boolean` | no | `false` | Sent from Send test event |
+| `status` | `enum` | no | `pending` | `pending`, `delivered`, `failed` |
+| `attempts` | `smallint` | no | `0` | |
+| `response_status` | `smallint` | yes | | The HTTP status of the last attempt |
+| `duration_ms` | `integer` | yes | | How long the last attempt took |
+| `error` | `varchar(255)` | yes | | Why the last attempt failed, in brief |
+| `last_attempt_at` | `timestamptz` | yes | | |
+| `next_attempt_at` | `timestamptz` | yes | | When it is tried again |
+| `delivered_at` | `timestamptz` | yes | | |
+
+- Indexes: unique `(uuid)`; `(endpoint_id, id)`; `(created_at)`.
+- A response body is never stored. A delivery older than 30 days is pruned.
+- The log holds no name, address, or contact detail. Where an endpoint asks for the constituent's name and email address, they are read when the request is sent.
+
+### The request
+
+```
+POST <endpoint url>
+Content-Type: application/json
+User-Agent: DonorOS-Webhooks/<version>
+X-DonorOS-Event: gift.posted
+X-DonorOS-Delivery: <uuid>
+X-DonorOS-Timestamp: <unix seconds>
+X-DonorOS-Signature: v1=<hex>
+```
+
+The signature is the HMAC-SHA256 of `<timestamp>.<body>` under the endpoint's secret. A receiver computes the same value, compares it in constant time, and refuses a timestamp more than a few minutes old. The secret is shown once, when the endpoint is created or the secret is rotated.
+
+The body names the delivery, the event, and when it was sent, with the event's payload under `data`.
+
+### Where a request may go
+
+A webhook is a request the server makes to an address someone typed, so the address is checked when it is saved and again each time a request is sent.
+
+- The scheme is `https`. Plain `http` is accepted only outside production.
+- The address carries no user name or password.
+- The host is resolved, and every address it resolves to must be public. Loopback, link-local, private (RFC 1918), carrier-grade NAT, unique local IPv6, and other reserved ranges are refused, as is an IPv6 address that wraps one of them.
+- The request is sent to the address that was checked, so a host cannot answer one way for the check and another for the request. Redirects are not followed.
+
+An operator whose receiver runs on their own network sets `DONOROS_WEBHOOKS_ALLOW_PRIVATE_NETWORK=true`, which admits loopback and private addresses. Link-local addresses stay refused. The setting is read from the environment and cannot be changed from the workspace.
+
+### Delivery
+
+A queued listener records one delivery for each active endpoint subscribed to the event and queues a job for each. A job makes one attempt, with a ten-second limit. Any response outside 200–299, and any failure to connect, is a failed attempt.
+
+A failed attempt is tried again after one minute, then after five times as long each time, up to six hours: six attempts over about nine hours. After the sixth, the delivery is marked failed and can be sent again by hand. A delivery refused by the address check is marked failed at once.
+
+Delivery is at least once. A receiver that must not act twice keeps the `X-DonorOS-Delivery` values it has seen.
+
+### Disabled
+
+With `webhooks` absent from `DONOROS_ENABLED_EXTENSIONS`, the extension registers no page, no route, no listener, and no schedule. It is listed in Settings as inactive.
+
+## Deferred
+
+- A catalog of extensions, and installing one from the workspace.
+- A declaration of which DonorOS versions an extension supports.
+- A settings store for extensions. For now an extension keeps its settings in a table of its own.
+- Events for a change of address, household membership, pledge, or interaction.
+- Abilities defined by an extension and assigned to roles in the workspace.
+- A public API for reading and writing records from outside the application.
