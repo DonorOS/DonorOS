@@ -12,9 +12,11 @@ use App\Actions\Payments\Data\WebhookOutcome;
 use App\Contracts\Payments\Data\InstallmentPaid;
 use App\Enums\PaymentMethod;
 use App\Enums\RecurringPlanStatus;
+use App\Events\RecurringPlanCreated;
 use App\Exceptions\InvariantViolationException;
 use App\Models\Gift;
 use App\Models\RecurringPlan;
+use App\Services\Events\DomainEventDispatcher;
 use App\Services\Money\MoneyService;
 use App\Services\Payments\GatewayDesignationService;
 use Illuminate\Support\Facades\DB;
@@ -39,6 +41,7 @@ final class RecordInstallmentAction
         private readonly RecordGiftAction $record,
         private readonly ApplyGivingDetailsAction $giving,
         private readonly MoneyService $money,
+        private readonly DomainEventDispatcher $events,
     ) {}
 
     /**
@@ -86,6 +89,8 @@ final class RecordInstallmentAction
                     'started_on' => $installment->paidAt->toDateString(),
                     'next_charge_on' => $installment->nextChargeOn?->toDateString(),
                 ]);
+
+                $this->events->raise(RecurringPlanCreated::from($plan));
             } else {
                 $plan->forceFill([
                     'status' => $plan->status === RecurringPlanStatus::Canceled ? $plan->status : RecurringPlanStatus::Active,

@@ -10,12 +10,14 @@ use App\Actions\Gifts\Data\SoftCreditData;
 use App\Actions\Gifts\Data\TributeData;
 use App\Enums\PaymentMethod;
 use App\Enums\ReversalReason;
+use App\Events\GiftAdjusted;
 use App\Exceptions\InvariantViolationException;
 use App\Models\Constituent;
 use App\Models\Gift;
 use App\Models\Pledge;
 use App\Models\RecurringPlan;
 use App\Models\User;
+use App\Services\Events\DomainEventDispatcher;
 use DateTimeInterface;
 use Illuminate\Support\Facades\DB;
 
@@ -31,6 +33,7 @@ final class AdjustGiftAction
     public function __construct(
         private readonly ReverseGiftAction $reverseGift,
         private readonly RecordGiftAction $recordGift,
+        private readonly DomainEventDispatcher $events,
     ) {}
 
     /**
@@ -84,8 +87,16 @@ final class AdjustGiftAction
             );
 
             $entry = $this->remainder($original, $reversal, $adjustedBy, $memo);
+            $replacement = $this->recordGift->handle($entry->with(...$this->carryOver($entry, $changes)));
 
-            return $this->recordGift->handle($entry->with(...$this->carryOver($entry, $changes)));
+            $this->events->raise(new GiftAdjusted(
+                originalGiftId: $original->id,
+                reversalGiftId: $reversal->id,
+                replacementGiftId: $replacement->id,
+                constituentId: $replacement->donor_id,
+            ));
+
+            return $replacement;
         });
     }
 

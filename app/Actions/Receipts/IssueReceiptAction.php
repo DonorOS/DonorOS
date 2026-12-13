@@ -6,12 +6,14 @@ namespace App\Actions\Receipts;
 
 use App\Enums\DeliveryMethod;
 use App\Enums\ReceiptType;
+use App\Events\ReceiptIssued;
 use App\Exceptions\InvariantViolationException;
 use App\Models\Gift;
 use App\Models\OrganizationSetting;
 use App\Models\Receipt;
 use App\Models\ReceiptRun;
 use App\Models\User;
+use App\Services\Events\DomainEventDispatcher;
 use App\Services\Receipts\Data\ReceiptDocument;
 use App\Services\Receipts\NumberSequenceService;
 use App\Services\Receipts\ReceiptRenderService;
@@ -37,6 +39,7 @@ final class IssueReceiptAction
     public function __construct(
         private readonly NumberSequenceService $sequences,
         private readonly ReceiptRenderService $renderer,
+        private readonly DomainEventDispatcher $events,
     ) {}
 
     /**
@@ -99,6 +102,8 @@ final class IssueReceiptAction
             ]);
 
             $receipt->gifts()->attach($document->giftIds);
+
+            $this->events->raise(ReceiptIssued::from($receipt, $document->giftIds));
 
             return $receipt;
         });

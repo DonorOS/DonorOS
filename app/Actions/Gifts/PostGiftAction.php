@@ -7,9 +7,12 @@ namespace App\Actions\Gifts;
 use App\Actions\Pledges\SyncPledgeStatusAction;
 use App\Enums\GiftBatchStatus;
 use App\Enums\GiftStatus;
+use App\Events\GiftPosted;
+use App\Events\GiftReversed;
 use App\Exceptions\InvariantViolationException;
 use App\Models\Gift;
 use App\Models\User;
+use App\Services\Events\DomainEventDispatcher;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -24,6 +27,7 @@ final class PostGiftAction
 {
     public function __construct(
         private readonly SyncPledgeStatusAction $syncPledgeStatus,
+        private readonly DomainEventDispatcher $events,
     ) {}
 
     /**
@@ -53,6 +57,8 @@ final class PostGiftAction
             if ($gift->pledge !== null) {
                 $this->syncPledgeStatus->handle($gift->pledge);
             }
+
+            $this->events->raise($gift->isReversal() ? GiftReversed::from($gift) : GiftPosted::from($gift));
 
             return $gift;
         });

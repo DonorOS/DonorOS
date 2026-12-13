@@ -6,9 +6,11 @@ namespace App\Actions\Constituents;
 
 use App\Actions\Constituents\Data\ConstituentData;
 use App\Enums\ConstituentType;
+use App\Events\ConstituentUpdated;
 use App\Exceptions\InvariantViolationException;
 use App\Models\Constituent;
 use App\Services\Constituents\ConstituentNameService;
+use App\Services\Events\DomainEventDispatcher;
 use App\Services\Households\HouseholdNamingService;
 use Illuminate\Support\Facades\DB;
 
@@ -24,6 +26,7 @@ final class UpdateConstituentAction
     public function __construct(
         private readonly ConstituentNameService $names,
         private readonly HouseholdNamingService $householdNaming,
+        private readonly DomainEventDispatcher $events,
     ) {}
 
     /**
@@ -50,10 +53,14 @@ final class UpdateConstituentAction
                 $constituent->custom_fields = $data->customFields;
             }
 
-            return match ($data->type) {
+            $constituent = match ($data->type) {
                 ConstituentType::Individual => $this->updateIndividual($constituent, $data),
                 ConstituentType::Organization => $this->updateOrganization($constituent, $data),
             };
+
+            $this->events->raise(ConstituentUpdated::from($constituent));
+
+            return $constituent;
         });
     }
 

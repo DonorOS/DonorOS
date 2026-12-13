@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Actions\Gifts;
 
 use App\Enums\GiftBatchStatus;
+use App\Events\BatchPosted;
 use App\Exceptions\InvariantViolationException;
 use App\Models\GiftBatch;
 use App\Models\User;
+use App\Services\Events\DomainEventDispatcher;
 use App\Services\Gifts\GiftBatchBalanceService;
 use Illuminate\Support\Facades\DB;
 
@@ -27,6 +29,7 @@ final class PostGiftBatchAction
     public function __construct(
         private readonly GiftBatchBalanceService $balance,
         private readonly PostGiftAction $postGift,
+        private readonly DomainEventDispatcher $events,
     ) {}
 
     /**
@@ -51,9 +54,13 @@ final class PostGiftBatchAction
                 'posted_by' => $postedBy?->id,
             ])->save();
 
-            foreach ($batch->gifts()->orderBy('id')->get() as $gift) {
+            $gifts = $batch->gifts()->orderBy('id')->get();
+
+            foreach ($gifts as $gift) {
                 $this->postGift->handle($gift, $postedBy);
             }
+
+            $this->events->raise(BatchPosted::from($batch, $gifts->count(), (int) $gifts->sum('amount_cents')));
 
             return $batch;
         });

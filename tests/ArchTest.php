@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Contracts\Events\DomainEvent;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 arch()->preset()->php();
@@ -31,6 +32,14 @@ arch('actions and services are final')
     ->expect(['App\Actions', 'App\Services'])
     ->classes()
     ->toBeFinal();
+
+arch('domain events are immutable and carry no behavior of their own')
+    ->expect('App\Events')
+    ->classes()
+    ->toBeFinal()
+    ->toBeReadonly()
+    ->toImplement(DomainEvent::class)
+    ->not->toUse(['App\Actions', 'App\Services', 'Filament', 'Livewire']);
 
 arch('actions and services do not depend on the interface')
     ->expect(['App\Actions', 'App\Services'])

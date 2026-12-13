@@ -8,8 +8,11 @@ use App\Actions\Payments\Data\WebhookOutcome;
 use App\Contracts\Payments\Data\InstallmentFailed;
 use App\Contracts\Payments\Data\SubscriptionChanged;
 use App\Enums\RecurringPlanStatus;
+use App\Events\RecurringPlanCanceled;
+use App\Events\RecurringPlanPaymentFailed;
 use App\Models\Gift;
 use App\Models\RecurringPlan;
+use App\Services\Events\DomainEventDispatcher;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -26,6 +29,10 @@ use Illuminate\Support\Facades\DB;
  */
 final class UpdateRecurringPlanAction
 {
+    public function __construct(
+        private readonly DomainEventDispatcher $events,
+    ) {}
+
     public function flagFailure(string $provider, InstallmentFailed $failure): WebhookOutcome
     {
         return DB::transaction(function () use ($provider, $failure): WebhookOutcome {
@@ -60,6 +67,8 @@ final class UpdateRecurringPlanAction
                     ? 'No further attempts are scheduled'
                     : 'Next attempt on '.$failure->nextAttemptAt->format('M j, Y'),
             ])->save();
+
+            $this->events->raise(RecurringPlanPaymentFailed::from($plan, $willRetry));
 
             return WebhookOutcome::processed($willRetry
                 ? "A payment from {$plan->constituent->display_name} failed. The plan is past due."
@@ -110,6 +119,10 @@ final class UpdateRecurringPlanAction
             }
 
             $plan->save();
+
+            if ($status === RecurringPlanStatus::Canceled) {
+                $this->events->raise(RecurringPlanCanceled::from($plan));
+            }
 
             return WebhookOutcome::processed(
                 "Updated {$plan->constituent->display_name}'s recurring plan: ".mb_strtolower($status->getLabel()).'.',

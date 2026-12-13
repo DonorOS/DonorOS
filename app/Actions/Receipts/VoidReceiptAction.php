@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Actions\Receipts;
 
+use App\Events\ReceiptVoided;
 use App\Exceptions\InvariantViolationException;
 use App\Models\Receipt;
+use App\Services\Events\DomainEventDispatcher;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -15,6 +17,10 @@ use Illuminate\Support\Facades\DB;
  */
 final class VoidReceiptAction
 {
+    public function __construct(
+        private readonly DomainEventDispatcher $events,
+    ) {}
+
     /**
      * @throws InvariantViolationException
      */
@@ -38,6 +44,8 @@ final class VoidReceiptAction
             }
 
             $receipt->forceFill(['voided_at' => now(), 'void_reason' => $reason])->save();
+
+            $this->events->raise(ReceiptVoided::from($receipt));
 
             return $receipt;
         });

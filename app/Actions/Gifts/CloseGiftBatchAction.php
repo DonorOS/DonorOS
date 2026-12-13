@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Actions\Gifts;
 
 use App\Enums\GiftBatchStatus;
+use App\Events\BatchClosed;
 use App\Exceptions\InvariantViolationException;
 use App\Models\GiftBatch;
 use App\Models\User;
+use App\Services\Events\DomainEventDispatcher;
 use App\Services\Gifts\GiftBatchBalanceService;
 use Illuminate\Support\Facades\DB;
 
@@ -21,6 +23,7 @@ final class CloseGiftBatchAction
 {
     public function __construct(
         private readonly GiftBatchBalanceService $balance,
+        private readonly DomainEventDispatcher $events,
     ) {}
 
     /**
@@ -42,6 +45,12 @@ final class CloseGiftBatchAction
                 'closed_at' => now(),
                 'closed_by' => $closedBy?->id,
             ])->save();
+
+            $this->events->raise(BatchClosed::from(
+                $batch,
+                $batch->gifts()->count(),
+                (int) $batch->gifts()->sum('amount_cents'),
+            ));
 
             return $batch;
         });

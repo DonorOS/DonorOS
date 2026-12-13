@@ -7,10 +7,12 @@ namespace App\Actions\Constituents;
 use App\Actions\Constituents\Data\ConstituentData;
 use App\Enums\ConstituentType;
 use App\Enums\HouseholdRole;
+use App\Events\ConstituentCreated;
 use App\Exceptions\InvariantViolationException;
 use App\Models\Constituent;
 use App\Models\Household;
 use App\Services\Constituents\ConstituentNameService;
+use App\Services\Events\DomainEventDispatcher;
 use App\Services\Households\HouseholdNamingService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +28,7 @@ final class CreateConstituentAction
     public function __construct(
         private readonly ConstituentNameService $names,
         private readonly HouseholdNamingService $householdNaming,
+        private readonly DomainEventDispatcher $events,
     ) {}
 
     /**
@@ -33,9 +36,15 @@ final class CreateConstituentAction
      */
     public function handle(ConstituentData $data): Constituent
     {
-        return DB::transaction(fn (): Constituent => match ($data->type) {
-            ConstituentType::Individual => $this->createIndividual($data),
-            ConstituentType::Organization => $this->createOrganization($data),
+        return DB::transaction(function () use ($data): Constituent {
+            $constituent = match ($data->type) {
+                ConstituentType::Individual => $this->createIndividual($data),
+                ConstituentType::Organization => $this->createOrganization($data),
+            };
+
+            $this->events->raise(ConstituentCreated::from($constituent));
+
+            return $constituent;
         });
     }
 

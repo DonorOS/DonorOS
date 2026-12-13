@@ -9,6 +9,7 @@ use App\Actions\Households\ManageHouseholdMembersAction;
 use App\Enums\GiftEntryType;
 use App\Enums\HouseholdRole;
 use App\Enums\InteractionType;
+use App\Events\ConstituentMerged;
 use App\Exceptions\InvariantViolationException;
 use App\Models\Address;
 use App\Models\Affiliation;
@@ -24,6 +25,7 @@ use App\Models\RecurringPlan;
 use App\Models\SoftCredit;
 use App\Models\User;
 use App\Services\Constituents\ConstituentNameService;
+use App\Services\Events\DomainEventDispatcher;
 use App\Services\Households\HouseholdNamingService;
 use Illuminate\Support\Facades\DB;
 
@@ -57,6 +59,7 @@ final class MergeConstituentsAction
         private readonly ManageHouseholdMembersAction $householdMembers,
         private readonly ConstituentNameService $names,
         private readonly HouseholdNamingService $householdNaming,
+        private readonly DomainEventDispatcher $events,
     ) {}
 
     /**
@@ -98,6 +101,11 @@ final class MergeConstituentsAction
                 'occurred_at' => now(),
                 'created_by' => $mergedBy?->id,
             ]);
+
+            $this->events->raise(new ConstituentMerged(
+                constituentId: $survivor->id,
+                mergedConstituentId: $duplicate->id,
+            ));
 
             return $survivor->refresh();
         });
