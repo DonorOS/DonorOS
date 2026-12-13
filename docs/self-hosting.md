@@ -232,7 +232,7 @@ It asks for a name, an email address, and a password, and changes no other accou
 | Did the database migrate? | `docker compose logs migrate` |
 | Can the application reach the database? | `curl -i http://localhost:8000/up` |
 
-While `MAIL_MAILER` is `log`, messages are written to these logs and not sent. An invitation or a receipt appears in the log of `worker`, and a password reset link in the log of `app`.
+While `MAIL_MAILER` is `log`, messages are written to these logs and not sent. An invitation, a receipt, or a password reset link appears in the log of `worker`.
 
 A page that shows `http://` links or signs you out at once behind a proxy means the forwarded headers are not believed: check `APP_URL` and `TRUSTED_PROXIES` in section 3.
 
