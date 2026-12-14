@@ -74,6 +74,26 @@ it('totals a campaign with its appeals at every level', function () {
         ->and($revenue->forCampaign($ledger->capitalCampaign)->all())->toBe(['USD' => 40_000]);
 });
 
+it('totals every campaign at once as it totals each one', function () {
+    $ledger = SampleLedger::create();
+    $revenue = app(RevenueService::class);
+
+    $byCampaign = $revenue->byCampaign(Period::allTime());
+
+    expect($byCampaign->keys()->sort()->values()->all())->toBe(
+        collect([$ledger->annualFund, $ledger->springAppeal, $ledger->capitalCampaign])
+            ->filter(fn (Campaign $campaign): bool => $revenue->forCampaign($campaign)->isNotEmpty())
+            ->map(fn (Campaign $campaign): int => $campaign->id)
+            ->sort()
+            ->values()
+            ->all(),
+    );
+
+    foreach ([$ledger->annualFund, $ledger->springAppeal, $ledger->capitalCampaign] as $campaign) {
+        expect($byCampaign->get($campaign->id)?->all() ?? [])->toBe($revenue->forCampaign($campaign)->all());
+    }
+});
+
 it('counts the gifts that net to more than zero', function () {
     SampleLedger::create();
 

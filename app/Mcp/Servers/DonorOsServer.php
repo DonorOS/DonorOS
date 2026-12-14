@@ -4,7 +4,28 @@ declare(strict_types=1);
 
 namespace App\Mcp\Servers;
 
+use App\Mcp\Prompts\BoardGivingSnapshotPrompt;
+use App\Mcp\Prompts\DonorMeetingBriefPrompt;
+use App\Mcp\Prompts\DonorOsPrompt;
+use App\Mcp\Prompts\HelloDonorOsPrompt;
+use App\Mcp\Prompts\LybuntOutreachPlanPrompt;
+use App\Mcp\Prompts\PrepCheckBatchFromNotesPrompt;
+use App\Mcp\Prompts\YearEndStewardshipAuditPrompt;
+use App\Mcp\Resources\BatchResource;
+use App\Mcp\Resources\ConventionsResource;
+use App\Mcp\Resources\DonorOsResource;
+use App\Mcp\Resources\DonorResource;
 use App\Mcp\Resources\OrganizationResource;
+use App\Mcp\Tools\DonorOsTool;
+use App\Mcp\Tools\FindLapsedDonorsTool;
+use App\Mcp\Tools\GetBatchDetailTool;
+use App\Mcp\Tools\GetDonorProfileTool;
+use App\Mcp\Tools\GetGivingSummaryTool;
+use App\Mcp\Tools\ListBatchesTool;
+use App\Mcp\Tools\ListDonorNotesTool;
+use App\Mcp\Tools\ListFundsAndCampaignsTool;
+use App\Mcp\Tools\ListGiftsTool;
+use App\Mcp\Tools\SearchDonorsTool;
 use App\Services\Mcp\McpAccess;
 use App\Services\Mcp\StdioAuthenticator;
 use App\Services\Organization\OrganizationSettingsService;
@@ -47,6 +68,21 @@ final class DonorOsServer extends Server
         MARKDOWN;
 
     /**
+     * What stays with people in DonorOS, whatever a connection is allowed
+     * (RFC 003, section 2). No tool, prompt, or resource reaches these.
+     *
+     * @var list<string>
+     */
+    public const array ALWAYS_WITH_PEOPLE = [
+        'Closing and posting gift batches',
+        'Changing, reversing, or adjusting a posted gift',
+        'Issuing, voiding, or sending receipts and statements',
+        'Charges, recurring plans, and refunds',
+        'Users, roles, and access',
+        'Settings, payment gateway keys, and webhook secrets',
+    ];
+
+    /**
      * The icon AI clients show beside the server's name, drawn by
      * docs/brand/build-icons.py.
      */
@@ -56,13 +92,51 @@ final class DonorOsServer extends Server
 
     public int $defaultPaginationLength = 50;
 
-    protected array $tools = [];
-
-    protected array $resources = [
-        OrganizationResource::class,
+    /**
+     * Every tool, in the order clients list them: reading first, then
+     * drafting. RFC 003 lists what each needs.
+     *
+     * @var list<class-string<DonorOsTool>>
+     */
+    public const array TOOLS = [
+        SearchDonorsTool::class,
+        GetDonorProfileTool::class,
+        ListDonorNotesTool::class,
+        ListGiftsTool::class,
+        GetGivingSummaryTool::class,
+        FindLapsedDonorsTool::class,
+        ListFundsAndCampaignsTool::class,
+        ListBatchesTool::class,
+        GetBatchDetailTool::class,
     ];
 
-    protected array $prompts = [];
+    /**
+     * @var list<class-string<DonorOsResource>>
+     */
+    public const array RESOURCES = [
+        OrganizationResource::class,
+        ConventionsResource::class,
+        DonorResource::class,
+        BatchResource::class,
+    ];
+
+    /**
+     * @var list<class-string<DonorOsPrompt>>
+     */
+    public const array PROMPTS = [
+        HelloDonorOsPrompt::class,
+        DonorMeetingBriefPrompt::class,
+        LybuntOutreachPlanPrompt::class,
+        BoardGivingSnapshotPrompt::class,
+        PrepCheckBatchFromNotesPrompt::class,
+        YearEndStewardshipAuditPrompt::class,
+    ];
+
+    protected array $tools = self::TOOLS;
+
+    protected array $resources = self::RESOURCES;
+
+    protected array $prompts = self::PROMPTS;
 
     /**
      * The stdio server acts for the person whose token it was started with.

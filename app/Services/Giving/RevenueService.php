@@ -88,6 +88,52 @@ final class RevenueService
     }
 
     /**
+     * What every campaign raised in the period, each including its appeals at
+     * every level, keyed by campaign id and then by currency. A campaign with
+     * no posted designation in its tree is left out. The totals match
+     * `forCampaign()` for each campaign, read in one query.
+     *
+     * @return Collection<int, Collection<string, int>>
+     */
+    public function byCampaign(Period $period): Collection
+    {
+        $query = GiftDesignation::query()
+            ->join('gifts', 'gifts.id', '=', 'gift_designations.gift_id')
+            ->where('gifts.status', GiftStatus::Posted)
+            ->whereNotNull('gift_designations.campaign_id');
+
+        $own = $period->constrain($query, 'gifts.gift_date')
+            ->toBase()
+            ->selectRaw('gift_designations.campaign_id, gifts.currency, sum(gift_designations.amount_cents) as cents')
+            ->groupBy('gift_designations.campaign_id', 'gifts.currency')
+            ->get();
+
+        if ($own->isEmpty()) {
+            return new Collection;
+        }
+
+        $parents = Campaign::query()->toBase()->pluck('parent_id', 'id');
+
+        /** @var array<int, array<string, int>> $raised */
+        $raised = [];
+
+        foreach ($own as $row) {
+            $currency = (string) $row->currency;
+            $campaignId = (int) $row->campaign_id;
+            $seen = [];
+
+            while ($campaignId !== null && ! isset($seen[$campaignId])) {
+                $seen[$campaignId] = true;
+                $raised[$campaignId][$currency] = ($raised[$campaignId][$currency] ?? 0) + (int) $row->cents;
+                $parentId = $parents->get($campaignId);
+                $campaignId = $parentId === null ? null : (int) $parentId;
+            }
+        }
+
+        return (new Collection($raised))->map(fn (array $byCurrency): Collection => (new Collection($byCurrency))->sortKeys());
+    }
+
+    /**
      * The number of gifts in the period. A gift counts when it and its
      * reversals net to more than zero, so a voided entry is not counted and
      * its corrected re-entry is.

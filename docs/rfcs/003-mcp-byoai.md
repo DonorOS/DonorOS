@@ -118,12 +118,12 @@ Fourteen tools: few enough that a model chooses among them well, and each one do
 
 | Tool | Tier | Ability | What it does |
 | --- | --- | --- | --- |
-| `search_donors` | Read | View constituents | Finds constituents by name, email, or household, optionally those missing an email or a mailing address, or above a lifetime total |
+| `search_donors` | Read | View constituents | Finds constituents by name, email, or household, optionally those missing an email, a phone, or a mailing address, or above a lifetime total |
 | `get_donor_profile` | Read | View constituents | One constituent: contact details, wishes, household, giving, fund affinity, recent gifts, open pledges, and recent notes |
 | `list_gifts` | Read | Manage gifts | Gifts by donor, fund, campaign, dates, status, or without a receipt |
 | `get_giving_summary` | Read | View reports | Revenue, gifts, and donors for a period by fund and campaign, beside the same period a year earlier, with retention |
 | `find_lapsed_donors` | Read | View reports | LYBUNT or SYBUNT donors, optionally above an amount or for one fund, largest first, with a tier |
-| `list_funds_and_campaigns` | Read | View campaigns and funds | Funds and campaigns with what each has raised this fiscal year |
+| `list_funds_and_campaigns` | Read | View campaigns and funds | Funds with what each raised this fiscal year, and campaigns with what each has raised in all |
 | `list_batches` | Read | Manage gifts | Batches by status, with counts and totals |
 | `get_batch_detail` | Read | Manage gifts | One batch: its header, its balance against the tally, and its gifts |
 | `list_donor_notes` | Read | View constituents | A constituent's calls, emails, meetings, notes, and tasks |
@@ -168,7 +168,7 @@ By role, with a read-and-draft token:
 | `lybunt-outreach-plan` | `min_amount`, `fund` | Read, view reports |
 | `board-giving-snapshot` | `start_date`, `end_date` | Read, view reports |
 | `prep-check-batch-from-notes` | `raw_text` | Draft, view constituents, manage gifts |
-| `year-end-stewardship-audit` | `year` | Read, view constituents, manage gifts |
+| `year-end-stewardship-audit` | `year` | Read, view constituents, manage gifts, view reports |
 
 `hello-donoros` is written for the first minute: it names the organization, the person, their role, exactly what this connection may read and draft, what stays with people, and three questions to ask of their own data. In Claude Code each prompt is a command, `/mcp__donoros__<name>`.
 
