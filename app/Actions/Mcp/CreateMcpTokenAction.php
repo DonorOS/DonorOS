@@ -21,7 +21,7 @@ use RuntimeException;
 
 /**
  * Makes a personal access token for an AI client that is given a token by
- * hand: Claude Code, Cursor, the stdio server, or a script (RFC 003,
+ * hand: Claude Code, Grok Build, the stdio server, or a script (RFC 003,
  * section 1). The token is shown once, and acts as the person who made it.
  *
  * Drafting is given only when the person could draft something now.

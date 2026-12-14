@@ -41,6 +41,7 @@ it('keeps the name of an AI app it knows, and calls any other an AI app', functi
 })->with([
     'a known app' => ['Claude', 'Claude'],
     'a known app in another case' => ['chatgpt', 'ChatGPT'],
+    'Grok Build, which was Cursor' => ['Grok Build', 'Grok Build'],
     'anything else' => ['Visit my site now', 'AI app'],
 ]);
 

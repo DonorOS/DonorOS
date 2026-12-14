@@ -115,7 +115,7 @@ final class AiConnections extends Page
             ->color('gray')
             ->modalWidth(Width::Large)
             ->modalHeading('Create a personal access token')
-            ->modalDescription('For Claude Code, Cursor, a script, or the server\'s own command line. The token is shown once.')
+            ->modalDescription('For Claude Code, Grok Build, a script, or the server\'s own command line. The token is shown once.')
             ->modalSubmitActionLabel('Create token')
             ->schema(fn (AiConnectionsService $connections): array => [
                 TextInput::make('name')

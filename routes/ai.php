@@ -18,8 +18,8 @@ use Laravel\Passport\Http\Controllers\AccessTokenController;
  * loads this file. The workspace's own routes are in web.php.
  */
 
-// The server, for AI clients on the internet: Claude, ChatGPT, Cursor, and
-// any other MCP client. Each request carries a token, and acts as the
+// The server, for AI clients on the internet: Claude, ChatGPT, Grok Build,
+// and any other MCP client. Each request carries a token, and acts as the
 // person who approved it.
 Mcp::web('/'.McpRegistrar::PATH, DonorOsServer::class)
     ->middleware(['auth:api', 'throttle:mcp'])

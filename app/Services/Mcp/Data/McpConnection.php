@@ -26,7 +26,7 @@ final readonly class McpConnection
      * a visitor is likely to connect. The demo's accounts are shared, so any
      * other name a stranger gave is replaced before anyone else can see it.
      */
-    public const array DEMO_NAMES = ['Claude', 'Claude Code', 'ChatGPT', 'Cursor', 'Visual Studio Code', 'MCP Inspector'];
+    public const array DEMO_NAMES = ['Claude', 'Claude Code', 'ChatGPT', 'Grok Build', 'Cursor', 'Visual Studio Code', 'MCP Inspector'];
 
     public function __construct(
         public string $name,

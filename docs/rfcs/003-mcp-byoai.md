@@ -48,7 +48,7 @@ DonorOS is its own authorization server, through Laravel Passport on the `api` g
 | Address | What it is |
 | --- | --- |
 | `/.well-known/oauth-protected-resource` and `/.well-known/oauth-protected-resource/mcp` | Protected resource metadata (RFC 9728) |
-| `/.well-known/oauth-authorization-server` | Authorization server metadata (RFC 8414) |
+| `/.well-known/oauth-authorization-server` and `/.well-known/oauth-authorization-server/mcp` | Authorization server metadata (RFC 8414) |
 | `POST /oauth/register` | Dynamic client registration (RFC 7591), limited by IP address |
 | `GET /oauth/authorize` | The consent screen, for a person signed in to the workspace |
 | `POST /oauth/token` | The token endpoint: authorization code with PKCE, and refresh |
@@ -65,7 +65,7 @@ A client that has no identifier registers itself at `/oauth/register`. DonorOS g
 
 A redirect address must use a host the operator trusts. By default these are Claude's (`claude.ai`, `claude.com`), ChatGPT's (`chatgpt.com`), Grok Build's (`www.cursor.com`, kept from when it was Cursor), Visual Studio Code's (`vscode.dev`), and loopback addresses for desktop and command-line clients, with the `cursor` and `vscode` schemes. `DONOROS_MCP_REDIRECT_DOMAINS` replaces the list. A registration that names any other host is refused, so a stranger cannot register a client that sends a person's approval somewhere unexpected.
 
-**Client ID metadata documents (CIMD)** are deferred. The current MCP revision prefers them, and Claude and ChatGPT use them where a server advertises support. Two things hold them back. The OAuth library matches a redirect to `localhost` by its exact port, so a document that registers `http://localhost/callback` fails for a client that listens on a port of its choosing. And fetching a document means requesting an address a stranger chose, which needs the address checks the Outbound Webhooks extension has and the core does not yet share. Claude, ChatGPT, Claude Code, and Cursor all still register dynamically. The specification deprecates that route but keeps it for at least a year.
+**Client ID metadata documents (CIMD)** are deferred. The current MCP revision prefers them, and Claude and ChatGPT use them where a server advertises support. Two things hold them back. The OAuth library matches a redirect to `localhost` by its exact port, so a document that registers `http://localhost/callback` fails for a client that listens on a port of its choosing. And fetching a document means requesting an address a stranger chose, which needs the address checks the Outbound Webhooks extension has and the core does not yet share. Claude, ChatGPT, Claude Code, and Grok Build all still register dynamically. The specification deprecates that route but keeps it for at least a year.
 
 ### Consent
 
@@ -283,6 +283,7 @@ The demo's accounts are shared, so what one visitor types is seen by the next. A
 | Provenance | A `created_via` column on notes and batches | A badge reads one column. The ledger's tables are not touched |
 | Client guides | Checked against each vendor's documentation on 2026-12-14 | Menus move. Claude's connectors are under Customize, ChatGPT adds a custom MCP server from Plugins without developer mode, and Cursor is now Grok Build, which keeps `~/.cursor/mcp.json` and its callback host |
 | Visual Studio Code | `vscode.dev` is trusted by default | It registers a `vscode.dev` callback beside its loopback one, and a registration naming any untrusted address is refused whole |
+| Metadata routes | Served by `OAuthMetadataController`, under the names laravel/mcp gives them | The package draws them as closures that read the metadata through `static::`. Once routes are cached, as every container caches them, a closure is restored bound to the package's class and serves its single `mcp:use` scope without `iss`. Found when the Compose stack was started for the release check |
 
 ## Deferred
 
