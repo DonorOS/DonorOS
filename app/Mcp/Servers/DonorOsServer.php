@@ -16,6 +16,8 @@ use App\Mcp\Resources\ConventionsResource;
 use App\Mcp\Resources\DonorOsResource;
 use App\Mcp\Resources\DonorResource;
 use App\Mcp\Resources\OrganizationResource;
+use App\Mcp\Tools\AddGiftToDraftBatchTool;
+use App\Mcp\Tools\CreateDonorTool;
 use App\Mcp\Tools\DonorOsTool;
 use App\Mcp\Tools\FindLapsedDonorsTool;
 use App\Mcp\Tools\GetBatchDetailTool;
@@ -25,7 +27,10 @@ use App\Mcp\Tools\ListBatchesTool;
 use App\Mcp\Tools\ListDonorNotesTool;
 use App\Mcp\Tools\ListFundsAndCampaignsTool;
 use App\Mcp\Tools\ListGiftsTool;
+use App\Mcp\Tools\LogDonorNoteTool;
 use App\Mcp\Tools\SearchDonorsTool;
+use App\Mcp\Tools\StageDraftBatchTool;
+use App\Mcp\Tools\UpdateDonorContactTool;
 use App\Services\Mcp\McpAccess;
 use App\Services\Mcp\StdioAuthenticator;
 use App\Services\Organization\OrganizationSettingsService;
@@ -108,6 +113,11 @@ final class DonorOsServer extends Server
         ListFundsAndCampaignsTool::class,
         ListBatchesTool::class,
         GetBatchDetailTool::class,
+        CreateDonorTool::class,
+        UpdateDonorContactTool::class,
+        LogDonorNoteTool::class,
+        StageDraftBatchTool::class,
+        AddGiftToDraftBatchTool::class,
     ];
 
     /**
@@ -152,12 +162,14 @@ final class DonorOsServer extends Server
 
     /**
      * The stdio server lives as long as its client, so it reads the
-     * organization's switches afresh for each message.
+     * organization's switches, and checks its token, afresh for each
+     * message.
      */
     public function handle(string $rawMessage): void
     {
         if ($this->transport instanceof StdioTransport) {
             app(OrganizationSettingsService::class)->forget();
+            app(StdioAuthenticator::class)->forget();
         }
 
         parent::handle($rawMessage);

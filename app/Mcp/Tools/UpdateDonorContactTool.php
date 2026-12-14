@@ -1,0 +1,86 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Mcp\Tools;
+
+use App\Actions\Mcp\DraftDonorAction;
+use App\Enums\Ability;
+use App\Enums\AddressType;
+use App\Enums\ConstituentType;
+use App\Enums\McpTier;
+use App\Mcp\Concerns\TakesContact;
+use App\Mcp\Presenters\RecordPresenter;
+use App\Models\Constituent;
+use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Laravel\Mcp\Request;
+use Laravel\Mcp\Response;
+use Laravel\Mcp\ResponseFactory;
+use Laravel\Mcp\Server\Attributes\Description;
+use Laravel\Mcp\Server\Attributes\Name;
+use Laravel\Mcp\Server\Attributes\Title;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
+use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+
+#[Name('update_donor_contact')]
+#[Title('Update donor contact details')]
+#[Description(<<<'TEXT'
+    Sets a constituent's primary email address, phone number, or mailing address. The ones they had stay on file, no longer primary. A person's mailing address is their household's, so it changes for everyone in the household. Nothing else about a constituent, and nothing about their giving, can be changed here. Returns their link for a person to review.
+    TEXT)]
+#[IsReadOnly(false)]
+#[IsDestructive(false)]
+#[IsOpenWorld(false)]
+final class UpdateDonorContactTool extends DonorOsTool
+{
+    use TakesContact;
+
+    public function tier(): McpTier
+    {
+        return McpTier::Draft;
+    }
+
+    public function abilities(): array
+    {
+        return [Ability::ManageConstituents];
+    }
+
+    public function keptArguments(): array
+    {
+        return ['donor_id', 'country'];
+    }
+
+    public function schema(JsonSchema $schema): array
+    {
+        return [
+            'donor_id' => $schema->integer()->min(1)->required()->description('The constituent\'s id, from search_donors.'),
+            ...$this->contactSchema($schema),
+        ];
+    }
+
+    protected function answer(Request $request): Response|ResponseFactory
+    {
+        $input = $request->validate([
+            'donor_id' => ['required', 'integer', 'min:1'],
+            ...$this->contactRules(),
+        ]);
+
+        $donor = Constituent::query()->find((int) $input['donor_id']);
+
+        if ($donor === null) {
+            return Response::error("No constituent has the id {$input['donor_id']}. Use search_donors to find one.");
+        }
+
+        $addressType = $donor->type === ConstituentType::Organization ? AddressType::Work : AddressType::Home;
+        $donor = app(DraftDonorAction::class)->updateContact($this->about($donor), $this->contactFrom($input, $addressType));
+        $presenter = app(RecordPresenter::class);
+        $profile = $presenter->donorProfile($donor);
+
+        return Response::structured([
+            'review_url' => $presenter->donorUrl($donor->id),
+            'name' => $donor->display_name,
+            'contact' => $profile['contact'],
+            'next' => 'The details are saved. Give the person the link to review them.',
+        ]);
+    }
+}

@@ -32,6 +32,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $posted_at
  * @property int|null $posted_by
  * @property int|null $created_by
+ * @property string|null $created_via The AI connection that opened it, when one did (RFC 003).
  * @property CarbonImmutable|null $deposit_date
  * @property PaymentMethod $default_payment_method
  * @property int|null $default_fund_id
@@ -49,6 +50,7 @@ use Illuminate\Support\Carbon;
     'expected_count',
     'expected_total_cents',
     'created_by',
+    'created_via',
     'deposit_date',
     'default_payment_method',
     'default_fund_id',

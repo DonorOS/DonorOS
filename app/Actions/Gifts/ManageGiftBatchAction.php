@@ -9,6 +9,7 @@ use App\Enums\GiftBatchStatus;
 use App\Exceptions\InvariantViolationException;
 use App\Models\GiftBatch;
 use App\Models\User;
+use App\Services\Mcp\Data\McpConnection;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -23,9 +24,11 @@ use Illuminate\Support\Facades\DB;
 final class ManageGiftBatchAction
 {
     /**
+     * @param  string|null  $createdVia  The AI connection that opened it, if one did.
+     *
      * @throws InvariantViolationException
      */
-    public function open(GiftBatchData $data, ?User $openedBy = null): GiftBatch
+    public function open(GiftBatchData $data, ?User $openedBy = null, ?string $createdVia = null): GiftBatch
     {
         $attributes = $this->attributes($data);
 
@@ -33,6 +36,7 @@ final class ManageGiftBatchAction
             ...$attributes,
             'currency' => $data->currency,
             'created_by' => $openedBy?->id,
+            'created_via' => $createdVia === null ? null : McpConnection::clean($createdVia),
         ]));
     }
 

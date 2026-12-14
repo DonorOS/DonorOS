@@ -21,6 +21,9 @@ use App\Actions\GivingPages\Data\GivingPageData;
 use App\Actions\GivingPages\ManageGivingPagesAction;
 use App\Actions\Imports\Data\ImportOptionsData;
 use App\Actions\Imports\StartImportAction;
+use App\Actions\Mcp\CreateMcpTokenAction;
+use App\Actions\Mcp\Data\McpInvocationData;
+use App\Actions\Mcp\RecordMcpInvocationAction;
 use App\Actions\Organization\Data\ReceiptSettingsData;
 use App\Actions\Organization\UpdateOrganizationSettingsAction;
 use App\Actions\Organization\UpdateReceiptSettingsAction;
@@ -35,12 +38,17 @@ use App\Enums\DeliveryMethod;
 use App\Enums\DemoAccount;
 use App\Enums\EmailType;
 use App\Enums\FundRestriction;
+use App\Enums\GiftBatchStatus;
 use App\Enums\GiftEntryType;
 use App\Enums\HouseholdRole;
 use App\Enums\ImportRowStatus;
 use App\Enums\ImportRunStatus;
 use App\Enums\ImportType;
 use App\Enums\InteractionType;
+use App\Enums\McpOutcome;
+use App\Enums\McpPrimitiveKind;
+use App\Enums\McpTier;
+use App\Enums\McpTokenLifetime;
 use App\Enums\PaymentMethod;
 use App\Enums\PhoneType;
 use App\Enums\PledgeFrequency;
@@ -75,6 +83,8 @@ use App\Models\User;
 use App\Services\Demo\DemoMode;
 use App\Services\Extensions\ExtensionRegistry;
 use App\Services\Imports\ImportMatcher;
+use App\Services\Mcp\Data\McpConnection;
+use App\Services\Mcp\McpArgumentRedactor;
 use App\Services\Money\MoneyService;
 use App\Services\Receipts\Data\ReceiptDocument;
 use App\Services\Receipts\ReceiptDocumentService;
@@ -83,10 +93,13 @@ use Closure;
 use DateTimeInterface;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Laravel\Passport\ClientRepository;
+use Laravel\Passport\Passport;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
 
@@ -230,6 +243,12 @@ class DemoNonprofitSeeder extends Seeder
 
     private int $clock = 0;
 
+    /**
+     * The open batch the development account prepared with Claude from the
+     * day's mail, for the AI activity to point to.
+     */
+    private ?GiftBatch $batchPreparedWithAi = null;
+
     private int $payments = 0;
 
     private int $webhookEvents = 0;
@@ -252,6 +271,10 @@ class DemoNonprofitSeeder extends Seeder
         private readonly MoneyService $money,
         private readonly ExtensionRegistry $extensions,
         private readonly DemoMode $demo,
+        private readonly CreateMcpTokenAction $createMcpToken,
+        private readonly RecordMcpInvocationAction $recordMcpInvocation,
+        private readonly McpArgumentRedactor $redactor,
+        private readonly ClientRepository $oauthClients,
     ) {}
 
     /**
@@ -285,6 +308,7 @@ class DemoNonprofitSeeder extends Seeder
             $this->seedRecentMail();
             $this->seedReceipts();
             $this->seedInteractions();
+            $this->seedAiActivity();
             $this->seedLabels();
             $this->seedWebhookActivity();
             $this->seedImports();
@@ -1303,7 +1327,7 @@ class DemoNonprofitSeeder extends Seeder
      *
      * @param  non-empty-list<array{CarbonImmutable, GiftData}>  $entries
      */
-    private function batch(string $name, array $entries, int $missingCount = 0, int $missingCents = 0): GiftBatch
+    private function batch(string $name, array $entries, int $missingCount = 0, int $missingCents = 0, ?User $openedBy = null, ?string $createdVia = null): GiftBatch
     {
         $totalCents = array_sum(array_map(fn (array $entry): int => $entry[1]->amountCents, $entries));
 
@@ -1313,7 +1337,7 @@ class DemoNonprofitSeeder extends Seeder
             defaultFund: $this->funds['general'],
             expectedCount: count($entries) + $missingCount,
             expectedTotalCents: $totalCents + $missingCents,
-        ), $this->staff));
+        ), $openedBy ?? $this->staff, $createdVia));
 
         foreach ($entries as [, $data]) {
             $this->record($data->with(batch: $batch));
@@ -1418,7 +1442,14 @@ class DemoNonprofitSeeder extends Seeder
         }
 
         if ($beingKeyed !== []) {
-            $this->batch('Mail received '.$this->today->format('F j'), $beingKeyed, missingCount: 2, missingCents: 15_000);
+            $this->batchPreparedWithAi = $this->batch(
+                'Mail received '.$this->today->format('F j'),
+                $beingKeyed,
+                missingCount: 2,
+                missingCents: 15_000,
+                openedBy: $this->demoUser(DemoAccount::Development),
+                createdVia: 'Claude',
+            );
         }
     }
 
@@ -1568,6 +1599,141 @@ class DemoNonprofitSeeder extends Seeder
                 constituent: $donor,
             );
         }
+    }
+
+    /**
+     * What staff did through AI connections lately, for AI Connections and
+     * the timeline: Claude connected to the development account and Claude
+     * Code to the finance account, a meeting and a call logged through
+     * Claude, the batch it prepared from today's mail, and the requests
+     * behind them in the activity log, a refusal and a denial among them.
+     */
+    private function seedAiActivity(): void
+    {
+        $development = $this->demoUser(DemoAccount::Development);
+        $finance = $this->demoUser(DemoAccount::Finance);
+        [$briefed, $called] = array_slice($this->majorDonors(), 0, 2);
+        $connectedOn = $this->moment($this->today->subDays(9));
+
+        $claude = $this->at($connectedOn, fn () => $this->oauthClients->createAuthorizationCodeGrantClient(
+            'Claude',
+            ['https://claude.ai/api/mcp/auth_callback'],
+            confidential: false,
+        ));
+        $claudeToken = bin2hex(random_bytes(40));
+
+        $this->at($connectedOn, function () use ($claude, $claudeToken, $development): void {
+            Passport::token()->newQuery()->forceCreate([
+                'id' => $claudeToken,
+                'user_id' => $development->id,
+                'client_id' => $claude->id,
+                'scopes' => ['mcp:read'],
+                'revoked' => false,
+                'expires_at' => $this->now->subHours(2),
+            ]);
+            Passport::refreshToken()->newQuery()->forceCreate([
+                'id' => bin2hex(random_bytes(40)),
+                'access_token_id' => $claudeToken,
+                'revoked' => false,
+                'expires_at' => $this->now->addDays(25),
+            ]);
+        });
+
+        $claudeCode = $this->at($this->moment($this->today->subDays(4)), fn () => $this->createMcpToken->handle(
+            $finance,
+            'Claude Code',
+            McpTier::Read,
+            McpTokenLifetime::Quarter,
+        ))->getToken();
+
+        $viaClaude = new McpConnection('Claude', $claude->id, $claudeToken);
+        $viaClaudeCode = new McpConnection('Claude Code', $claudeCode?->client_id, $claudeCode?->id, personal: true);
+
+        $meeting = $this->at($this->moment($this->today->subDays(2)), fn (): Interaction => Interaction::create([
+            'type' => InteractionType::Meeting,
+            'constituent_id' => $briefed->id,
+            'subject' => 'Coffee to talk about the spring appeal',
+            'body' => 'Shared how the pantry expansion is going. Interested in a tour this spring, and asked about naming a cold-storage room.',
+            'occurred_at' => $this->moment($this->today->subDays(2)),
+            'created_by' => $development->id,
+            'created_via' => 'Claude',
+        ]));
+        $call = $this->at($this->moment($this->today->subDay()), fn (): Interaction => Interaction::create([
+            'type' => InteractionType::Call,
+            'constituent_id' => $called->id,
+            'subject' => 'Thank-you call',
+            'body' => 'Thanked them for this year\'s gift. They would like the annual report by email.',
+            'occurred_at' => $this->moment($this->today->subDay()),
+            'created_by' => $development->id,
+            'created_via' => 'Claude',
+        ]));
+
+        $closedBatch = GiftBatch::query()->where('status', GiftBatchStatus::Closed)->latest('id')->first();
+        $preparedBatch = $this->batchPreparedWithAi;
+        $this->aiRequest(3, $development, $viaClaude, McpPrimitiveKind::Prompt, 'hello-donoros', [], []);
+        $this->aiRequest(3, $development, $viaClaude, McpPrimitiveKind::Tool, 'find_lapsed_donors', ['kind' => 'lybunt', 'min_amount_cents' => 25_000], ['kind', 'min_amount_cents']);
+        $this->aiRequest(2, $development, $viaClaude, McpPrimitiveKind::Prompt, 'donor-meeting-brief', ['donor_query' => $briefed->display_name], []);
+        $this->aiRequest(2, $development, $viaClaude, McpPrimitiveKind::Tool, 'get_donor_profile', ['donor_id' => $briefed->id], ['donor_id'], subject: $briefed);
+        $this->aiRequest(2, $development, $viaClaude, McpPrimitiveKind::Tool, 'list_donor_notes', ['donor_id' => $briefed->id], ['donor_id'], subject: $briefed);
+        $this->aiRequest(2, $development, $viaClaude, McpPrimitiveKind::Tool, 'log_donor_note', ['donor_id' => $briefed->id, 'type' => 'meeting', 'body' => (string) $meeting->body], ['donor_id', 'type'], McpTier::Draft, subject: $meeting);
+        $this->aiRequest(1, $development, $viaClaude, McpPrimitiveKind::Tool, 'log_donor_note', ['donor_id' => $called->id, 'type' => 'call', 'body' => (string) $call->body], ['donor_id', 'type'], McpTier::Draft, subject: $call);
+        $this->aiRequest(1, $development, $viaClaude, McpPrimitiveKind::Tool, 'create_donor', ['first_name' => 'Dana', 'email' => 'dana@example.org'], [], McpTier::Draft, McpOutcome::Refused, "That email address is already on file for constituent {$called->id}. Use that record, or ask a person to merge the two in DonorOS.");
+
+        if ($preparedBatch !== null) {
+            $this->aiRequest(0, $development, $viaClaude, McpPrimitiveKind::Prompt, 'prep-check-batch-from-notes', ['raw_text' => str_repeat('x', 412)], [], McpTier::Draft);
+            $this->aiRequest(0, $development, $viaClaude, McpPrimitiveKind::Tool, 'stage_draft_batch', ['expected_count' => 6, 'expected_total_cents' => (int) $preparedBatch->expected_total_cents], ['expected_count', 'expected_total_cents'], McpTier::Draft, subject: $preparedBatch);
+
+            foreach ($preparedBatch->gifts()->orderBy('id')->get() as $gift) {
+                $this->aiRequest(0, $development, $viaClaude, McpPrimitiveKind::Tool, 'add_gift_to_draft_batch', ['batch_id' => $preparedBatch->id, 'donor_id' => $gift->donor_id, 'amount_cents' => $gift->amount_cents], ['batch_id', 'donor_id', 'amount_cents'], McpTier::Draft, subject: $preparedBatch);
+            }
+        }
+
+        $this->aiRequest(1, $finance, $viaClaudeCode, McpPrimitiveKind::Tool, 'list_batches', ['status' => 'closed'], ['status']);
+
+        if ($closedBatch !== null) {
+            $this->aiRequest(1, $finance, $viaClaudeCode, McpPrimitiveKind::Tool, 'get_batch_detail', ['batch_id' => $closedBatch->id], ['batch_id'], subject: $closedBatch);
+        }
+
+        $this->aiRequest(0, $finance, $viaClaudeCode, McpPrimitiveKind::Tool, 'list_gifts', ['unacknowledged' => true], ['unacknowledged']);
+        $this->aiRequest(0, $finance, $viaClaudeCode, McpPrimitiveKind::Tool, 'create_donor', ['first_name' => 'Avery'], [], McpTier::Draft, McpOutcome::Denied, 'This connection was given read-only access.');
+    }
+
+    /**
+     * One request an AI connection made, as the activity log keeps it.
+     *
+     * @param  array<string, mixed>  $arguments
+     * @param  list<string>  $kept  The arguments the log keeps as they were given.
+     */
+    private function aiRequest(
+        int $daysAgo,
+        User $user,
+        McpConnection $connection,
+        McpPrimitiveKind $kind,
+        string $name,
+        array $arguments,
+        array $kept,
+        McpTier $tier = McpTier::Read,
+        McpOutcome $outcome = McpOutcome::Succeeded,
+        ?string $message = null,
+        ?Model $subject = null,
+    ): void {
+        $this->at($this->moment($this->today->subDays($daysAgo)), fn () => $this->recordMcpInvocation->handle(new McpInvocationData(
+            user: $user,
+            connection: $connection,
+            kind: $kind,
+            name: $name,
+            tier: $tier,
+            outcome: $outcome,
+            arguments: $this->redactor->redact($arguments, $kept),
+            durationMs: $this->int(40, 900),
+            message: $message,
+            subject: $subject,
+        )));
+    }
+
+    private function demoUser(DemoAccount $account): User
+    {
+        return User::query()->where('email', $account->email())->firstOrFail();
     }
 
     private function interaction(

@@ -101,3 +101,13 @@ it('reaches batches from a tab on the gifts ledger, under the same sidebar item'
         ->assertSee('No batches yet')
         ->assertDontSee('fi-sidebar-item-active', escape: false);
 });
+
+it('marks a batch opened through an AI connection', function () {
+    $prepared = GiftBatch::factory()->create(['name' => 'Mail received December 14', 'created_via' => 'Claude']);
+    $keyed = GiftBatch::factory()->create(['name' => 'Gala checks']);
+
+    listBatches()
+        ->assertCanSeeTableRecords([$prepared, $keyed])
+        ->assertTableColumnHasDescription('name', 'via Claude', $prepared)
+        ->assertTableColumnDoesNotHaveDescription('name', 'via Claude', $keyed);
+});

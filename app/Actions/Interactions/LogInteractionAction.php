@@ -8,6 +8,7 @@ use App\Actions\Interactions\Data\InteractionData;
 use App\Enums\InteractionType;
 use App\Exceptions\InvariantViolationException;
 use App\Models\Interaction;
+use App\Services\Mcp\Data\McpConnection;
 
 /**
  * Records a call, email, meeting, or note on the timeline, or opens a task.
@@ -46,6 +47,7 @@ final class LogInteractionAction
             'due_on' => $data->dueOn,
             'assigned_to' => $isTask ? ($data->assignee ?? $data->author)?->id : null,
             'created_by' => $data->author?->id,
+            'created_via' => $data->createdVia === null ? null : McpConnection::clean($data->createdVia),
         ]);
     }
 }

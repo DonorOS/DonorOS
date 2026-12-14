@@ -20,6 +20,7 @@ final readonly class InteractionData
     /**
      * @param  DateTimeInterface|string|null  $occurredAt  When it happened. Null means now. A task has no such time.
      * @param  DateTimeInterface|string|null  $dueOn  When a task is due.
+     * @param  string|null  $createdVia  The AI connection that logged it, if one did.
      */
     public function __construct(
         public InteractionType $type,
@@ -32,5 +33,6 @@ final readonly class InteractionData
         public DateTimeInterface|string|null $dueOn = null,
         public ?User $assignee = null,
         public ?User $author = null,
+        public ?string $createdVia = null,
     ) {}
 }

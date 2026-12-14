@@ -39,7 +39,7 @@ It is still built from seams: the MCP server calls the same actions and services
 
 The HTTP endpoint answers `GET` and `DELETE` with 405, as the protocol allows for a server that streams nothing unprompted. It speaks every revision `laravel/mcp` 1.4 supports, from 2024-11-05 to the stateless 2026-07-28 revision.
 
-The stdio server is for someone who can already run commands on the server. It still acts as one user, through a token, so that its work is checked and recorded like any other. Without a valid token it does not start.
+The stdio server is for someone who can already run commands on the server. It still acts as one user, through a token, so that its work is checked and recorded like any other. Without a valid token it does not start. It lives as long as its client, so it checks its token and reads the organization's switches again for each message: a token revoked or expired meanwhile, or a person deactivated, reaches nothing from the next message on.
 
 ### OAuth 2.1
 
@@ -90,7 +90,7 @@ A person can make a token in the workspace for Claude Code, Cursor, the stdio se
 | OAuth refresh token | 30 days. Each refresh issues a new one and revokes the old |
 | Personal access token | 30 days, 90 days, or a year, as chosen |
 
-A person can revoke one connection, or all of their own. An admin can revoke every connection in the organization. Deactivating a user revokes theirs.
+A person can revoke one connection, or all of their own. An admin can revoke every connection in the organization. Deactivating a user revokes theirs. Revoking a connection revokes its access tokens, the refresh tokens that would renew them, and any authorization code not yet exchanged, through `RevokeMcpAccessAction`. Rows are kept until pruning removes them.
 
 ### Signing keys
 
@@ -253,7 +253,9 @@ The switches are written only by `UpdateMcpSettingsAction`, tokens only by the a
 
 ## 8. Public demo
 
-A demo keeps the three tabs explorable, with sample activity seeded so a visitor sees what the log and the "via" marks look like. Its MCP endpoint is live and read-only: no token it issues carries `mcp:write`, and no draft tool is offered even to one that did. The demo's limits are the strictest in section 5, and a registration and a token are limited by IP address, so that a visitor cannot run up the cost of the demo's server or database.
+A demo keeps the three tabs explorable, with sample activity seeded so a visitor sees what the log and the "via" marks look like: Claude connected to the development account and Claude Code to the finance account, a meeting and a call logged through Claude, the open batch it prepared from the day's mail, and the requests behind them, a refusal and a denial among them. Its MCP endpoint is live and read-only: no token it issues carries `mcp:write`, and no draft tool is offered even to one that did. The demo's limits are the strictest in section 5, and a registration and a token are limited by IP address, so that a visitor cannot run up the cost of the demo's server or database.
+
+The demo's accounts are shared, so what one visitor types is seen by the next. A client or token keeps its name only when it is one of the AI apps the demo knows (`McpConnection::DEMO_NAMES`). Any other client is called "AI app", and any other token "Visitor's token". The switches cannot be changed, and an admin cannot revoke every visitor's connection at once, until the demo resets.
 
 ## 9. Deployment
 
@@ -271,6 +273,10 @@ A demo keeps the three tabs explorable, with sample activity seeded so a visitor
 | CIMD | Deferred | Section 1, "Client registration" |
 | Scopes | `mcp:read` and `mcp:write`, chosen on the consent screen | A person decides, and a token only narrows a role |
 | How many tools | 14, plus 4 resources and 6 prompts | Models choose less well among many tools. Each of these is one task |
+| Duplicate donors | `create_donor` refuses an email address already on file, and lists others with the same name | A connection never makes a second record for an address, and a person decides whether two names are one person |
+| Duplicate checks | `add_gift_to_draft_batch` stops at a check whose donor and number are on file, until the person confirms | The same rule batch entry follows, through `DuplicateCheckService` |
+| Records out of use | Draft tools refuse an archived constituent, fund, or campaign | `active()` leaves them out of choices for new work |
+| Refusal words | A refusal names a record by id, never by name or address | The audit log keeps the words of a refusal |
 | Where the AI Connections page lives | A sidebar destination for everyone | Settings is for admins, and every person connects their own AI |
 | Provenance | A `created_via` column on notes and batches | A badge reads one column. The ledger's tables are not touched |
 

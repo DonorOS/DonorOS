@@ -22,6 +22,7 @@ final class GiftBatchesTable
                 TextColumn::make('name')
                     ->label('Batch')
                     ->state(fn (GiftBatch $record): string => $record->name ?? "Batch {$record->id}")
+                    ->description(fn (GiftBatch $record): ?string => $record->created_via === null ? null : "via {$record->created_via}")
                     ->weight('medium')
                     ->searchable(),
                 TextColumn::make('deposit_date')

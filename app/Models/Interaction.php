@@ -29,6 +29,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $assigned_to
  * @property Carbon|null $completed_at
  * @property int|null $created_by
+ * @property string|null $created_via The AI connection that logged it, when one did (RFC 003).
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Constituent|null $constituent
@@ -49,6 +50,7 @@ use Illuminate\Support\Carbon;
     'assigned_to',
     'completed_at',
     'created_by',
+    'created_via',
 ])]
 class Interaction extends Model
 {

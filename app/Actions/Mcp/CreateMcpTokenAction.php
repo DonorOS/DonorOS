@@ -9,6 +9,7 @@ use App\Enums\McpTier;
 use App\Enums\McpTokenLifetime;
 use App\Exceptions\InvariantViolationException;
 use App\Models\User;
+use App\Services\Demo\DemoMode;
 use App\Services\Mcp\Data\McpConnection;
 use App\Services\Mcp\McpAccess;
 use Carbon\CarbonInterval;
@@ -32,9 +33,16 @@ final class CreateMcpTokenAction
      */
     public const string CLIENT_NAME = 'DonorOS personal access';
 
+    /**
+     * What a token is called on a public demo, unless it is named after an
+     * AI app the demo knows.
+     */
+    public const string DEMO_NAME = 'Visitor\'s token';
+
     public function __construct(
         private readonly McpAccess $access,
         private readonly ClientRepository $clients,
+        private readonly DemoMode $demo,
     ) {}
 
     /**
@@ -65,7 +73,7 @@ final class CreateMcpTokenAction
 
             try {
                 return $user->createToken(
-                    McpConnection::clean($name),
+                    $this->demo->isEnabled() ? McpConnection::forDemo($name, self::DEMO_NAME) : McpConnection::clean($name),
                     array_map(fn (McpScope $scope): string => $scope->value, McpScope::forTier($tier)),
                 );
             } finally {

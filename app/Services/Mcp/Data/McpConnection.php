@@ -21,6 +21,13 @@ final readonly class McpConnection
      */
     public const int NAME_LENGTH = 64;
 
+    /**
+     * The names a public demo keeps as they were given: those of the AI apps
+     * a visitor is likely to connect. The demo's accounts are shared, so any
+     * other name a stranger gave is replaced before anyone else can see it.
+     */
+    public const array DEMO_NAMES = ['Claude', 'Claude Code', 'ChatGPT', 'Cursor', 'Visual Studio Code', 'MCP Inspector'];
+
     public function __construct(
         public string $name,
         public ?string $clientId = null,
@@ -42,5 +49,21 @@ final readonly class McpConnection
         $line = trim((string) preg_replace('/[\p{C}\s]+/u', ' ', $name));
 
         return mb_substr($line === '' ? 'AI connection' : $line, 0, self::NAME_LENGTH);
+    }
+
+    /**
+     * A name as a public demo shows it: one of `DEMO_NAMES`, or `$otherwise`.
+     */
+    public static function forDemo(string $name, string $otherwise): string
+    {
+        $line = self::clean($name);
+
+        foreach (self::DEMO_NAMES as $known) {
+            if (strcasecmp($line, $known) === 0) {
+                return $known;
+            }
+        }
+
+        return $otherwise;
     }
 }

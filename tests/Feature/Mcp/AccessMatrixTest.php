@@ -15,6 +15,8 @@ use App\Mcp\Resources\ConventionsResource;
 use App\Mcp\Resources\DonorResource;
 use App\Mcp\Resources\OrganizationResource;
 use App\Mcp\Servers\DonorOsServer;
+use App\Mcp\Tools\AddGiftToDraftBatchTool;
+use App\Mcp\Tools\CreateDonorTool;
 use App\Mcp\Tools\FindLapsedDonorsTool;
 use App\Mcp\Tools\GetBatchDetailTool;
 use App\Mcp\Tools\GetDonorProfileTool;
@@ -23,7 +25,10 @@ use App\Mcp\Tools\ListBatchesTool;
 use App\Mcp\Tools\ListDonorNotesTool;
 use App\Mcp\Tools\ListFundsAndCampaignsTool;
 use App\Mcp\Tools\ListGiftsTool;
+use App\Mcp\Tools\LogDonorNoteTool;
 use App\Mcp\Tools\SearchDonorsTool;
+use App\Mcp\Tools\StageDraftBatchTool;
+use App\Mcp\Tools\UpdateDonorContactTool;
 use App\Models\McpAuditLog;
 use App\Models\OrganizationSetting;
 use App\Models\User;
@@ -50,6 +55,7 @@ function expectedAccess(): array
 {
     $everyone = [UserRole::Admin, UserRole::Development, UserRole::Finance, UserRole::Viewer];
     $recordKeepers = [UserRole::Admin, UserRole::Development, UserRole::Finance];
+    $fundraisers = [UserRole::Admin, UserRole::Development];
 
     return [
         SearchDonorsTool::class => ['tier' => 'read', 'roles' => $recordKeepers],
@@ -61,6 +67,11 @@ function expectedAccess(): array
         ListFundsAndCampaignsTool::class => ['tier' => 'read', 'roles' => $everyone],
         ListBatchesTool::class => ['tier' => 'read', 'roles' => $recordKeepers],
         GetBatchDetailTool::class => ['tier' => 'read', 'roles' => $recordKeepers],
+        CreateDonorTool::class => ['tier' => 'draft', 'roles' => $fundraisers],
+        UpdateDonorContactTool::class => ['tier' => 'draft', 'roles' => $fundraisers],
+        LogDonorNoteTool::class => ['tier' => 'draft', 'roles' => $fundraisers],
+        StageDraftBatchTool::class => ['tier' => 'draft', 'roles' => $recordKeepers],
+        AddGiftToDraftBatchTool::class => ['tier' => 'draft', 'roles' => $recordKeepers],
 
         OrganizationResource::class => ['tier' => 'read', 'roles' => $everyone],
         ConventionsResource::class => ['tier' => 'read', 'roles' => $everyone],
@@ -166,7 +177,10 @@ it('offers drafting to nobody while an admin limits connections to reading', fun
     OrganizationSetting::factory()->create(['mcp_read_only' => true]);
     Passport::actingAs(User::factory()->create(), ['mcp:read', 'mcp:write']);
 
-    assertOffered(PrepCheckBatchFromNotesPrompt::class, false);
+    foreach ([CreateDonorTool::class, UpdateDonorContactTool::class, LogDonorNoteTool::class, StageDraftBatchTool::class, AddGiftToDraftBatchTool::class, PrepCheckBatchFromNotesPrompt::class] as $draft) {
+        assertOffered($draft, false);
+    }
+
     assertOffered(SearchDonorsTool::class, true);
 });
 

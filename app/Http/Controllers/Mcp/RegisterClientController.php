@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Mcp;
 
 use App\Enums\McpScope;
+use App\Services\Demo\DemoMode;
 use App\Services\Mcp\Data\McpConnection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -28,6 +29,12 @@ use Throwable;
  */
 final class RegisterClientController extends OAuthRegisterController
 {
+    /**
+     * What a client is called on a public demo, unless it is an AI app the
+     * demo knows by name.
+     */
+    public const string DEMO_NAME = 'AI app';
+
     public function __invoke(Request $request): JsonResponse
     {
         $validator = Validator::make($request->all(), [
@@ -58,7 +65,9 @@ final class RegisterClientController extends OAuthRegisterController
 
         /** @var array{client_name?: string|null, redirect_uris: list<string>} $validated */
         $validated = $validator->validated();
-        $name = McpConnection::clean($this->resolveClientName($validated));
+        $name = app(DemoMode::class)->isEnabled()
+            ? McpConnection::forDemo($this->resolveClientName($validated), self::DEMO_NAME)
+            : McpConnection::clean($this->resolveClientName($validated));
 
         try {
             $clientId = app(ClientRepository::class)->createStatelessAuthorizationCodeGrantClient($name, $validated['redirect_uris']);

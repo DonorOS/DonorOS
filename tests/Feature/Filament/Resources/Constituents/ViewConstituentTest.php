@@ -585,3 +585,14 @@ it('does not act on an address that belongs to someone else', function () {
 
     expect($strangers->refresh()->only(['line1', 'is_primary']))->toBe(['line1' => '99 Elsewhere Road', 'is_primary' => false]);
 });
+
+it('marks a note logged through an AI connection, beside its author', function () {
+    $ada = Constituent::factory()->create();
+    $author = User::factory()->create(['name' => 'Dana Reyes']);
+    Interaction::factory()->create(['constituent_id' => $ada->id, 'subject' => 'Coffee', 'created_by' => $author->id, 'created_via' => 'Claude']);
+    Interaction::factory()->create(['constituent_id' => $ada->id, 'subject' => 'Typed by hand', 'created_by' => $author->id]);
+
+    $html = viewProfile($ada)->assertSeeInOrder(['Coffee', 'by Dana Reyes', 'via Claude'])->html();
+
+    expect(substr_count($html, 'via Claude'))->toBe(1);
+});

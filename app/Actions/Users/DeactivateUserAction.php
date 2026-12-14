@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Users;
 
+use App\Actions\Mcp\RevokeMcpAccessAction;
 use App\Actions\Users\Concerns\KeepsAnAdmin;
 use App\Exceptions\InvariantViolationException;
 use App\Models\User;
@@ -12,8 +13,9 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Takes away a user's access, or gives it back. The account and everything
- * recorded under it are kept. The last admin who can sign in is never
- * deactivated, and neither is a demo account while demo mode is on.
+ * recorded under it are kept, and their AI connections are revoked. The last
+ * admin who can sign in is never deactivated, and neither is a demo account
+ * while demo mode is on.
  */
 final class DeactivateUserAction
 {
@@ -21,6 +23,7 @@ final class DeactivateUserAction
 
     public function __construct(
         private readonly DemoMode $demo,
+        private readonly RevokeMcpAccessAction $revokeAiConnections,
     ) {}
 
     /**
@@ -39,6 +42,7 @@ final class DeactivateUserAction
             $this->assertAnotherAdminRemains($user, "{$user->name} is the only admin. Make someone else an admin first.");
 
             $user->forceFill(['deactivated_at' => now()])->save();
+            $this->revokeAiConnections->everythingFor($user);
 
             return $user;
         });

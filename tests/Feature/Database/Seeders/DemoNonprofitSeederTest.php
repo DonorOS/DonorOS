@@ -5,11 +5,13 @@ declare(strict_types=1);
 use App\Actions\Imports\Data\ImportOptionsData;
 use App\Actions\Imports\SaveImportMappingAction;
 use App\Enums\ConstituentType;
+use App\Enums\DemoAccount;
 use App\Enums\GiftBatchStatus;
 use App\Enums\GiftEntryType;
 use App\Enums\ImportRunStatus;
 use App\Enums\ImportType;
 use App\Enums\InteractionType;
+use App\Enums\McpOutcome;
 use App\Enums\PaymentMethod;
 use App\Enums\PledgeStatus;
 use App\Enums\RecurringPlanStatus;
@@ -17,9 +19,11 @@ use App\Enums\SoftCreditType;
 use App\Models\Constituent;
 use App\Models\Fund;
 use App\Models\Gift;
+use App\Models\GiftBatch;
 use App\Models\GivingPage;
 use App\Models\ImportRun;
 use App\Models\Interaction;
+use App\Models\McpAuditLog;
 use App\Models\Pledge;
 use App\Models\Receipt;
 use App\Models\RecurringPlan;
@@ -30,6 +34,7 @@ use App\Services\Giving\GivingSummaryService;
 use App\Services\Giving\RevenueService;
 use Database\Seeders\DemoNonprofitSeeder;
 use Illuminate\Support\Facades\DB;
+use Laravel\Passport\Passport;
 
 it('seeds 160 constituents: people on their own, families, and organizations', function () {
     seedDemoNonprofit();
@@ -137,6 +142,26 @@ it('seeds an import that finished, and a file of gifts that is ready to be match
             'No fund is named "Capital Campaign". Add it under Campaigns & Funds, or correct the name.',
         ])
         ->and(Gift::query()->count())->toBe($gifts);
+});
+
+it('seeds what staff did through AI connections, for the activity log and the via marks', function () {
+    seedDemoNonprofit();
+
+    $development = User::query()->where('email', DemoAccount::Development->email())->sole();
+    $finance = User::query()->where('email', DemoAccount::Finance->email())->sole();
+    $log = McpAuditLog::query();
+
+    expect(Interaction::query()->where('created_via', 'Claude')->where('created_by', $development->id)->count())->toBe(2)
+        ->and(GiftBatch::query()->where('created_via', 'Claude')->sole())
+        ->status->toBe(GiftBatchStatus::Open)
+        ->created_by->toBe($development->id)
+        ->and((clone $log)->where('user_id', $development->id)->where('connection_name', 'Claude')->count())->toBeGreaterThan(5)
+        ->and((clone $log)->where('user_id', $finance->id)->where('connection_name', 'Claude Code')->count())->toBe(4)
+        ->and((clone $log)->where('outcome', McpOutcome::Refused)->count())->toBe(1)
+        ->and((clone $log)->where('outcome', McpOutcome::Denied)->count())->toBe(1)
+        ->and((clone $log)->where('created_at', '>', now())->exists())->toBeFalse()
+        ->and(Passport::token()->newQuery()->where('user_id', $development->id)->sole()->scopes)->toBe(['mcp:read'])
+        ->and(Passport::token()->newQuery()->where('user_id', $finance->id)->sole()->name)->toBe('Claude Code');
 });
 
 it('writes history up to the present and no further', function () {

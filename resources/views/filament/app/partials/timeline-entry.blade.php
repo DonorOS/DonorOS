@@ -80,6 +80,10 @@
         <div class="text-ink-muted flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
             <span>{{ $interaction->type->getLabel() }}@if ($interaction->author) by {{ $interaction->author->name }}@endif</span>
 
+            @if ($interaction->created_via)
+                <span class="dos-pill" title="Logged through an AI connection">via {{ $interaction->created_via }}</span>
+            @endif
+
             @if ($interaction->household_id)
                 <span>· Household</span>
             @elseif ($showMember && $interaction->constituent)

@@ -26,6 +26,9 @@
                 @if ($batch->defaultCampaign !== null)
                     <span class="dos-pill">{{ $batch->defaultCampaign->name }}</span>
                 @endif
+                @if ($batch->created_via !== null)
+                    <span class="dos-pill" title="Opened through an AI connection">via {{ $batch->created_via }}</span>
+                @endif
             </div>
 
             <p class="text-ink-soft flex items-center gap-1.5 text-sm" role="status" aria-live="polite" data-save-status>

@@ -57,6 +57,20 @@ final class StdioAuthenticator
         $this->auth->shouldUse('api');
     }
 
+    /**
+     * Forget who the token belongs to, so the next message checks it again.
+     * The stdio server lives as long as its client, and a token revoked or
+     * expired meanwhile, or a person deactivated, then reaches nothing.
+     */
+    public function forget(): void
+    {
+        $guard = $this->auth->guard('api');
+
+        if (method_exists($guard, 'forgetUser')) {
+            $guard->forgetUser();
+        }
+    }
+
     private function tokenFromEnvironment(): ?string
     {
         $token = getenv(self::TOKEN_VARIABLE);
