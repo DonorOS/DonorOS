@@ -8,7 +8,9 @@ use App\Contracts\Payments\PaymentGateway;
 use App\Enums\Ability;
 use App\Models\Constituent;
 use App\Models\Gift;
+use App\Models\GiftBatch;
 use App\Models\Household;
+use App\Models\Interaction;
 use App\Models\User;
 use App\Notifications\PasswordResetNotification;
 use App\Services\Money\MoneyService;
@@ -85,6 +87,8 @@ class AppServiceProvider extends ServiceProvider
             'constituent' => Constituent::class,
             'household' => Household::class,
             'gift' => Gift::class,
+            'gift_batch' => GiftBatch::class,
+            'interaction' => Interaction::class,
             'user' => User::class,
         ]);
 

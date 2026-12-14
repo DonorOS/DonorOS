@@ -20,6 +20,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // The framework's TrustProxies middleware is in the global stack. It
         // takes its proxies from TRUSTED_PROXIES through config/trustedproxy.php,
         // not from here, because this runs before the environment file is read.
+
+        // A person who must sign in first, such as one an AI client sent to
+        // approve a connection, signs in to the workspace and is brought back.
+        $middleware->redirectGuestsTo(fn (): string => route('filament.app.auth.login'));
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

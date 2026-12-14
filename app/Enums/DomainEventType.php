@@ -13,6 +13,7 @@ use App\Events\ConstituentUpdated;
 use App\Events\GiftAdjusted;
 use App\Events\GiftPosted;
 use App\Events\GiftReversed;
+use App\Events\McpInvocationRecorded;
 use App\Events\ReceiptIssued;
 use App\Events\ReceiptVoided;
 use App\Events\RecurringPlanCanceled;
@@ -40,6 +41,7 @@ enum DomainEventType: string implements HasDescription, HasLabel
     case RecurringPlanCreated = 'recurring_plan.created';
     case RecurringPlanPaymentFailed = 'recurring_plan.payment_failed';
     case RecurringPlanCanceled = 'recurring_plan.canceled';
+    case McpInvocationRecorded = 'mcp.invocation_recorded';
 
     public function getLabel(): string
     {
@@ -57,6 +59,7 @@ enum DomainEventType: string implements HasDescription, HasLabel
             self::RecurringPlanCreated => 'Recurring plan started',
             self::RecurringPlanPaymentFailed => 'Recurring payment failed',
             self::RecurringPlanCanceled => 'Recurring plan canceled',
+            self::McpInvocationRecorded => 'AI connection used',
         };
     }
 
@@ -76,6 +79,7 @@ enum DomainEventType: string implements HasDescription, HasLabel
             self::RecurringPlanCreated => 'A recurring plan begins with its first payment.',
             self::RecurringPlanPaymentFailed => 'A payment on a recurring plan fails.',
             self::RecurringPlanCanceled => 'A recurring plan is canceled.',
+            self::McpInvocationRecorded => 'An AI connection reads or drafts something, and the audit log records it.',
         };
     }
 
@@ -98,6 +102,7 @@ enum DomainEventType: string implements HasDescription, HasLabel
             self::RecurringPlanCreated => RecurringPlanCreated::class,
             self::RecurringPlanPaymentFailed => RecurringPlanPaymentFailed::class,
             self::RecurringPlanCanceled => RecurringPlanCanceled::class,
+            self::McpInvocationRecorded => McpInvocationRecorded::class,
         };
     }
 }

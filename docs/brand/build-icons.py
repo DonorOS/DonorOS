@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the DonorOS icons, favicons, and social card from the wordmark.
+"""Draws the DonorOS icons, favicons, social card, and AI connection icon from the wordmark.
 
     python3 docs/brand/build-icons.py            write the files
     python3 docs/brand/build-icons.py --check    compare them with the repository, and write nothing
@@ -64,6 +64,11 @@ ICON_PNG_SIZES = (512, 1024)
 AVATAR_PNG_SIZES = (400, 1024)
 FAVICON_SIZES = (16, 32, 48)
 TOUCH_ICON_SIZE = 180
+
+# AI clients show this beside the MCP server's name. The server sends it
+# inline, and Claude takes a PNG of 64 to 128 pixels under 10 KB.
+MCP_ICON_SIZE = 128
+MCP_ICON = 'resources/images/donoros-icon-128.png'
 
 
 def number(value: float) -> str:
@@ -186,6 +191,9 @@ def build(out: Path) -> list[str]:
 
     files.append('docs/brand/social/donoros-social-card.png')
     render(out / 'docs/brand/social/donoros-social-card.svg', CARD_WIDTH, out / files[-1], CARD_HEIGHT)
+
+    files.append(MCP_ICON)
+    render(out / 'docs/brand/icon/donoros-icon.svg', MCP_ICON_SIZE, out / files[-1])
 
     # A home screen rounds the corners itself, so its icon fills the square.
     scratch = out / 'scratch'

@@ -22,18 +22,23 @@ use App\Enums\RecurringPlanStatus;
 use App\Enums\ReversalReason;
 use App\Events\GiftPosted;
 use App\Exceptions\InvariantViolationException;
+use App\Mcp\Resources\OrganizationResource;
+use App\Mcp\Servers\DonorOsServer;
 use App\Models\Constituent;
 use App\Models\Fund;
 use App\Models\Gift;
 use App\Models\GiftBatch;
+use App\Models\McpAuditLog;
 use App\Models\Receipt;
 use App\Models\RecurringPlan;
+use App\Models\User;
 use App\Services\Receipts\ReceiptDocumentService;
 use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
+use Laravel\Passport\Passport;
 use Tests\Fixtures\StripeEvents;
 
 /*
@@ -360,6 +365,24 @@ dataset('core actions', [
             'canceled_on' => '2026-12-09',
         ]]];
     }],
+    'an AI connection that reads a resource' => [function (Closure $listen): array {
+        $user = User::factory()->create();
+        Passport::actingAs($user, ['mcp:read']);
+        $listen();
+
+        DonorOsServer::resource(OrganizationResource::class)->assertOk();
+
+        return [[DomainEventType::McpInvocationRecorded, [
+            'invocation_id' => McpAuditLog::query()->sole()->id,
+            'user_id' => $user->id,
+            'kind' => 'resource',
+            'name' => 'organization',
+            'tier' => 'read',
+            'outcome' => 'succeeded',
+            'subject_type' => null,
+            'subject_id' => null,
+        ]]];
+    }],
 ]);
 
 it('raises what a core action did, with its ids and values', function (Closure $scenario) {
@@ -507,6 +530,6 @@ it('gives each event a name of its own', function () {
     $names = array_map(fn (DomainEventType $type): string => $type->value, DomainEventType::cases());
     $classes = array_map(fn (DomainEventType $type): string => $type->eventClass(), DomainEventType::cases());
 
-    expect(array_unique($names))->toHaveCount(13)
-        ->and(array_unique($classes))->toHaveCount(13);
+    expect(array_unique($names))->toHaveCount(14)
+        ->and(array_unique($classes))->toHaveCount(14);
 });

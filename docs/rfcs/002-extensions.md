@@ -109,6 +109,7 @@ A core action raises an event when it has changed something an extension may car
 | `RecurringPlanCreated` | `recurring_plan.created` | A recurring plan begins with its first payment |
 | `RecurringPlanPaymentFailed` | `recurring_plan.payment_failed` | A payment on a plan fails |
 | `RecurringPlanCanceled` | `recurring_plan.canceled` | A plan is canceled |
+| `McpInvocationRecorded` | `mcp.invocation_recorded` | An AI connection reads or drafts something, and the audit log records it ([RFC 003](003-mcp-byoai.md)) |
 
 The rules:
 
@@ -117,7 +118,7 @@ The rules:
 - **Identifiers and scalars.** An event is immutable. It carries the ids of the records involved and a few stable values: amounts in cents, currency, dates, and status. It carries no model, no name or contact detail, and no secret. `payload()` gives the same values as an array with snake_case keys, ready to store or send. A listener that needs more reads it from the record.
 - **Order.** The events of one transaction are dispatched together when it commits. An event raised by an action follows the events of the actions it called, so a summary such as `BatchPosted` or `GiftAdjusted` comes after its parts. No other order is promised.
 - **Listeners cannot stop the core.** An exception thrown by a listener is reported and goes no further. The action's work stands, and its caller is not told. A listener that does more than a quick write runs on the queue.
-- **Volume.** An import raises the same events as entry by hand, one for each record.
+- **Volume.** An import raises the same events as entry by hand, one for each record. Every request an AI connection makes raises `McpInvocationRecorded`, reads included, so an extension that follows it should expect one event for each.
 
 `ConstituentUpdated` covers the details kept by `UpdateConstituentAction`: names, contact details, and preferences. A change of address or of household membership does not raise it yet. See [Deferred](#deferred).
 
@@ -272,4 +273,4 @@ With `webhooks` absent from `DONOROS_ENABLED_EXTENSIONS`, the extension register
 - A settings store for extensions. For now an extension keeps its settings in a table of its own.
 - Events for a change of address, household membership, pledge, or interaction.
 - Abilities defined by an extension and assigned to roles in the workspace.
-- A public API for reading and writing records from outside the application.
+- A public API for reading and writing records from outside the application. [RFC 003](003-mcp-byoai.md) answers it for AI clients only, through the Model Context Protocol.

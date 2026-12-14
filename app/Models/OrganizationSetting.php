@@ -37,6 +37,8 @@ use Illuminate\Support\Carbon;
  * @property int|null $default_fund_id
  * @property Carbon|null $setup_completed_at When first-run setup was finished. Null for an installation set up another way.
  * @property Carbon|null $getting_started_dismissed_at When the Getting Started list on the Home page was put away.
+ * @property bool $mcp_enabled Whether AI connections may reach the organization's records (RFC 003).
+ * @property bool $mcp_read_only Whether AI connections may only read.
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Fund|null $defaultFund
@@ -70,6 +72,8 @@ class OrganizationSetting extends Model
         'currency' => 'USD',
         'country' => 'US',
         'receipt_tax_status' => self::STANDARD_TAX_STATUS,
+        'mcp_enabled' => true,
+        'mcp_read_only' => false,
     ];
 
     /**
@@ -137,6 +141,8 @@ class OrganizationSetting extends Model
             'annual_goal_cents' => 'integer',
             'setup_completed_at' => 'datetime',
             'getting_started_dismissed_at' => 'datetime',
+            'mcp_enabled' => 'boolean',
+            'mcp_read_only' => 'boolean',
         ];
     }
 }

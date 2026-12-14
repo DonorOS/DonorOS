@@ -19,6 +19,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
+use Laravel\Passport\Contracts\OAuthenticatable;
+use Laravel\Passport\HasApiTokens;
 
 /**
  * A member of staff, or a board member, with an account in the workspace.
@@ -26,6 +28,10 @@ use Illuminate\Support\Carbon;
  * There is no public registration: the first account is made by the setup
  * wizard and the rest are invited by an admin. A user's role decides what
  * they may do, and is changed only by the actions in `App\Actions\Users`.
+ *
+ * An AI connection acts as the user who approved it, through an OAuth or
+ * personal access token (RFC 003). Its tokens are made and revoked only by
+ * the actions in `App\Actions\Mcp`.
  *
  * @property int $id
  * @property string $name
@@ -40,10 +46,10 @@ use Illuminate\Support\Carbon;
  */
 #[Fillable(['name', 'email', 'password'])]
 #[Hidden(['password', 'remember_token'])]
-class User extends Authenticatable implements FilamentUser
+class User extends Authenticatable implements FilamentUser, OAuthenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable;
+    use HasApiTokens, HasFactory, Notifiable;
 
     /** @var array<string, mixed> */
     protected $attributes = [

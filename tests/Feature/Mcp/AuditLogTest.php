@@ -1,0 +1,113 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Enums\McpOutcome;
+use App\Enums\McpPrimitiveKind;
+use App\Enums\McpTier;
+use App\Enums\McpTransport;
+use App\Mcp\Resources\OrganizationResource;
+use App\Mcp\Servers\DonorOsServer;
+use App\Models\McpAuditLog;
+use App\Models\OrganizationSetting;
+use App\Models\User;
+use App\Services\Mcp\McpAccess;
+use App\Services\Mcp\McpArgumentRedactor;
+use Laravel\Mcp\Request;
+use Laravel\Passport\Passport;
+
+/*
+ * Every request an AI connection makes is recorded with who made it,
+ * through which connection, what it was, and how it ended.
+ */
+
+it('records a request, as the person and connection that made it', function (): void {
+    $user = User::factory()->create();
+    Passport::actingAs($user, ['mcp:read']);
+
+    DonorOsServer::resource(OrganizationResource::class)->assertOk();
+
+    $entry = McpAuditLog::query()->sole();
+
+    expect($entry->user_id)->toBe($user->id)
+        ->and($entry->connection_name)->toBe('AI connection')
+        ->and($entry->transport)->toBe(McpTransport::Http)
+        ->and($entry->kind)->toBe(McpPrimitiveKind::Resource)
+        ->and($entry->name)->toBe('organization')
+        ->and($entry->tier)->toBe(McpTier::Read)
+        ->and($entry->outcome)->toBe(McpOutcome::Succeeded)
+        ->and($entry->duration_ms)->toBeGreaterThanOrEqual(0);
+});
+
+it('offers nothing while AI connections are off, and says why if it is reached', function (): void {
+    OrganizationSetting::factory()->create(['mcp_enabled' => false]);
+    Passport::actingAs(User::factory()->create(), ['mcp:read']);
+
+    DonorOsServer::resources()->assertNotRegistered(OrganizationResource::class);
+
+    $resource = app(OrganizationResource::class);
+    $response = $resource->handle(new Request);
+
+    expect($response->isError())->toBeTrue()
+        ->and((string) $response->content())->toBe('An admin has turned AI connections off.')
+        ->and(McpAuditLog::query()->sole()->outcome)->toBe(McpOutcome::Denied);
+});
+
+it('offers nothing to a token without a scope it knows', function (): void {
+    Passport::actingAs(User::factory()->create(), ['mcp:use']);
+
+    DonorOsServer::resources()->assertNotRegistered(OrganizationResource::class);
+});
+
+it('names the stdio server as such', function (): void {
+    Passport::actingAs(User::factory()->create(), ['mcp:read']);
+    app(McpAccess::class)->servingOverStdio();
+
+    DonorOsServer::resource(OrganizationResource::class)->assertOk();
+
+    expect(McpAuditLog::query()->sole())
+        ->transport->toBe(McpTransport::Stdio)
+        ->connection_name->toBe('Local server');
+});
+
+it('keeps ids, amounts, and choices, and only the shape of anything a person typed', function (): void {
+    $redacted = app(McpArgumentRedactor::class)->redact([
+        'constituent_id' => 12,
+        'min_amount' => '500.00',
+        'status' => 'open',
+        'query' => 'Avery Brooks',
+        'email' => 'avery@example.org',
+        'raw_text' => "Check 1042 from Avery Brooks\n$250",
+        'notes' => ['one', 'two'],
+        'address' => ['line1' => '1 Main St', 'city' => 'Springfield'],
+        'flag' => true,
+        'phone' => 5550100,
+    ], ['constituent_id', 'min_amount', 'status']);
+
+    expect($redacted)->toBe([
+        'address' => '[object, 2 fields]',
+        'constituent_id' => 12,
+        'email' => '[text, 17 characters]',
+        'flag' => '[yes or no]',
+        'min_amount' => '500.00',
+        'notes' => '[list, 2 items]',
+        'phone' => '[number]',
+        'query' => '[text, 12 characters]',
+        'raw_text' => '[text, 33 characters]',
+        'status' => 'open',
+    ]);
+});
+
+it('keeps an entry a year, and removes it after', function (): void {
+    $this->travelTo('2026-12-14 12:00:00');
+    $user = User::factory()->create();
+
+    McpAuditLog::factory()->for($user)->create(['created_at' => now()->subDays(366)]);
+    $kept = McpAuditLog::factory()->for($user)->create(['created_at' => now()->subDays(364)]);
+
+    $this->artisan('donoros:mcp-prune-activity')
+        ->expectsOutputToContain('1 entry older than 365 days was removed.')
+        ->assertSuccessful();
+
+    expect(McpAuditLog::query()->pluck('id')->all())->toBe([$kept->id]);
+});

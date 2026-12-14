@@ -140,7 +140,7 @@ it('offers every domain event to subscribe to', function () {
         'events' => array_map(fn (DomainEventType $event): string => $event->value, DomainEventType::cases()),
     ])->callMountedAction()->assertHasNoFormErrors();
 
-    expect(WebhookEndpoint::query()->sole()->events)->toHaveCount(13);
+    expect(WebhookEndpoint::query()->sole()->events)->toHaveCount(count(DomainEventType::cases()));
 });
 
 it('takes no event that DonorOS does not raise', function () {

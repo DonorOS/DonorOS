@@ -21,6 +21,13 @@ Schedule::command('queue:prune-failed', ['--hours=720'])->dailyAt('03:10');
 // Expired entries in the database cache.
 Schedule::command('donoros:prune-cache')->dailyAt('03:20');
 
+// AI clients that registered themselves and went unused, and AI connection
+// tokens that expired or were revoked.
+Schedule::command('donoros:mcp-prune-clients')->dailyAt('03:30');
+
+// AI activity older than a year.
+Schedule::command('donoros:mcp-prune-activity')->dailyAt('03:40');
+
 // A public demo puts its sample data back. Scheduled only in demo mode,
 // and the command itself refuses to run outside it.
 if (app(DemoMode::class)->isEnabled()) {

@@ -44,6 +44,13 @@ return [
             'driver' => 'session',
             'provider' => 'users',
         ],
+
+        // AI connections (RFC 003) present an OAuth or personal access
+        // token, which Passport checks. The workspace keeps its session.
+        'api' => [
+            'driver' => 'passport',
+            'provider' => 'users',
+        ],
     ],
 
     /*

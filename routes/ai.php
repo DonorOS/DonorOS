@@ -1,0 +1,55 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Http\Controllers\Mcp\ApproveController;
+use App\Http\Controllers\Mcp\AuthorizeController;
+use App\Http\Controllers\Mcp\DenyController;
+use App\Http\Controllers\Mcp\RegisterClientController;
+use App\Mcp\McpRegistrar;
+use App\Mcp\Servers\DonorOsServer;
+use Illuminate\Support\Facades\Route;
+use Laravel\Mcp\Facades\Mcp;
+use Laravel\Passport\Http\Controllers\AccessTokenController;
+
+/*
+ * AI connections over the Model Context Protocol (RFC 003). laravel/mcp
+ * loads this file. The workspace's own routes are in web.php.
+ */
+
+// The server, for AI clients on the internet: Claude, ChatGPT, Cursor, and
+// any other MCP client. Each request carries a token, and acts as the
+// person who approved it.
+Mcp::web('/'.McpRegistrar::PATH, DonorOsServer::class)
+    ->middleware(['auth:api', 'throttle:mcp'])
+    ->name('mcp');
+
+// The same server over stdio, for a client on the server itself:
+// `php artisan mcp:start donoros`, with a token in DONOROS_MCP_TOKEN.
+Mcp::local('donoros', DonorOsServer::class);
+
+// The metadata a client reads to find how to sign in: which server issues
+// tokens, and where to register, ask, and exchange.
+Mcp::oauthRoutes(registration: false);
+
+Route::post('/oauth/register', RegisterClientController::class)
+    ->middleware('throttle:mcp-registration')
+    ->name('mcp.oauth.register');
+
+// The OAuth server. Passport's own routes are not drawn: these are the ones
+// DonorOS uses, under the names Passport gives them.
+Route::prefix('oauth')->name('passport.')->group(function (): void {
+    Route::post('/token', [AccessTokenController::class, 'issueToken'])
+        ->middleware('throttle:mcp-oauth')
+        ->name('token');
+
+    // The consent screen, for a person signed in to the workspace.
+    Route::middleware(['web', 'throttle:public-pages'])->group(function (): void {
+        Route::get('/authorize', AuthorizeController::class)->name('authorizations.authorize');
+
+        Route::middleware(['auth', 'throttle:public-forms'])->group(function (): void {
+            Route::post('/authorize', ApproveController::class)->name('authorizations.approve');
+            Route::delete('/authorize', DenyController::class)->name('authorizations.deny');
+        });
+    });
+});
