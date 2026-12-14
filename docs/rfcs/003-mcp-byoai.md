@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Proposed. Implemented as written on `feat/mcp-byoai`, for review before 1.1.0. |
+| Status | Proposed. DonorOS 1.1.0 implements it as written. |
 | Date | 2026-12-14 |
 | Scope | A Model Context Protocol (MCP) server in the core: how an AI client connects, what it may read and draft, what it may never touch, and how its work is recorded |
 
