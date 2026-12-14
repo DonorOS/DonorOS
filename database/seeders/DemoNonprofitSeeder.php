@@ -244,6 +244,12 @@ class DemoNonprofitSeeder extends Seeder
     private int $clock = 0;
 
     /**
+     * Requests an AI connection made today so far, spaced a few minutes apart
+     * and before the present.
+     */
+    private int $aiRequestsToday = 0;
+
+    /**
      * The open batch the development account prepared with Claude from the
      * day's mail, for the AI activity to point to.
      */
@@ -1717,7 +1723,11 @@ class DemoNonprofitSeeder extends Seeder
         ?string $message = null,
         ?Model $subject = null,
     ): void {
-        $this->at($this->moment($this->today->subDays($daysAgo)), fn () => $this->recordMcpInvocation->handle(new McpInvocationData(
+        $at = $daysAgo === 0
+            ? $this->now->subMinutes(max(1, 60 - 4 * ++$this->aiRequestsToday))
+            : $this->moment($this->today->subDays($daysAgo));
+
+        $this->at($at, fn () => $this->recordMcpInvocation->handle(new McpInvocationData(
             user: $user,
             connection: $connection,
             kind: $kind,

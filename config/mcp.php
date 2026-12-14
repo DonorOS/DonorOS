@@ -5,15 +5,15 @@ declare(strict_types=1);
 /*
  * The hosts an AI client may send a person back to after they approve it,
  * and may call /mcp from in a browser (RFC 003, section 1). By default
- * these are Claude's, ChatGPT's, and Cursor's. DONOROS_MCP_REDIRECT_DOMAINS
- * replaces the list, separated by commas.
+ * these are Claude's, ChatGPT's, Grok Build's (which keeps Cursor's host),
+ * and Visual Studio Code's. DONOROS_MCP_REDIRECT_DOMAINS replaces the list,
+ * separated by commas.
  */
 $trustedHosts = array_values(array_filter(array_map(
     trim(...),
-    explode(',', (string) env(
-        'DONOROS_MCP_REDIRECT_DOMAINS',
-        'https://claude.ai,https://claude.com,https://chatgpt.com,https://www.cursor.com',
-    )),
+    // Compose passes a setting left out of .env as an empty value, which
+    // keeps the default.
+    explode(',', (string) (env('DONOROS_MCP_REDIRECT_DOMAINS') ?: 'https://claude.ai,https://claude.com,https://chatgpt.com,https://www.cursor.com,https://vscode.dev')),
 ), fn (string $host): bool => $host !== ''));
 
 /*

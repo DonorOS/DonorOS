@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Enums\UserRole;
 use App\Filament\Clusters\CampaignsAndFunds\Resources\Campaigns\Pages\ManageCampaigns;
 use App\Filament\Clusters\CampaignsAndFunds\Resources\Funds\Pages\ManageFunds;
+use App\Filament\Pages\AiConnections;
 use App\Filament\Pages\Home;
 use App\Filament\Pages\Reports\ActiveDonors;
 use App\Filament\Pages\Reports\UnacknowledgedGifts;
@@ -67,6 +68,7 @@ it('opens each page to the roles that may use it', function (Closure $path, arra
     'Funds' => [fn () => '/campaigns/funds', UserRole::cases()],
     'Views & Reports' => [fn () => '/reports', UserRole::cases()],
     'a pinned view' => [fn () => '/reports/lybunt', UserRole::cases()],
+    'AI Connections' => [fn () => '/ai', UserRole::cases()],
     'Settings' => [fn () => '/settings', [UserRole::Admin]],
     'Team & Access' => [fn () => '/settings/team', [UserRole::Admin]],
     'Imports' => [fn () => '/settings/imports', [UserRole::Admin]],
@@ -87,10 +89,10 @@ it('lists in the sidebar only where a role may go', function (UserRole $role, ar
 
     expect(array_map(html_entity_decode(...), $labels[1]))->toBe($destinations);
 })->with([
-    'admin' => [UserRole::Admin, ['Home', 'People & Households', 'Gifts', 'Campaigns & Funds', 'Views & Reports', 'Settings']],
-    'development staff' => [UserRole::Development, ['Home', 'People & Households', 'Gifts', 'Campaigns & Funds', 'Views & Reports']],
-    'finance' => [UserRole::Finance, ['Home', 'People & Households', 'Gifts', 'Campaigns & Funds', 'Views & Reports']],
-    'viewer' => [UserRole::Viewer, ['Home', 'Campaigns & Funds', 'Views & Reports']],
+    'admin' => [UserRole::Admin, ['Home', 'People & Households', 'Gifts', 'Campaigns & Funds', 'Views & Reports', 'AI Connections', 'Settings']],
+    'development staff' => [UserRole::Development, ['Home', 'People & Households', 'Gifts', 'Campaigns & Funds', 'Views & Reports', 'AI Connections']],
+    'finance' => [UserRole::Finance, ['Home', 'People & Households', 'Gifts', 'Campaigns & Funds', 'Views & Reports', 'AI Connections']],
+    'viewer' => [UserRole::Viewer, ['Home', 'Campaigns & Funds', 'Views & Reports', 'AI Connections']],
 ]);
 
 /*
@@ -288,4 +290,31 @@ it('tells staff who cannot open Settings to ask an admin for what receipts need'
 })->with([
     'admin' => [UserRole::Admin, 'Open Settings', 'Ask an admin'],
     'finance' => [UserRole::Finance, 'Ask an admin to add both in Settings', 'Open Settings'],
+]);
+
+it('lets only an admin set AI connections for the organization, or disconnect everyone', function (UserRole $role, bool $allowed) {
+    $page = Livewire::actingAs(staff($role))->test(AiConnections::class, ['tab' => 'safety']);
+
+    if ($allowed) {
+        $page->assertActionVisible('switches')
+            ->assertActionVisible('revokeEveryone')
+            ->assertSeeHtml("mountAction('switches')")
+            ->assertSeeHtml("mountAction('revokeEveryone')");
+
+        return;
+    }
+
+    $page->assertActionHidden('switches')
+        ->assertActionHidden('revokeEveryone')
+        ->assertDontSeeHtml("mountAction('switches')")
+        ->assertDontSeeHtml("mountAction('revokeEveryone')")
+        ->call('mountAction', 'switches')
+        ->assertActionNotMounted()
+        ->call('mountAction', 'revokeEveryone')
+        ->assertActionNotMounted();
+})->with([
+    'admin' => [UserRole::Admin, true],
+    'development staff' => [UserRole::Development, false],
+    'finance' => [UserRole::Finance, false],
+    'viewer' => [UserRole::Viewer, false],
 ]);

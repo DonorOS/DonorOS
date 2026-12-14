@@ -1,6 +1,6 @@
 # Self-hosting DonorOS
 
-This guide takes you from an empty server to a working DonorOS, and covers what you need to keep it running: HTTPS, email, payments, extensions, backups, upgrades, and recovery.
+This guide takes you from an empty server to a working DonorOS, and covers what you need to keep it running: HTTPS, email, payments, extensions, AI connections, backups, upgrades, and recovery.
 
 You need a Linux server with [Docker Engine and the Compose plugin](https://docs.docker.com/engine/install/), and `git`. To serve DonorOS to your team you also need a domain name. To send receipts and invitations you need an account with an email provider that offers SMTP.
 
@@ -69,6 +69,8 @@ Settings live in `.env`. After changing one, apply it with `docker compose up -d
 | `MAIL_*` | To send email | Your email provider's SMTP details. See below. |
 | `STRIPE_*` | To take gifts online | Your Stripe keys. See section 4. |
 | `DONOROS_ENABLED_EXTENSIONS` | No | The extensions to turn on. See section 5. |
+| `DONOROS_MCP_REDIRECT_DOMAINS` | No | The addresses an AI app may send a person back to after they approve it. See section 6. |
+| `PASSPORT_PRIVATE_KEY`, `PASSPORT_PUBLIC_KEY` | No | A key pair of your own to sign AI connections' tokens. See section 6. |
 
 The stack sets the rest itself: the database connection, and the database as the store for sessions, cache, and queues.
 
@@ -152,7 +154,36 @@ DONOROS_WEBHOOKS_REQUIRE_HTTPS=false
 
 The first admits private and loopback addresses. The second admits `http://` addresses, and is needed only if the receiver does not serve HTTPS. From inside a container, `localhost` is the container itself, so give a receiver on the same server by the server's network address.
 
-## 6. Backups, restores, and upgrades
+## 6. AI connections
+
+Each person can connect the AI they already use, such as Claude or ChatGPT, to DonorOS. It reads and drafts as them, within their role, and never posts, receipts, or charges. [The AI connections guide](ai-connections.md) covers what it can do and how each person connects. This section covers what the server needs.
+
+AI connections are on for a new installation and need no setting. An admin turns them off, or limits them to reading, from AI Connections, under Safety & Activity.
+
+- **HTTPS from the internet.** Claude and ChatGPT reach DonorOS from their own servers, at your address followed by `/mcp`. Serve DonorOS over HTTPS as section 3 describes, and set `APP_URL` to the public address: the addresses DonorOS gives an AI app are built from it.
+- **Signing keys.** DonorOS makes the key pair that signs AI connections' tokens the first time one is needed, and keeps it in the database, encrypted with `APP_KEY`. A backup holds it with everything else, so a restored installation keeps its connections. To supply your own pair, set `PASSPORT_PRIVATE_KEY` and `PASSPORT_PUBLIC_KEY` to PEM keys, with each line break written as `\n`.
+- **Trusted apps.** After a person approves an app, DonorOS sends them back only to an address it trusts: Claude's, ChatGPT's, Grok Build's, Visual Studio Code's, and loopback addresses for desktop and command-line apps. A registration that names any other address is refused. To trust another app, set the full list, separated by commas:
+
+  ```ini
+  DONOROS_MCP_REDIRECT_DOMAINS=https://claude.ai,https://claude.com,https://chatgpt.com,https://www.cursor.com,https://vscode.dev,https://ai.example.org
+  ```
+
+To see which key is in use, or to replace it, which signs out every AI connection:
+
+```sh
+docker compose exec app php artisan donoros:oauth-keys
+docker compose exec app php artisan donoros:oauth-keys --rotate
+```
+
+An AI client on the server itself can reach DonorOS over stdio, acting as the person whose personal access token it holds. Each person makes a token on the AI Connections page:
+
+```sh
+DONOROS_MCP_TOKEN=your-token docker compose exec -T -e DONOROS_MCP_TOKEN app php artisan mcp:start donoros
+```
+
+The scheduler removes AI apps that registered and were never used, tokens a week after they lapse, and AI activity older than a year.
+
+## 7. Backups, restores, and upgrades
 
 ### Back up
 
@@ -210,7 +241,7 @@ If `docker compose ps -a` shows that `migrate` did not exit with code 0, the new
 
 To run a particular release in place of the latest code, check out its tag before building, such as `git checkout v1.0.0`.
 
-## 7. Recovery and troubleshooting
+## 8. Recovery and troubleshooting
 
 ### No admin can sign in
 
@@ -231,6 +262,7 @@ It asks for a name, an email address, and a password, and changes no other accou
 | Why was an email or a bulk receipt run not done? | `docker compose logs worker` |
 | Did the database migrate? | `docker compose logs migrate` |
 | Can the application reach the database? | `curl -i http://localhost:8000/up` |
+| Can an AI app reach DonorOS? | `curl -i https://donors.example.org/.well-known/oauth-protected-resource`, with your own address |
 
 While `MAIL_MAILER` is `log`, messages are written to these logs and not sent. An invitation, a receipt, or a password reset link appears in the log of `worker`.
 
@@ -274,6 +306,7 @@ While demo mode is on:
 - Outbound Webhooks sends no request and looks up no host. A delivery is recorded as simulated.
 - The giving pages use a demo gateway in place of Stripe. A donor is shown a page that asks for no card, and completing it records the gift.
 - First-run setup is closed.
+- AI connections are on and read-only, and an admin cannot change that or disconnect every visitor's connections. A connection keeps its name only when it is an AI app the demo knows. The AI Connections page shows sample activity.
 
 `donoros:demo-reset` erases the database, applies the migrations, seeds the sample data, and clears the cache. It refuses to run unless `DONOROS_DEMO_MODE` is true, and it refuses a database whose accounts are not the demo's. The scheduler runs it every six hours, at 00:00, 06:00, 12:00, and 18:00 UTC. For a minute or two a visitor is shown a page that says the demo is being reset.
 

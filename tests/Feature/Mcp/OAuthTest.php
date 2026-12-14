@@ -158,6 +158,14 @@ describe('registration', function (): void {
         'cursor://anysphere.cursor-retrieval/oauth/callback',
     ]);
 
+    it('accepts the addresses each AI app it trusts returns to', function (array $redirects): void {
+        $this->postJson('/oauth/register', ['client_name' => 'AI app', 'redirect_uris' => $redirects])->assertCreated();
+    })->with([
+        'ChatGPT' => [['https://chatgpt.com/connector_platform_oauth_redirect']],
+        'Grok Build' => [['https://www.cursor.com/agents/mcp/oauth/callback', 'http://localhost:8787/callback']],
+        'Visual Studio Code' => [['http://127.0.0.1:33418/', 'https://vscode.dev/redirect']],
+    ]);
+
     it('refuses to send a person anywhere but a trusted host', function (string $redirect): void {
         $this->postJson('/oauth/register', ['client_name' => 'Claude', 'redirect_uris' => [$redirect]])
             ->assertStatus(400)
@@ -368,4 +376,16 @@ describe('tokens', function (): void {
 
         $this->get('/oauth/device')->assertNotFound();
     });
+});
+
+it('keeps the trusted hosts when the setting arrives empty, as Compose passes one left out of .env', function (): void {
+    putenv('DONOROS_MCP_REDIRECT_DOMAINS=');
+
+    try {
+        $config = require config_path('mcp.php');
+    } finally {
+        putenv('DONOROS_MCP_REDIRECT_DOMAINS');
+    }
+
+    expect($config['redirect_domains'])->toContain('https://claude.ai', 'https://chatgpt.com', 'https://vscode.dev', 'http://127.0.0.1');
 });

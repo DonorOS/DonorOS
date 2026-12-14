@@ -63,7 +63,7 @@ DonorOS is its own authorization server, through Laravel Passport on the `api` g
 
 A client that has no identifier registers itself at `/oauth/register`. DonorOS gives it a **stateless** identifier: the client's name and redirect addresses, encrypted with `APP_KEY`. Nothing is stored. Passport writes the client to `oauth_clients` only when a person approves it, and a registration that is never used expires after a day. This removes the growth of the client table that dynamic registration is known for, and needs no table to track it.
 
-A redirect address must use a host the operator trusts. By default these are Claude's (`claude.ai`, `claude.com`), ChatGPT's (`chatgpt.com`), Cursor's (`www.cursor.com`), and loopback addresses for desktop and command-line clients, with the `cursor` and `vscode` schemes. `DONOROS_MCP_REDIRECT_DOMAINS` replaces the list. A registration that names any other host is refused, so a stranger cannot register a client that sends a person's approval somewhere unexpected.
+A redirect address must use a host the operator trusts. By default these are Claude's (`claude.ai`, `claude.com`), ChatGPT's (`chatgpt.com`), Grok Build's (`www.cursor.com`, kept from when it was Cursor), Visual Studio Code's (`vscode.dev`), and loopback addresses for desktop and command-line clients, with the `cursor` and `vscode` schemes. `DONOROS_MCP_REDIRECT_DOMAINS` replaces the list. A registration that names any other host is refused, so a stranger cannot register a client that sends a person's approval somewhere unexpected.
 
 **Client ID metadata documents (CIMD)** are deferred. The current MCP revision prefers them, and Claude and ChatGPT use them where a server advertises support. Two things hold them back. The OAuth library matches a redirect to `localhost` by its exact port, so a document that registers `http://localhost/callback` fails for a client that listens on a port of its choosing. And fetching a document means requesting an address a stranger chose, which needs the address checks the Outbound Webhooks extension has and the core does not yet share. Claude, ChatGPT, Claude Code, and Cursor all still register dynamically. The specification deprecates that route but keeps it for at least a year.
 
@@ -247,9 +247,11 @@ The switches are written only by `UpdateMcpSettingsAction`, tokens only by the a
 
 **AI Connections** is a destination in the sidebar for every role, between Views & Reports and Settings. It has three tabs.
 
-1. **Connect.** The server's address with a copy button. A short guide for Claude, ChatGPT, and Claude Code and Cursor, with the exact `claude mcp add` and stdio commands. A status that turns to "Connected" when the person's first call arrives, and a first message to copy: `hello-donoros`.
-2. **Playbook.** One card for each prompt this person may use, drawn from the server's own registered prompts and tools and the person's role, so it cannot drift from what the server offers. Each card has the message to copy, the Claude Code command, what it touches, and a Read-only or Draft badge. Below them, a reference of every tool with its arguments.
-3. **Safety & activity.** The three tiers as a clear picture. The person's tokens and connected apps, with when each was last used, and Revoke and Revoke all. The person's recent AI activity. For an admin, the two switches, and Revoke every connection.
+1. **Connect.** The server's address with a copy button. A short guide for Claude, ChatGPT, Claude Code, Grok Build, Visual Studio Code, and a client on the server, with the exact `claude mcp add` commands and configuration. A status that turns to "Connection verified" when the person's first request is recorded, and a first message to copy, with `/mcp__donoros__hello-donoros` for Claude Code.
+2. **Playbook & Commands.** One card for each prompt this person may use, drawn from the server's own registered prompts and the person's role, so it cannot drift from what the server offers. Each card has the message to copy, the Claude Code command, what it touches, what it asks for, and a Read-only or Draft-only badge. Below them, a reference of every tool with its arguments, and why the person's AI may not use one.
+3. **Safety & Activity.** The three tiers as a picture: what reads, what drafts for review, and what is always with people. The organization's switches, which an admin changes. The person's apps and tokens, with when each was last used, Disconnect and Disconnect all of mine, and a form for a personal access token, shown once. The person's recent AI activity, or everyone's for an admin, who may also disconnect everyone.
+
+`AiConnectionsService` reads all of it: the playbook and the reference from the server's lists through `McpAccess`, the connections from Passport's tables, and when each was last used from the audit log. `docs/ai-connections.md` lists every tool and prompt with the roles that may use it, and a test keeps it to what the server offers.
 
 ## 8. Public demo
 
@@ -279,6 +281,8 @@ The demo's accounts are shared, so what one visitor types is seen by the next. A
 | Refusal words | A refusal names a record by id, never by name or address | The audit log keeps the words of a refusal |
 | Where the AI Connections page lives | A sidebar destination for everyone | Settings is for admins, and every person connects their own AI |
 | Provenance | A `created_via` column on notes and batches | A badge reads one column. The ledger's tables are not touched |
+| Client guides | Checked against each vendor's documentation on 2026-12-14 | Menus move. Claude's connectors are under Customize, ChatGPT adds a custom MCP server from Plugins without developer mode, and Cursor is now Grok Build, which keeps `~/.cursor/mcp.json` and its callback host |
+| Visual Studio Code | `vscode.dev` is trusted by default | It registers a `vscode.dev` callback beside its loopback one, and a registration naming any untrusted address is refused whole |
 
 ## Deferred
 

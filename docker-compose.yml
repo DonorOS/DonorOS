@@ -50,6 +50,9 @@ x-donoros: &donoros
         DONOROS_WEBHOOKS_ALLOW_PRIVATE_NETWORK: ${DONOROS_WEBHOOKS_ALLOW_PRIVATE_NETWORK:-false}
         DONOROS_WEBHOOKS_REQUIRE_HTTPS: ${DONOROS_WEBHOOKS_REQUIRE_HTTPS:-}
         DONOROS_DEMO_MODE: ${DONOROS_DEMO_MODE:-false}
+        DONOROS_MCP_REDIRECT_DOMAINS: ${DONOROS_MCP_REDIRECT_DOMAINS:-}
+        PASSPORT_PRIVATE_KEY: ${PASSPORT_PRIVATE_KEY:-}
+        PASSPORT_PUBLIC_KEY: ${PASSPORT_PUBLIC_KEY:-}
         # The migrate service applies migrations. On start, each of the
         # others only caches its configuration, routes, views, and events.
         AUTORUN_LARAVEL_MIGRATION: "false"

@@ -6,7 +6,7 @@ All SVGs have the lettering converted to outlines, so they need no font installe
 
 ## Files
 
-The application serves the two color logos from `public/brand` and the favicons from `public`. Everything else is in this folder.
+The application serves the two color logos from `public/brand` and the favicons from `public`, and sends AI apps the icon in `resources/images`. Everything else is in this folder.
 
 | File | Use |
 | --- | --- |
@@ -23,6 +23,7 @@ The application serves the two color logos from `public/brand` and the favicons 
 | `public/favicon.svg` | Modern browsers (chip without lettering, for clarity at 16-32 px) |
 | `public/favicon.ico` | Legacy browsers (16, 32, 48 px) |
 | `public/apple-touch-icon.png` | iOS home screen (180 px) |
+| `resources/images/donoros-icon-128.png` | The icon an AI app shows beside DonorOS (128 px, under 10 KB). The MCP server sends it inline |
 
 ## Colors
 
@@ -65,7 +66,7 @@ The social card is the primary logo at the center of a Mist field, twice as wide
 python3 docs/brand/build-icons.py
 ```
 
-It writes the icons into `icon/`, the social card into `social/`, and the favicons into `public`. Do not edit those files by hand. To confirm that they are what the script draws, without writing anything:
+It writes the icons into `icon/`, the social card into `social/`, the favicons into `public`, and the AI connection icon into `resources/images`. Do not edit those files by hand. To confirm that they are what the script draws, without writing anything:
 
 ```sh
 python3 docs/brand/build-icons.py --check

@@ -2,6 +2,25 @@
 
 All notable changes to DonorOS are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and DonorOS follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+#### AI connections
+
+- A built-in MCP server at `/mcp`, and over stdio, through which each person connects the AI they already use, such as Claude, ChatGPT, Claude Code, Grok Build, or Visual Studio Code. It signs in as that person through OAuth 2.1 with PKCE, or with a personal access token, and can do only what their role allows.
+- Nine read tools for donors, notes, gifts, batches, funds and campaigns, giving summaries, and lapsed donors, with every amount in integer cents and formatted, and at most 50 rows a page.
+- Five draft tools that add a donor, update contact details, log a note, open a batch, and key draft gifts into it, each with a link for a person to review. Nothing is posted, receipted, or charged through an AI connection.
+- Six prompts for everyday fundraising work, four resources, and server instructions that keep figures to what DonorOS returns.
+- An AI Connections page for every role: the address and a guide for each app, a playbook of prompts for the person's role, the person's connections with when each was last used, and recent AI activity.
+- A branded consent screen where a person chooses read only, or read and draft, for each app they approve.
+- An activity log of every request, with anything a person typed kept only as its kind and length, kept for a year, and a `mcp.invocation_recorded` domain event.
+- A quiet "via Claude" mark on notes and batches drafted through a connection.
+- Admin switches that turn AI connections off or limit them to reading, and disconnecting one connection, all of a person's, or everyone's. Deactivating a user disconnects them.
+- `php artisan donoros:oauth-keys`, which shows or replaces the key that signs AI connections' tokens. DonorOS makes the key itself and keeps it in the database, encrypted.
+- `DONOROS_MCP_REDIRECT_DOMAINS`, `PASSPORT_PRIVATE_KEY`, and `PASSPORT_PUBLIC_KEY`, all optional.
+- On the public demo, read-only AI connections and sample AI activity.
+
 ## [1.0.0] - 2026-12-13
 
 The first stable release.
@@ -79,4 +98,5 @@ The first stable release.
 - Nothing leaves a demo: email is held back, Outbound Webhooks records each delivery as simulated, and the giving pages use a demo gateway that takes no payment.
 - `php artisan donoros:demo-reset`, which erases a demo's database and seeds it again, runs every six hours, and refuses to run anywhere else.
 
+[Unreleased]: https://github.com/DonorOS/DonorOS/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/DonorOS/DonorOS/releases/tag/v1.0.0

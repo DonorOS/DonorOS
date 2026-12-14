@@ -22,6 +22,7 @@ Try it at [demo.donoros.org](https://demo.donoros.org). The demo holds sample da
 - **Online giving.** Public giving pages for one-time and monthly gifts, paid on Stripe's hosted checkout. Card and bank details never reach your server.
 - **Forgiving CSV import.** Bring constituents and past gifts in from a spreadsheet. Every row is checked before anything is changed, and rows with a problem come back with the reason.
 - **Campaigns, funds, and reports.** Designations, soft credits, pinned views for everyday questions, and CSV export.
+- **Bring your own AI.** Connect Claude, ChatGPT, or another AI app you already use through the built-in MCP server. It reads and drafts as each person, within their role, and never posts, receipts, or charges. DonorOS adds no charge for AI.
 - **Roles for a nonprofit team.** Admin, Development, Finance, and Viewer, each checked on every page and every action.
 - **Extensions.** Work that only some organizations need is added beside the core, never inside it. Outbound Webhooks is included.
 
@@ -43,7 +44,7 @@ docker compose up -d --build
 
 Open <http://localhost:8000> and follow the setup: your admin account, your organization, and your default fund.
 
-**[The self-hosting guide](docs/self-hosting.md)** covers the rest in plain steps: HTTPS, email, Stripe, extensions, backups and restores, upgrades, and recovery.
+**[The self-hosting guide](docs/self-hosting.md)** covers the rest in plain steps: HTTPS, email, Stripe, extensions, AI connections, backups and restores, upgrades, and recovery.
 
 ## Roles and access
 
@@ -67,6 +68,18 @@ Settings, under Imports, brings in a CSV file of constituents or of past gifts. 
 3. Choose what to do with rows already on file, and start the import. Rows with a problem are left out, and can be downloaded as a CSV file with the reason beside each row, to correct and upload again.
 
 Gifts can be marked as already acknowledged, so that past giving does not ask for receipts. Each import and what it did stays in the history.
+
+## AI connections
+
+Each person connects their own AI from **AI Connections** in the sidebar. The page gives the server address and a short guide for Claude, ChatGPT, Claude Code, Grok Build, and Visual Studio Code, a playbook of ready-made requests for that person's role, and the connections they have, with what each did.
+
+An AI connection signs in as the person who approved it, through OAuth, and can do only what their role allows:
+
+- **Read.** Donors, gifts, batches, funds, and reports. Changes nothing.
+- **Draft for review.** A new donor, updated contact details, a logged note, or draft gifts in an unposted batch, each with a link for a person to review.
+- **Always with people.** Posting batches, changing posted gifts, receipts, charges, refunds, the team, and settings are never offered to an AI.
+
+Each request is recorded, with anything a person typed kept only as its kind and length. An admin can limit every connection to reading, turn AI connections off, and disconnect everyone. [The AI connections guide](docs/ai-connections.md) covers the tools, the prompts, and how each app connects.
 
 ## Extensions
 
@@ -95,6 +108,7 @@ An extension builds on:
 | `recurring_plan.created` | A recurring plan begins with its first payment |
 | `recurring_plan.payment_failed` | A payment on a recurring plan fails |
 | `recurring_plan.canceled` | A recurring plan is canceled |
+| `mcp.invocation_recorded` | An AI connection reads or drafts something, and the activity log records it |
 
 ### Outbound Webhooks
 
@@ -110,7 +124,7 @@ A request that is not answered with a status from 200 to 299 within ten seconds 
 - **Calm interface.** A quiet navigation rail, a white workspace, hairline borders, and tabular figures for financial data.
 - **Self-hostable.** One Docker image and PostgreSQL are all it needs.
 - **Careful with money and data.** Amounts are integer cents with a currency code. Payment capture is delegated to the gateway.
-- **Open about AI.** AI assists development and will power optional features that use an organization's own API key. All code meets the same standard, however it was written.
+- **Open about AI.** Each organization connects the AI it already uses through an open protocol, and the ledger stays in people's hands. AI also assists development, and all code meets the same standard, however it was written.
 
 ## Contributing
 
