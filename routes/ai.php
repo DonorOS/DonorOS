@@ -3,9 +3,10 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Mcp\ApproveController;
+use App\Http\Controllers\Mcp\AuthorizationServerMetadataController;
 use App\Http\Controllers\Mcp\AuthorizeController;
 use App\Http\Controllers\Mcp\DenyController;
-use App\Http\Controllers\Mcp\OAuthMetadataController;
+use App\Http\Controllers\Mcp\ProtectedResourceMetadataController;
 use App\Http\Controllers\Mcp\RegisterClientController;
 use App\Mcp\McpRegistrar;
 use App\Mcp\Servers\DonorOsServer;
@@ -32,15 +33,15 @@ Mcp::local('donoros', DonorOsServer::class);
 // The metadata a client reads to find how to sign in: which server issues
 // tokens, and where to register, ask, and exchange. Drawn here, under the
 // names laravel/mcp gives them, because its own routes lose DonorOS's
-// metadata once routes are cached (see OAuthMetadataController).
-Route::get('/.well-known/oauth-protected-resource', [OAuthMetadataController::class, 'protectedResource'])
+// metadata once routes are cached (see ProtectedResourceMetadataController).
+Route::get('/.well-known/oauth-protected-resource', ProtectedResourceMetadataController::class)
     ->name('mcp.oauth.protected-resource');
-Route::get('/.well-known/oauth-protected-resource/{path}', [OAuthMetadataController::class, 'protectedResource'])
+Route::get('/.well-known/oauth-protected-resource/{path}', ProtectedResourceMetadataController::class)
     ->where('path', '.*')
     ->name('mcp.oauth.protected-resource.nested');
-Route::get('/.well-known/oauth-authorization-server', [OAuthMetadataController::class, 'authorizationServer'])
+Route::get('/.well-known/oauth-authorization-server', AuthorizationServerMetadataController::class)
     ->name('mcp.oauth.authorization-server');
-Route::get('/.well-known/oauth-authorization-server/{path}', [OAuthMetadataController::class, 'authorizationServer'])
+Route::get('/.well-known/oauth-authorization-server/{path}', AuthorizationServerMetadataController::class)
     ->where('path', '.*')
     ->name('mcp.oauth.authorization-server.nested');
 

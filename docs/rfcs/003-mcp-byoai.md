@@ -283,7 +283,7 @@ The demo's accounts are shared, so what one visitor types is seen by the next. A
 | Provenance | A `created_via` column on notes and batches | A badge reads one column. The ledger's tables are not touched |
 | Client guides | Checked against each vendor's documentation on 2026-12-14 | Menus move. Claude's connectors are under Customize, ChatGPT adds a custom MCP server from Plugins without developer mode, and Cursor is now Grok Build, which keeps `~/.cursor/mcp.json` and its callback host |
 | Visual Studio Code | `vscode.dev` is trusted by default | It registers a `vscode.dev` callback beside its loopback one, and a registration naming any untrusted address is refused whole |
-| Metadata routes | Served by `OAuthMetadataController`, under the names laravel/mcp gives them | The package draws them as closures that read the metadata through `static::`. Once routes are cached, as every container caches them, a closure is restored bound to the package's class and serves its single `mcp:use` scope without `iss`. Found when the Compose stack was started for the release check |
+| Metadata routes | Served by `ProtectedResourceMetadataController` and `AuthorizationServerMetadataController`, under the names laravel/mcp gives them | The package draws them as closures that read the metadata through `static::`. Once routes are cached, as every container caches them, a closure is restored bound to the package's class and serves its single `mcp:use` scope without `iss`. Found when the Compose stack was started for the release check |
 
 ## Deferred
 
