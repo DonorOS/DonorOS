@@ -389,3 +389,23 @@ it('keeps the trusted hosts when the setting arrives empty, as Compose passes on
 
     expect($config['redirect_domains'])->toContain('https://claude.ai', 'https://chatgpt.com', 'https://vscode.dev', 'http://127.0.0.1');
 });
+
+it('keeps its own metadata once routes are cached, as every container caches them', function (string $address): void {
+    $router = app('router');
+    $routes = $router->getRoutes();
+
+    foreach ($routes as $route) {
+        $route->prepareForSerialization();
+    }
+
+    $router->setCompiledRoutes($routes->compile());
+
+    $this->getJson($address)
+        ->assertOk()
+        ->assertJsonPath('scopes_supported', ['mcp:read', 'mcp:write']);
+})->with([
+    '/.well-known/oauth-protected-resource',
+    '/.well-known/oauth-protected-resource/mcp',
+    '/.well-known/oauth-authorization-server',
+    '/.well-known/oauth-authorization-server/mcp',
+]);

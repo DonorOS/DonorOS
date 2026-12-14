@@ -59,6 +59,26 @@ final class McpRegistrar extends Registrar
     }
 
     /**
+     * The protected resource's metadata, at either of its addresses.
+     *
+     * @return array<string, array<int, string>|string>
+     */
+    public static function protectedResourceDocument(): array
+    {
+        return self::protectedResourceMetadata('');
+    }
+
+    /**
+     * The authorization server's metadata, at either of its addresses.
+     *
+     * @return array<string, array<int, string>|string|bool>
+     */
+    public static function authorizationServerDocument(): array
+    {
+        return self::authorizationServerMetadata('oauth');
+    }
+
+    /**
      * The authorization server's identifier: the address DonorOS is reached at.
      */
     public static function issuer(): string

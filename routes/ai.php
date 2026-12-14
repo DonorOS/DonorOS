@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Controllers\Mcp\ApproveController;
 use App\Http\Controllers\Mcp\AuthorizeController;
 use App\Http\Controllers\Mcp\DenyController;
+use App\Http\Controllers\Mcp\OAuthMetadataController;
 use App\Http\Controllers\Mcp\RegisterClientController;
 use App\Mcp\McpRegistrar;
 use App\Mcp\Servers\DonorOsServer;
@@ -29,8 +30,19 @@ Mcp::web('/'.McpRegistrar::PATH, DonorOsServer::class)
 Mcp::local('donoros', DonorOsServer::class);
 
 // The metadata a client reads to find how to sign in: which server issues
-// tokens, and where to register, ask, and exchange.
-Mcp::oauthRoutes(registration: false);
+// tokens, and where to register, ask, and exchange. Drawn here, under the
+// names laravel/mcp gives them, because its own routes lose DonorOS's
+// metadata once routes are cached (see OAuthMetadataController).
+Route::get('/.well-known/oauth-protected-resource', [OAuthMetadataController::class, 'protectedResource'])
+    ->name('mcp.oauth.protected-resource');
+Route::get('/.well-known/oauth-protected-resource/{path}', [OAuthMetadataController::class, 'protectedResource'])
+    ->where('path', '.*')
+    ->name('mcp.oauth.protected-resource.nested');
+Route::get('/.well-known/oauth-authorization-server', [OAuthMetadataController::class, 'authorizationServer'])
+    ->name('mcp.oauth.authorization-server');
+Route::get('/.well-known/oauth-authorization-server/{path}', [OAuthMetadataController::class, 'authorizationServer'])
+    ->where('path', '.*')
+    ->name('mcp.oauth.authorization-server.nested');
 
 Route::post('/oauth/register', RegisterClientController::class)
     ->middleware('throttle:mcp-registration')
