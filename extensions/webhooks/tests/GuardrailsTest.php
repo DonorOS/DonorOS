@@ -12,8 +12,6 @@ use DonorOS\Webhooks\Actions\QueueDeliveriesAction;
 use DonorOS\Webhooks\Actions\RetryDeliveryAction;
 use DonorOS\Webhooks\Models\WebhookDelivery;
 use DonorOS\Webhooks\Testing\FakeHostResolver;
-use Illuminate\Database\Events\QueryExecuted;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function () {
@@ -34,36 +32,24 @@ it('writes to no table but its own', function () {
     EmailAddress::factory()->primary()->create(['constituent_id' => $donor->id]);
     $gift = recordGift($donor, 5_000);
 
-    $written = [];
-    DB::listen(function (QueryExecuted $query) use (&$written): void {
-        $changes = preg_match(
-            '/^\s*(?:insert\s+into|update|delete\s+from|truncate(?:\s+table)?|alter\s+table|create\s+table|drop\s+table)\s+["`]?(\w+)/i',
-            $query->sql,
-            $match,
-        );
-
-        if ($changes === 1) {
-            $written[] = $match[1];
-        }
+    $written = expectWritesOnlyTo('ext_webhooks_', function () use ($gift): void {
+        // Everything the extension does, from an endpoint's first day to its last.
+        $endpoints = app(ManageEndpointsAction::class);
+        $endpoint = $endpoints->create(new EndpointData('Automation', 'https://hooks.example.org/donoros', DomainEventType::cases(), includesContact: true));
+        event(GiftPosted::from($gift));
+        $endpoints->update($endpoint, new EndpointData('Chat', 'https://chat.example.org/incoming', [DomainEventType::GiftPosted]));
+        $endpoints->rotateSecret($endpoint);
+        $endpoints->pause($endpoint);
+        $endpoints->resume($endpoint);
+        app(QueueDeliveriesAction::class)->test($endpoint);
+        app(RetryDeliveryAction::class)->handle(WebhookDelivery::factory()->failed()->create(['endpoint_id' => $endpoint->id]));
+        $this->travel(31)->days();
+        event(GiftPosted::from($gift));
+        $endpoints->delete($endpoint);
     });
 
-    // Everything the extension does, from an endpoint's first day to its last.
-    $endpoints = app(ManageEndpointsAction::class);
-    $endpoint = $endpoints->create(new EndpointData('Automation', 'https://hooks.example.org/donoros', DomainEventType::cases(), includesContact: true));
-    event(GiftPosted::from($gift));
-    $endpoints->update($endpoint, new EndpointData('Chat', 'https://chat.example.org/incoming', [DomainEventType::GiftPosted]));
-    $endpoints->rotateSecret($endpoint);
-    $endpoints->pause($endpoint);
-    $endpoints->resume($endpoint);
-    app(QueueDeliveriesAction::class)->test($endpoint);
-    app(RetryDeliveryAction::class)->handle(WebhookDelivery::factory()->failed()->create(['endpoint_id' => $endpoint->id]));
-    $this->travel(31)->days();
-    event(GiftPosted::from($gift));
-    $endpoints->delete($endpoint);
-
     expect(Http::recorded())->toHaveCount(5)
-        ->and(count($written))->toBeGreaterThan(15)
-        ->and(array_values(array_unique($written)))->each->toStartWith('ext_webhooks_');
+        ->and(count($written))->toBeGreaterThan(15);
 });
 
 it('names every table in its migrations with its own prefix', function () {

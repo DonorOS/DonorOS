@@ -113,11 +113,11 @@ PostgreSQL remains the last line of defense. The ledger triggers and check const
 
 Three things hold an extension to these rules.
 
-- **The check.** `php artisan donoros:extension:check` reads an extension's files and reports each rule it can see broken: a class from the core that is not a seam, a table without the extension's prefix, a foreign key that would bind a core table, a file without strict types, a missing test. `--all` checks every directory under `extensions/`, and the application's own suite does the same, so an official extension and an organization's own are held to one standard.
+- **The check.** `php artisan donoros:extension:check <slug>` reads an extension's files and reports each rule it can see broken: a class from the core that is not a seam, a table without the extension's prefix, a foreign key that would bind a core table, a statement that writes to a core table, a file without strict types, a missing test. Without a slug it checks every directory under `extensions/`, and the application's own suite does the same, so an official extension and an organization's own are held to one standard. `--json` prints the findings for a tool to read.
 - **The tests.** Every extension keeps a test that records each statement it runs and fails on a write to a table without its prefix. `Tests\Fixtures\Extensions\RecordsWrites` is the recorder, and `make:extension` writes the test.
 - **The database.** On PostgreSQL the ledger's triggers and check constraints refuse a change to a posted gift or an unbalanced designation, whoever attempts it.
 
-None of these is a sandbox. The check reads source code and cannot see a class named in a string or a table named at run time. An extension is code the operator has chosen to run, with the application's access to the database. The guardrails make the right way the easy one and make a mistake visible. They do not make an untrusted extension safe to install.
+None of these is a sandbox. The check reads source code and cannot see a name that is built while the application runs. An extension is code the operator has chosen to run, with the application's access to the database. The guardrails make the right way the easy one and make a mistake visible. They do not make an untrusted extension safe to install.
 
 ## 3. Public seams
 
@@ -217,6 +217,8 @@ $this->app->make(PaymentGatewayManager::class)->extend(
 The core registers Stripe the same way. The name is the gateway's `provider()`: it is stored with each gift and is the last segment of the gateway's webhook address, `/webhooks/{provider}`. `DONOROS_PAYMENT_GATEWAY` chooses which registered gateway the giving pages hand a donor to, and defaults to `stripe`.
 
 Everything after the driver is the core's: the webhook is verified, recorded once, and applied through `RecordGiftAction` and `ReverseGiftAction`. A driver holds what is specific to its provider and nothing else.
+
+A driver answers a request it cannot verify with `App\Exceptions\InvalidWebhookException`, and a gateway that cannot be asked with `App\Exceptions\GatewayUnavailableException`, whose message is safe to show. Both are part of this seam.
 
 That includes the names of its settings. A driver returns the environment variables that connect it from `connectionSettings()`, and Settings and Getting Started show the gateway's own label and variables. A driver that names none is described in general terms. The core names no provider outside its driver.
 

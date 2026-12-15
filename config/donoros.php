@@ -7,9 +7,11 @@ return [
     /*
      * Extensions are installed with the application and do nothing until
      * they are named here. DONOROS_ENABLED_EXTENSIONS holds the slugs to
-     * enable, separated by commas.
+     * enable, separated by commas. Each extension has a directory of its
+     * own under the path below, named for its slug.
      */
     'extensions' => [
+        'path' => base_path('extensions'),
         'enabled' => array_values(array_filter(array_map(
             trim(...),
             explode(',', (string) env('DONOROS_ENABLED_EXTENSIONS', '')),

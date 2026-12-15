@@ -22,6 +22,13 @@ use LogicException;
 final class ExtensionRegistry
 {
     /**
+     * What a slug may be: lowercase letters, digits, and underscores,
+     * starting with a letter. It names the extension's directory, its
+     * tables, and its settings pages.
+     */
+    public const string SLUG = '/^[a-z][a-z0-9_]*$/';
+
+    /**
      * @var array<string, DonorOSExtension>
      */
     private array $extensions = [];
@@ -38,7 +45,7 @@ final class ExtensionRegistry
     {
         $slug = $extension->slug();
 
-        if (preg_match('/^[a-z][a-z0-9_]*$/', $slug) !== 1) {
+        if (preg_match(self::SLUG, $slug) !== 1) {
             throw new InvalidArgumentException(
                 "An extension's slug holds lowercase letters, digits, and underscores, and starts with a letter. [{$slug}] does not.",
             );

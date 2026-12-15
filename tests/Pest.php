@@ -29,6 +29,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
+use Tests\Fixtures\Extensions\RecordsWrites;
 use Tests\Fixtures\FakeGateway;
 use Tests\Fixtures\FakeStripe;
 use Tests\Fixtures\StripeEvents;
@@ -68,6 +69,23 @@ function recordGift(Constituent $donor, int $amountCents, mixed ...$details): Gi
         'paymentMethod' => PaymentMethod::Check,
         ...$details,
     ]));
+}
+
+/**
+ * Do an extension's work and expect every statement that wrote to have
+ * written to a table with its prefix, `ext_<slug>_`. What the core does
+ * first, such as recording a gift to react to, belongs outside the work.
+ *
+ * @return list<string> The table of each statement that wrote, in order.
+ */
+function expectWritesOnlyTo(string $prefix, Closure $work): array
+{
+    $written = RecordsWrites::during($work);
+
+    expect(array_values(array_unique(array_filter($written, fn (string $table): bool => ! str_starts_with($table, $prefix)))))
+        ->toBe([], "An extension writes to no table but its own, and these are not named {$prefix}*.");
+
+    return $written;
 }
 
 /**
