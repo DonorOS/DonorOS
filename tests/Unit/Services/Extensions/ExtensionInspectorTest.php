@@ -197,6 +197,10 @@ it('reports a file that breaks a rule, and where', function (array $files, Exten
         ['composer.json' => '{"autoload": {"psr-4": {"Example\\\\Tickets\\\\": "src/"}}, "extra": {"laravel": {"providers": ["Example\\\\Tickets\\\\BoxOfficeServiceProvider"]}}}'],
         ExtensionRule::Manifest, 'composer.json', null, 'The provider [Example\Tickets\BoxOfficeServiceProvider] is in no file under the namespaces composer.json maps.',
     ],
+    'a DonorOS it was built for that is not a version' => [
+        ['composer.json' => '{"autoload": {"psr-4": {"Example\\\\Tickets\\\\": "src/"}}, "extra": {"laravel": {"providers": ["Example\\\\Tickets\\\\TicketsServiceProvider"]}, "donoros": {"requires": ">=1.2"}}}'],
+        ExtensionRule::Manifest, 'composer.json', null, 'extra.donoros.requires is [>=1.2], which is not a version such as 1.2.',
+    ],
 ]);
 
 it('reports a directory whose name is not a slug', function () {

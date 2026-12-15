@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 use App\Contracts\Extensions\ContributesToHome;
 use App\Contracts\Extensions\DonorOSExtension;
+use App\Exceptions\ExtensionFailedException;
+use App\Services\Extensions\ExtensionProblems;
 use App\Services\Extensions\ExtensionRegistry;
+use Illuminate\Support\Facades\Exceptions;
+use Tests\Fixtures\Extensions\FaultyExtension;
 use Tests\Fixtures\Extensions\OtherExtension;
 use Tests\Fixtures\Extensions\SampleExtension;
 use Tests\Fixtures\Extensions\SampleExtensionServiceProvider;
@@ -85,6 +89,48 @@ it('gives a hook only the enabled extensions that take part in it', function () 
     config(['donoros.extensions.enabled' => ['other']]);
 
     expect($registry->implementing(ContributesToHome::class))->toBe([]);
+});
+
+it('gathers what each enabled extension that takes part in a hook answers', function () {
+    $registry = emptyRegistry();
+    $registry->register(new SampleExtension);
+    $registry->register(new SampleExtension('seats'));
+    $registry->register(new OtherExtension);
+    config(['donoros.extensions.enabled' => ['sample', 'other']]);
+
+    expect($registry->gather(ContributesToHome::class, fn (ContributesToHome $extension): int => count($extension->homeWidgets())))->toBe(['sample' => 1])
+        ->and($registry->gather(DonorOSExtension::class, fn (DonorOSExtension $extension): string => $extension->version()))->toBe(['other' => '0.3.0', 'sample' => '2.4.1']);
+});
+
+it('sets aside an extension that throws when asked, and still asks the rest', function () {
+    Exceptions::fake();
+    $problems = new ExtensionProblems;
+    $registry = new ExtensionRegistry(config(), $problems);
+    $registry->register(new FaultyExtension);
+    $registry->register(new SampleExtension);
+    config(['donoros.extensions.enabled' => ['faulty', 'sample']]);
+
+    expect($registry->gather(ContributesToHome::class, fn (ContributesToHome $extension): int => count($extension->homeWidgets())))->toBe(['sample' => 1])
+        ->and($registry->isEnabled('faulty'))->toBeFalse()
+        ->and(slugs($registry->enabled()))->toBe(['sample'])
+        ->and(slugs($registry->implementing(ContributesToHome::class)))->toBe(['sample'])
+        ->and(slugs($registry->all()))->toBe(['faulty', 'sample'])
+        ->and($problems->failures())->toBe(['faulty' => 'RuntimeException: The raffle drum is empty.']);
+
+    Exceptions::assertReported(fn (ExtensionFailedException $exception): bool => $exception->slug === 'faulty');
+});
+
+it('does not count an extension built for another DonorOS as enabled', function () {
+    $problems = new ExtensionProblems;
+    $registry = new ExtensionRegistry(config(), $problems);
+    $registry->register(new SampleExtension);
+    config(['donoros.extensions.enabled' => ['sample']]);
+
+    $problems->incompatible('sample', 'It was built for DonorOS 2.0, and this is DonorOS 1.2.0.');
+
+    expect($registry->isEnabled('sample'))->toBeFalse()
+        ->and($registry->enabled())->toBe([])
+        ->and($registry->missing())->toBe([]);
 });
 
 it('refuses a slug that could not prefix a table', function (string $slug) {

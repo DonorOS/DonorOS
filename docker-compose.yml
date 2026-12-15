@@ -10,12 +10,20 @@
 # database is migrated once, by one container, before anything uses it.
 # Sessions, cache, and queues use the database, so nothing else is needed.
 # APP_KEY and DB_PASSWORD are read from .env. See .env.example.
+#
+# An extension of your own has settings this file does not name. They are
+# read from .env.extensions, if you make one.
 
 x-donoros: &donoros
     # The image is built here by the app service and is never pulled.
     image: donoros:local
     pull_policy: never
     restart: unless-stopped
+    # The settings of an extension of your own. What environment sets below
+    # is taken from there, whatever this file says.
+    env_file:
+        - path: .env.extensions
+          required: false
     environment: &donoros-environment
         APP_NAME: DonorOS
         APP_ENV: production

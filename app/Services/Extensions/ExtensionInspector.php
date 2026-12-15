@@ -188,6 +188,15 @@ final class ExtensionInspector
             );
         }
 
+        if ($manifest->requires !== null && preg_match('/^\^?\d+(?:\.\d+){0,2}$/', $manifest->requires) !== 1) {
+            $findings[] = new InspectionFinding(
+                ExtensionRule::Manifest,
+                'composer.json',
+                null,
+                "extra.donoros.requires is [{$manifest->requires}], which is not a version such as 1.2.",
+            );
+        }
+
         foreach ($manifest->providers as $provider) {
             if ($manifest->fileOf($provider) === null) {
                 $findings[] = new InspectionFinding(

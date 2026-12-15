@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Services\Extensions;
 
 use App\Contracts\Extensions\DonorOSExtension;
+use Closure;
 use Illuminate\Container\Attributes\Singleton;
 use Illuminate\Contracts\Config\Repository;
 use InvalidArgumentException;
 use LogicException;
+use Throwable;
 
 /**
  * The extensions installed with the application, and which of them are
@@ -16,7 +18,9 @@ use LogicException;
  *
  * An extension's service provider registers it here whether or not it is
  * enabled. Enabling is the operator's choice, made in the environment with
- * `DONOROS_ENABLED_EXTENSIONS`: an extension cannot enable itself.
+ * `DONOROS_ENABLED_EXTENSIONS`: an extension cannot enable itself. One that
+ * threw, or was built for another DonorOS, is set aside and is not enabled
+ * whatever the environment says.
  */
 #[Singleton]
 final class ExtensionRegistry
@@ -35,6 +39,7 @@ final class ExtensionRegistry
 
     public function __construct(
         private readonly Repository $config,
+        private readonly ExtensionProblems $problems = new ExtensionProblems,
     ) {}
 
     /**
@@ -81,7 +86,9 @@ final class ExtensionRegistry
 
     public function isEnabled(string $slug): bool
     {
-        return isset($this->extensions[$slug]) && in_array($slug, $this->enabledSlugs(), true);
+        return isset($this->extensions[$slug])
+            && in_array($slug, $this->enabledSlugs(), true)
+            && ! $this->problems->hasSetAside($slug);
     }
 
     /**
@@ -116,6 +123,37 @@ final class ExtensionRegistry
         }
 
         return $implementing;
+    }
+
+    /**
+     * What each enabled extension that takes part in a hook answers, by
+     * slug. One that throws is reported and set aside, and the rest are
+     * still asked.
+     *
+     * @template T of object
+     * @template TAnswer
+     *
+     * @param  class-string<T>  $contract
+     * @param  Closure(T): TAnswer  $ask
+     * @return array<string, TAnswer>
+     */
+    public function gather(string $contract, Closure $ask): array
+    {
+        $answers = [];
+
+        foreach ($this->enabled() as $extension) {
+            if (! $extension instanceof $contract) {
+                continue;
+            }
+
+            try {
+                $answers[$extension->slug()] = $ask($extension);
+            } catch (Throwable $exception) {
+                $this->problems->failed($extension->slug(), $exception);
+            }
+        }
+
+        return $answers;
     }
 
     /**

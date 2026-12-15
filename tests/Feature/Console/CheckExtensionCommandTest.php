@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Services\Extensions\ExtensionDiscovery;
 use Illuminate\Support\Facades\Artisan;
 use Tests\Fixtures\Extensions\ExtensionOnDisk;
 
@@ -33,6 +34,7 @@ function rulesBroken(): array
 
 it('passes an extension that keeps every rule', function () {
     ExtensionOnDisk::write(root: $this->root);
+    app(ExtensionDiscovery::class)->load(app());
 
     $this->artisan('donoros:extension:check')
         ->expectsOutputToContain('tickets')
@@ -43,6 +45,7 @@ it('passes an extension that keeps every rule', function () {
 it('fails, and says where each rule is broken', function () {
     ExtensionOnDisk::write(root: $this->root);
     ExtensionOnDisk::write(rulesBroken(), slug: 'box_office', root: $this->root);
+    app(ExtensionDiscovery::class)->load(app());
 
     $this->artisan('donoros:extension:check tickets')->assertSuccessful();
 
@@ -51,12 +54,14 @@ it('fails, and says where each rule is broken', function () {
         ->expectsOutputToContain('[App\Services\Imports\ImportMatcher] is not a public seam.')
         ->expectsOutputToContain('database/migrations/2026_02_01_000000_add_seat_to_gifts.php:7')
         ->expectsOutputToContain("[gifts] is not the extension's table.")
+        ->expectsOutputToContain('No installed extension answers to [box_office]. The directory is named for the slug its extension class returns.')
         ->expectsOutputToContain('in 1 extension. Each rule is explained in docs/rfcs/002-extensions.md.')
         ->assertFailed();
 });
 
 it('prints the findings as JSON for a tool to read', function () {
     ExtensionOnDisk::write(['src/Plain.php' => "<?php\n\nnamespace Example\\Tickets;\n\nfinal class Plain {}\n"], root: $this->root);
+    app(ExtensionDiscovery::class)->load(app());
 
     $exit = Artisan::call('donoros:extension:check', ['slug' => 'tickets', '--json' => true]);
 

@@ -70,11 +70,15 @@ An extension may say which DonorOS it was built for, in its `composer.json`:
 "extra": { "donoros": { "requires": "1.2" } }
 ```
 
-It is compatible with that version and every later one of the same major version, which is as far as the seams are promised to hold. One that asks for a newer DonorOS, or for another major version, is listed in Settings with the reason and is not enabled. One that says nothing is taken to be compatible.
+It is compatible with that version and every later one of the same major version, which is as far as the seams are promised to hold. One that asks for a newer DonorOS, or for another major version, is listed in Settings with the reason and is not enabled. Nothing of it is run, and its migrations are not loaded. One that says nothing is taken to be compatible.
 
 ### A failing extension
 
-An extension is code that the core did not write. If one throws while it is registered or booted, or while the panel asks for its plugin, widgets, or sections, the exception is reported, the extension is set aside for that run of the application, and the core carries on. Settings → Extensions names it and says why. A directory that cannot be loaded at all, because its package file is unreadable or its provider is not an extension's, is named there too.
+An extension is code that the core did not write. If one throws while it is registered or booted, or while the workspace asks for its plugin, widgets, sections, or actions, the exception is reported, the extension is set aside for that run of the application, and the core carries on. An extension that has been set aside is not enabled: nothing more is asked of it. Its migrations are still loaded, so a table it was waiting for is there the next time it starts. Settings → Extensions names it and says why. A directory that cannot be loaded at all, because its package file is unreadable or its provider is not an extension's, is named there too.
+
+An extension that cannot start fails again on every request, so its failure is reported at most once a minute.
+
+What an extension draws is its own. A widget or a profile section that throws while it renders fails the page it is on, as any component would.
 
 This protects the workspace from an extension that cannot start. It is not a sandbox: an enabled extension runs with the application's own access. See [What the guardrails are](#what-the-guardrails-are).
 
@@ -89,11 +93,11 @@ DONOROS_ENABLED_EXTENSIONS=webhooks
 - The registry decides from configuration alone. An extension cannot enable itself.
 - A slug that names no installed extension is ignored, and Settings says so.
 - A container image carries every official extension. A self-hosted installation turns one on by setting the variable and restarting, without building an image of its own.
-- An organization's own extension is mounted into the containers at `extensions/<slug>` from a Compose override file, and its settings are passed in an optional `.env.extensions` file. Neither changes a file DonorOS ships.
+- An organization's own extension sits in `extensions/<slug>` and is built into the image with the rest of the code. Its settings are passed to the containers in an optional `.env.extensions` file. Neither changes a file DonorOS ships.
 
 ### Migrations
 
-An extension's migrations are loaded with the application's whenever the package is installed, enabled or not. Enabling an extension later therefore needs no further step, and disabling one keeps its data. Its tables stay empty until it is enabled.
+An extension's migrations are loaded with the application's whenever the package is installed, enabled or not. Enabling an extension later therefore needs no further step, and disabling one keeps its data. Its tables stay empty until it is enabled. The one exception is an extension built for another DonorOS, whose migrations wait until it is compatible.
 
 ## 2. Ledger guardrails
 
@@ -159,7 +163,7 @@ The rules:
 
 ### Extension contract and registry
 
-`DonorOSExtension`, `ExtensionServiceProvider`, and `ExtensionRegistry`, as described in section 1. The registry answers what is installed (`all()`), what is enabled (`enabled()`, `isEnabled()`), and which enabled extensions take part in a hook (`implementing()`). It also answers what was set aside: `failures()` for an extension that could not start, and `incompatible()` for one built for another DonorOS. Neither is enabled.
+`DonorOSExtension`, `ExtensionServiceProvider`, and `ExtensionRegistry`, as described in section 1. The registry answers what is installed (`all()`), what is enabled (`enabled()`, `isEnabled()`), which enabled extensions take part in a hook (`implementing()`), and what each of them answers when asked (`gather()`). The core asks through `gather()`: an extension that throws there is set aside, and the rest are still asked. An extension that was set aside, or was built for another DonorOS, is not enabled, whatever the environment says.
 
 ### Panel hooks
 
@@ -167,14 +171,14 @@ The workspace is one Filament panel. An enabled extension adds to it in four way
 
 | Hook | How | Notes |
 | --- | --- | --- |
-| Pages, resources, and routes | `filamentPlugin()` returns a Filament plugin, which the panel registers | A page or resource that adds a destination sets its navigation group to `Extensions`, so it is listed below the core destinations |
+| Pages, resources, and routes | `filamentPlugin()` returns a Filament plugin, which the panel registers | A page or resource that adds a destination sets its navigation group to `App\Filament\Pages\Extensions::NAVIGATION_GROUP`, so it is listed under Extensions, below the core destinations |
 | Settings pages | A page with a slug under `settings/extensions/<slug>` that uses `HasSettingsSubNavigation` | It keeps the Settings tabs above it, with Extensions selected. It is reached from Settings → Extensions through `settingsUrl()` and is not added to the sidebar |
 | Home | The extension implements `ContributesToHome` and names its widgets | Widgets are shown below the core's figures. Each decides who sees it with `canView()` |
 | Constituent profile | The extension implements `ContributesToConstituentProfile` and gives `ProfileSection`s and actions | A section is a Livewire component shown as a card in the profile's side column. An action joins the profile's More menu |
 
 An extension builds its screens from Filament's components, which need no build step. The workspace's surface tokens and `dos-*` utilities are available to its views. An official extension's views are compiled with the workspace theme. Any other extension that needs styles of its own registers a compiled stylesheet as a Filament asset.
 
-The page concerns in `App\Filament\Concerns` are part of this seam: `RequiresAbility`, `ReportsInvariantViolations`, and `HasSettingsSubNavigation`. So is `App\Filament\Pages\Extensions`, for the address of Settings → Extensions (`getUrl()`) and the breadcrumbs that lead to a page beneath it (`breadcrumbsTo()`). An extension reports a broken rule as the core does, by throwing `App\Exceptions\InvariantViolationException` from an action of its own.
+The page concerns in `App\Filament\Concerns` are part of this seam: `RequiresAbility`, `ReportsInvariantViolations`, and `HasSettingsSubNavigation`. So is `App\Filament\Pages\Extensions`, for the address of Settings → Extensions (`getUrl()`), the breadcrumbs that lead to a page beneath it (`breadcrumbsTo()`), and the name of the sidebar group (`NAVIGATION_GROUP`). An extension reports a broken rule as the core does, by throwing `App\Exceptions\InvariantViolationException` from an action of its own.
 
 Money on an extension's screens is taken and shown with the core's own parts, which are seams: `App\Filament\Forms\MoneyInput`, `App\Filament\Tables\MoneyColumn`, and `App\Filament\Infolists\MoneyEntry`.
 
@@ -241,7 +245,7 @@ An extension seeds through its own actions and into its own tables, as it writes
 
 ## 4. Settings → Extensions
 
-An admin sees every installed extension with its name, version, description, and whether it is active, and a link to its settings when it is active and has any. The page changes nothing. It says how an extension is turned on, and names any slug in the configuration that matches nothing installed. It also names an extension that could not start, one built for another DonorOS, and a directory under `extensions/` that could not be loaded, each with the reason.
+An admin sees every installed extension with its name, version, description, and whether it is active, and a link to its settings when it is active and has any. The page changes nothing. It says how an extension is turned on, and names any slug in the configuration that matches nothing installed. It also names an extension that could not start, one built for another DonorOS, and a directory under `extensions/` that could not be loaded, each with the reason, and it states the version of DonorOS that is running.
 
 ## 5. Outbound Webhooks
 

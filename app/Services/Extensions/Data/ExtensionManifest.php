@@ -71,6 +71,30 @@ final readonly class ExtensionManifest
     }
 
     /**
+     * The manifest of the package a file belongs to: the nearest
+     * `composer.json` above it, short of the application's own.
+     */
+    public static function containing(string $file, string $application): ?self
+    {
+        $application = rtrim($application, '/\\');
+        $directory = dirname($file);
+
+        for ($level = 0; $level < 5 && $directory !== $application && $directory !== dirname($directory); $level++) {
+            if (is_file($directory.'/composer.json')) {
+                try {
+                    return self::read($directory);
+                } catch (UnexpectedValueException) {
+                    return null;
+                }
+            }
+
+            $directory = dirname($directory);
+        }
+
+        return null;
+    }
+
+    /**
      * The file that holds a class, if one of the manifest's namespaces has it.
      */
     public function fileOf(string $class): ?string

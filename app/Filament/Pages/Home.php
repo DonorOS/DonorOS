@@ -157,8 +157,13 @@ final class Home extends Page
     {
         $widgets = [];
 
-        foreach (app(ExtensionRegistry::class)->implementing(ContributesToHome::class) as $extension) {
-            array_push($widgets, ...$extension->homeWidgets());
+        $added = app(ExtensionRegistry::class)->gather(
+            ContributesToHome::class,
+            fn (ContributesToHome $extension): array => $extension->homeWidgets(),
+        );
+
+        foreach ($added as $fromExtension) {
+            array_push($widgets, ...$fromExtension);
         }
 
         return $widgets;

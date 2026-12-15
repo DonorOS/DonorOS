@@ -80,7 +80,9 @@ it('names a slug in the environment that matches nothing installed', function ()
 it('says so when nothing is installed', function () {
     Livewire::test(Extensions::class)
         ->assertSee('No extensions are installed.')
-        ->assertSee('turned on in its environment');
+        ->assertSee('placed in a directory of its own under')
+        ->assertSee('turned on in the environment with')
+        ->assertDontSeeHtml('data-unloaded-extensions');
 });
 
 it('joins the Settings tabs', function () {

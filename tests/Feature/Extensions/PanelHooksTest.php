@@ -3,11 +3,14 @@
 declare(strict_types=1);
 
 use App\Enums\UserRole;
+use App\Filament\Pages\Extensions;
 use App\Filament\Pages\Home;
 use App\Filament\Resources\Constituents\Pages\ViewConstituent;
 use App\Models\Constituent;
 use App\Models\User;
 use App\Services\Extensions\ExtensionRegistry;
+use Filament\Facades\Filament;
+use Filament\Navigation\NavigationItem;
 use Livewire\Livewire;
 use Tests\Fixtures\Extensions\SampleExtension;
 
@@ -37,6 +40,19 @@ it('shows an extension\'s widget on Home to those the widget allows', function (
     'finance' => [UserRole::Finance, true],
     'viewer' => [UserRole::Viewer, false],
 ]);
+
+it('lists an extension\'s destination under Extensions, below the core\'s and above any other group', function () {
+    // As a plugin adds them, with the group of its own first.
+    Filament::getPanel('app')->navigationItems([
+        NavigationItem::make('Box office')->group('Events')->url('/box-office'),
+        NavigationItem::make('Seating chart')->group(Extensions::NAVIGATION_GROUP)->url('/seating-chart'),
+    ]);
+
+    $this->actingAs(User::factory()->create())
+        ->get('/')
+        ->assertOk()
+        ->assertSeeInOrder(['AI Connections', 'Settings', 'Extensions', 'Seating chart', 'Events', 'Box office']);
+});
 
 it('leaves Home as it was while the extension is disabled', function () {
     config(['donoros.extensions.enabled' => []]);

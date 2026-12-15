@@ -40,6 +40,15 @@ it('describes each service of the Compose stack', function (string $service) {
         ->and(selfHostingGuide())->toContain("| `{$service}` |");
 })->with(['postgres', 'migrate', 'app', 'worker', 'scheduler']);
 
+it('passes the settings of an extension of one\'s own to every container, when there are any', function () {
+    // One file, optional, shared by the four services through the anchor each merges.
+    expect(composeFile())->toContain("    env_file:\n        - path: .env.extensions\n          required: false\n")
+        ->and(substr_count(composeFile(), '<<: *donoros'."\n"))->toBe(4)
+        ->and(substr_count(composeFile(), 'env_file:'))->toBe(1)
+        ->and(selfHostingGuide())->toContain('a file named `.env.extensions` beside `.env`')
+        ->and((string) file_get_contents(dirname(__DIR__, 3).'/.gitignore'))->toContain("\n.env.extensions\n");
+});
+
 it('gives the worker the options the Compose stack runs it with', function (string $option) {
     expect(composeFile())->toContain("\"{$option}\"")
         ->and(selfHostingGuide())->toContain($option);

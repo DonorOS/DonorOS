@@ -7,17 +7,21 @@ namespace App\Providers\Filament;
 use App\Contracts\Extensions\ContributesToConstituentProfile;
 use App\Contracts\Extensions\ContributesToHome;
 use App\Contracts\Extensions\Data\ProfileSection;
+use App\Contracts\Extensions\DonorOSExtension;
 use App\Enums\Ability;
 use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
 use App\Filament\Avatars\InitialsAvatarProvider;
+use App\Filament\Pages\Extensions;
 use App\Filament\Search\WorkspaceSearchProvider;
 use App\Http\Controllers\DepositSummaryController;
 use App\Http\Controllers\ReceiptPdfController;
 use App\Http\Controllers\ReceiptRunPacketController;
 use App\Http\Middleware\Authenticate;
 use App\Http\Middleware\RedirectToSetup;
+use App\Services\Extensions\ExtensionProblems;
 use App\Services\Extensions\ExtensionRegistry;
+use Filament\Contracts\Plugin;
 use Filament\Enums\ThemeMode;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -184,6 +188,8 @@ final class AppPanelProvider extends PanelProvider
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->discoverClusters(in: app_path('Filament/Clusters'), for: 'App\Filament\Clusters')
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
+            // Where an extension lists a destination of its own: below the core's, and above any other group.
+            ->navigationGroups([Extensions::NAVIGATION_GROUP])
             ->middleware([
                 DisableBladeIconComponents::class,
                 EncryptCookies::class,
@@ -207,29 +213,35 @@ final class AppPanelProvider extends PanelProvider
 
     /**
      * Add what each enabled extension brings to the panel: its plugin, its
-     * Home widgets, and the components of its profile sections.
+     * Home widgets, and the components of its profile sections. One that
+     * throws is set aside, and the panel is built without it.
      */
     private function withExtensions(Panel $panel): Panel
     {
         $extensions = app(ExtensionRegistry::class);
+        $problems = app(ExtensionProblems::class);
 
-        foreach ($extensions->enabled() as $extension) {
-            $plugin = $extension->filamentPlugin();
+        $plugins = $extensions->gather(DonorOSExtension::class, fn (DonorOSExtension $extension): ?Plugin => $extension->filamentPlugin());
 
+        foreach ($plugins as $slug => $plugin) {
             if ($plugin !== null) {
-                $panel->plugin($plugin);
+                $problems->attempt($slug, fn () => $panel->plugin($plugin));
             }
         }
 
-        foreach ($extensions->implementing(ContributesToHome::class) as $extension) {
-            $panel->widgets($extension->homeWidgets());
+        $widgets = $extensions->gather(ContributesToHome::class, fn (ContributesToHome $extension): array => $extension->homeWidgets());
+
+        foreach ($widgets as $added) {
+            $panel->widgets($added);
         }
 
-        foreach ($extensions->implementing(ContributesToConstituentProfile::class) as $extension) {
-            $panel->livewireComponents(array_map(
-                fn (ProfileSection $section): string => $section->component,
-                $extension->profileSections(),
-            ));
+        $components = $extensions->gather(ContributesToConstituentProfile::class, fn (ContributesToConstituentProfile $extension): array => array_map(
+            fn (ProfileSection $section): string => $section->component,
+            $extension->profileSections(),
+        ));
+
+        foreach ($components as $added) {
+            $panel->livewireComponents($added);
         }
 
         return $panel;

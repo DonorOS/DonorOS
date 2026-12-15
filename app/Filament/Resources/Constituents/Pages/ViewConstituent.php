@@ -15,7 +15,6 @@ use App\Actions\Interactions\Data\InteractionData;
 use App\Actions\Interactions\LogInteractionAction;
 use App\Contracts\Extensions\ContributesToConstituentProfile;
 use App\Contracts\Extensions\Data\ProfileSection;
-use App\Contracts\Extensions\DonorOSExtension;
 use App\Enums\Ability;
 use App\Enums\AddressOwner;
 use App\Enums\AddressType;
@@ -414,14 +413,15 @@ final class ViewConstituent extends Page
     {
         $sections = [];
 
-        foreach (app(ExtensionRegistry::class)->implementing(ContributesToConstituentProfile::class) as $extension) {
-            if (! $extension instanceof DonorOSExtension) {
-                continue;
-            }
+        $added = app(ExtensionRegistry::class)->gather(
+            ContributesToConstituentProfile::class,
+            fn (ContributesToConstituentProfile $extension): array => $extension->profileSections(),
+        );
 
-            foreach ($extension->profileSections() as $section) {
+        foreach ($added as $slug => $fromExtension) {
+            foreach ($fromExtension as $section) {
                 if ($section->ability === null || Gate::allows($section->ability)) {
-                    $sections[$extension->slug().'-'.$section->key] = $section;
+                    $sections[$slug.'-'.$section->key] = $section;
                 }
             }
         }
@@ -438,8 +438,13 @@ final class ViewConstituent extends Page
     {
         $actions = [];
 
-        foreach (app(ExtensionRegistry::class)->implementing(ContributesToConstituentProfile::class) as $extension) {
-            array_push($actions, ...$extension->profileActions($this->constituent()));
+        $added = app(ExtensionRegistry::class)->gather(
+            ContributesToConstituentProfile::class,
+            fn (ContributesToConstituentProfile $extension): array => $extension->profileActions($this->constituent()),
+        );
+
+        foreach ($added as $fromExtension) {
+            array_push($actions, ...$fromExtension);
         }
 
         return $actions;

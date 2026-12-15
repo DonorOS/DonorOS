@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Enums\ExtensionRule;
 use App\Services\Extensions\Data\InspectionFinding;
 use App\Services\Extensions\ExtensionInspector;
+use App\Services\Extensions\ExtensionProblems;
 use App\Services\Extensions\ExtensionRegistry;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -15,7 +17,8 @@ use Illuminate\Contracts\Config\Repository;
 /**
  * Holds an extension's files against the rules of RFC 002: the seams it
  * may build on, the tables it may touch, and the tests it keeps. It reads
- * the files and runs none of them.
+ * the files and runs none of them, and adds what the application found
+ * when it loaded the extension.
  */
 #[Signature('donoros:extension:check
     {slug? : The extension to check. Left out, every extension under extensions/ is checked}
@@ -23,7 +26,7 @@ use Illuminate\Contracts\Config\Repository;
 #[Description('Check an extension against the rules every extension keeps')]
 final class CheckExtensionCommand extends Command
 {
-    public function handle(ExtensionInspector $inspector, Repository $config): int
+    public function handle(ExtensionInspector $inspector, ExtensionRegistry $registry, ExtensionProblems $problems, Repository $config): int
     {
         $root = rtrim((string) $config->get('donoros.extensions.path'), '/\\');
         $slug = $this->argument('slug');
@@ -41,7 +44,10 @@ final class CheckExtensionCommand extends Command
         $checked = [];
 
         foreach ($directories as $directory) {
-            $checked[basename($directory)] = $inspector->inspect($directory, $withTests);
+            $checked[basename($directory)] = [
+                ...$inspector->inspect($directory, $withTests),
+                ...$this->loading(basename($directory), $registry, $problems),
+            ];
         }
 
         $count = array_sum(array_map(count(...), $checked));
@@ -97,5 +103,34 @@ final class CheckExtensionCommand extends Command
         ));
 
         return self::FAILURE;
+    }
+
+    /**
+     * What the application found when it loaded the extension, which the
+     * files alone do not show.
+     *
+     * @return list<InspectionFinding>
+     */
+    private function loading(string $slug, ExtensionRegistry $registry, ExtensionProblems $problems): array
+    {
+        $reason = $problems->unloaded()[$slug]
+            ?? $problems->incompatibilities()[$slug]
+            ?? $problems->failures()[$slug]
+            ?? null;
+
+        if ($reason !== null) {
+            return [new InspectionFinding(ExtensionRule::Manifest, '.', null, "The application could not start the extension. {$reason}")];
+        }
+
+        if ($registry->find($slug) === null && preg_match(ExtensionRegistry::SLUG, $slug) === 1) {
+            return [new InspectionFinding(
+                ExtensionRule::Manifest,
+                '.',
+                null,
+                "No installed extension answers to [{$slug}]. The directory is named for the slug its extension class returns.",
+            )];
+        }
+
+        return [];
     }
 }

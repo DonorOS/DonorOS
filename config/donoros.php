@@ -5,6 +5,13 @@ declare(strict_types=1);
 return [
 
     /*
+     * The DonorOS this is. A build between releases carries the version
+     * it will be released as, marked -dev. An extension that names the
+     * DonorOS it was built for is held to it.
+     */
+    'version' => '1.2.0-dev',
+
+    /*
      * Extensions are installed with the application and do nothing until
      * they are named here. DONOROS_ENABLED_EXTENSIONS holds the slugs to
      * enable, separated by commas. Each extension has a directory of its

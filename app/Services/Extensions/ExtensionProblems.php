@@ -1,0 +1,146 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Extensions;
+
+use App\Exceptions\ExtensionFailedException;
+use Closure;
+use Illuminate\Container\Attributes\Singleton;
+use Illuminate\Support\Str;
+use Throwable;
+
+/**
+ * What has kept an extension from running since the application started:
+ * one that threw, one built for another DonorOS, and one that could not be
+ * loaded at all. Settings → Extensions shows each with its reason.
+ *
+ * An extension that threw or is incompatible is set aside: the registry no
+ * longer counts it as enabled, so nothing more is asked of it, and the
+ * core carries on (RFC 002, section 1).
+ */
+#[Singleton]
+final class ExtensionProblems
+{
+    /**
+     * @var array<string, string>
+     */
+    private array $failures = [];
+
+    /**
+     * @var array<string, string>
+     */
+    private array $incompatible = [];
+
+    /**
+     * @var array<string, string>
+     */
+    private array $unloadable = [];
+
+    /**
+     * Do an extension's work. If it throws, the exception is reported, the
+     * extension is set aside, and the fallback is returned.
+     *
+     * @template TResult
+     * @template TFallback
+     *
+     * @param  Closure(): TResult  $work
+     * @param  TFallback  $otherwise
+     * @return TResult|TFallback
+     */
+    public function attempt(string $slug, Closure $work, mixed $otherwise = null): mixed
+    {
+        try {
+            return $work();
+        } catch (Throwable $exception) {
+            $this->failed($slug, $exception);
+
+            return $otherwise;
+        }
+    }
+
+    /**
+     * An extension threw. Only its first failure is kept and reported.
+     */
+    public function failed(string $slug, Throwable $exception): void
+    {
+        if (isset($this->failures[$slug])) {
+            return;
+        }
+
+        $this->failures[$slug] = $this->reason($exception);
+
+        report(new ExtensionFailedException($slug, $exception));
+    }
+
+    /**
+     * An extension was built for a DonorOS this is not.
+     */
+    public function incompatible(string $slug, string $reason): void
+    {
+        $this->incompatible[$slug] = $reason;
+    }
+
+    /**
+     * Something installed as an extension could not be loaded.
+     *
+     * @param  string  $name  Its directory, or its provider where it has no directory of its own.
+     */
+    public function unloadable(string $name, Throwable|string $reason): void
+    {
+        $this->unloadable[$name] = $reason instanceof Throwable ? $this->reason($reason) : $reason;
+
+        if ($reason instanceof Throwable) {
+            report(new ExtensionFailedException($name, $reason));
+        }
+    }
+
+    /**
+     * Whether nothing more is asked of the extension.
+     */
+    public function hasSetAside(string $slug): bool
+    {
+        return isset($this->failures[$slug]) || isset($this->incompatible[$slug]);
+    }
+
+    /**
+     * Why each extension that threw was set aside, by slug.
+     *
+     * @return array<string, string>
+     */
+    public function failures(): array
+    {
+        return $this->failures;
+    }
+
+    /**
+     * Why each extension built for another DonorOS is not run, by slug.
+     *
+     * @return array<string, string>
+     */
+    public function incompatibilities(): array
+    {
+        return $this->incompatible;
+    }
+
+    /**
+     * Why each thing that could not be loaded was left out, by name.
+     *
+     * @return array<string, string>
+     */
+    public function unloaded(): array
+    {
+        return $this->unloadable;
+    }
+
+    /**
+     * What went wrong, short enough to show an admin. The whole exception
+     * is in the log.
+     */
+    private function reason(Throwable $exception): string
+    {
+        $message = trim($exception->getMessage());
+
+        return class_basename($exception).($message === '' ? '' : ': '.Str::limit($message, 240));
+    }
+}

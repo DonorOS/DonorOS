@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use App\Exceptions\ExtensionFailedException;
 use App\Services\Demo\DemoMode;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -28,6 +30,12 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
+        );
+
+        // An extension that cannot start fails again on every request. It
+        // is reported once a minute, not once a request.
+        $exceptions->throttle(
+            fn (ExtensionFailedException $exception): Limit => Limit::perMinute(1)->by("extension-failed:{$exception->slug}"),
         );
 
         // While a public demo's data is reset its tables are gone for a

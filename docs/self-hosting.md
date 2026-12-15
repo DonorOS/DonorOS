@@ -154,6 +154,26 @@ DONOROS_WEBHOOKS_REQUIRE_HTTPS=false
 
 The first admits private and loopback addresses. The second admits `http://` addresses, and is needed only if the receiver does not serve HTTPS. From inside a container, `localhost` is the container itself, so give a receiver on the same server by the server's network address.
 
+### An extension of your own
+
+An extension that is not part of DonorOS, such as one written for your organization, is a directory under `extensions/` named for its slug. Put it there, add the slug to `DONOROS_ENABLED_EXTENSIONS`, and build again:
+
+```sh
+docker compose up -d --build
+```
+
+No file that DonorOS ships is changed, so `git pull` never conflicts with it.
+
+If the extension reads settings of its own, put them in a file named `.env.extensions` beside `.env`, one `NAME=value` to a line. The stack passes that file to every container when it is there. A setting that DonorOS itself reads is still taken from `.env`.
+
+An extension runs with the access DonorOS has to your data, so install only one you trust. Check what it touches before you turn it on:
+
+```sh
+docker compose exec app php artisan donoros:extension:check <slug>
+```
+
+Settings, under Extensions, names an extension that could not be loaded, could not start, or was built for another version of DonorOS, each with the reason. An extension that fails is set aside and the rest of DonorOS carries on. The full error is in `docker compose logs app`.
+
 ## 6. AI connections
 
 Each person can connect the AI they already use, such as Claude or ChatGPT, to DonorOS. It reads and drafts as them, within their role, and never posts, receipts, or charges. [The AI connections guide](ai-connections.md) covers what it can do and how each person connects. This section covers what the server needs.

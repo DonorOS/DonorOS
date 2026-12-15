@@ -256,6 +256,7 @@ return [
     'App\Filament\Infolists\MoneyEntry' => [
     ],
     'App\Filament\Pages\Extensions' => [
+        'const NAVIGATION_GROUP',
         'getSubheading(): string',
         'getBreadcrumbs(): array',
         'static breadcrumbsTo(array $trail): array',
@@ -283,6 +284,7 @@ return [
         'isEnabled(string $slug): bool',
         'enabled(): array',
         'implementing(string $contract): array',
+        'gather(string $contract, Closure $ask): array',
         'missing(): array',
     ],
     'App\Services\Giving\Data\DonorRetention' => [
