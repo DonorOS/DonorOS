@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Proposed. The seams and the first official extension, Outbound Webhooks, implement it as written. |
+| Status | Proposed. The seams and the first official extension, Outbound Webhooks, implement it as written. Amended for DonorOS 1.2.0: see [Amendments](#amendments). |
 | Date | 2026-12-12 |
 | Scope | How work that does not belong in the core is added to DonorOS: the extension contract, discovery and enablement, the rules that protect the ledger, and the public seams an extension builds on |
 
@@ -12,10 +12,11 @@ The core of DonorOS covers what nearly every nonprofit needs to raise money: con
 
 The main choices:
 
-- An extension is a **Composer package** with a Laravel service provider. It is installed with the application and found by package discovery.
+- An extension is a **Composer package** with a Laravel service provider. It is installed with the application: by Composer, or by placing its directory under `extensions/`.
 - An installed extension does nothing until it is **enabled** in the environment, with `DONOROS_ENABLED_EXTENSIONS`. Enabling one is a change of configuration, not of code.
 - An extension **never writes to a core table**. It keeps its own data in tables named `ext_<slug>_*` and reaches core records only through the core's actions.
-- An extension builds on a small set of **public seams**: domain events, the extension contract and registry, panel hooks, payment gateway drivers, the core abilities, and the public demo contracts. Everything else in the application is internal and may change.
+- An extension builds on a small set of **public seams**: domain events, the extension contract and registry, panel hooks, payment gateway drivers, the core abilities, the read services, and the public demo contracts. Everything else in the application is internal and may change. The seams are one list in the code, and a check holds every extension to it.
+- An extension that fails to start **does not stop the core**. It is reported, set aside, and named in Settings.
 
 There is no marketplace and no installation from the browser. Settings lists what is installed and whether it is active, and nothing more.
 
@@ -45,14 +46,37 @@ An extension that adds to the Home page or to a constituent's profile also imple
 
 ### Discovery
 
-An extension's service provider extends `App\Providers\ExtensionServiceProvider` and is named in its `composer.json` under `extra.laravel.providers`, so Laravel finds it when the package is installed. The base provider does two things:
+An extension's service provider extends `App\Providers\ExtensionServiceProvider` and is named in its `composer.json` under `extra.laravel.providers`. The base provider does two things:
 
 1. It registers the extension with `App\Services\Extensions\ExtensionRegistry` whether or not it is enabled, so Settings can list it.
 2. It calls the extension's own `registerExtension()` and `bootExtension()` only when the extension is enabled. Routes, listeners, commands, and schedules are added there, so a disabled extension adds none.
 
-Official extensions are path packages. The root `composer.json` names `extensions/*` as a path repository and requires each one, so they are autoloaded and discovered like any other package.
+An extension is found in one of two ways, and behaves the same either way.
 
-An official extension keeps its tests in `extensions/<slug>/tests`. They run with the application's suite, on both databases, with the extension enabled. A test of the disabled state boots the application with `DONOROS_ENABLED_EXTENSIONS` empty.
+- **By Composer.** A package installed with Composer is found by Laravel's package discovery. Outbound Webhooks is a path package: the root `composer.json` names `extensions/*` as a path repository and requires it.
+- **By its directory.** A directory under `extensions/` that holds a `composer.json`, and that Composer has not installed, is found when the application starts. The core registers the namespaces under `autoload.psr-4` and the providers under `extra.laravel.providers`. No core file is edited: not the root `composer.json`, not `composer.lock`, not `phpunit.xml`. The directory is named for the extension's slug.
+
+A directory is the way to add an extension an organization writes for itself. Only a provider that extends `ExtensionServiceProvider` is registered from one, so nothing found this way runs before it is enabled. Composer does not install what such an extension requires, so one that needs a library of its own is installed with Composer instead.
+
+`php artisan make:extension <slug>` writes a new extension into `extensions/<slug>`: the package file, the extension class and its provider, a settings page, a first migration, and the tests below.
+
+An extension keeps its tests in `extensions/<slug>/tests`. They run with the application's suite, on both databases, with the extension enabled. A test of the disabled state boots the application with `DONOROS_ENABLED_EXTENSIONS` empty.
+
+### Compatibility
+
+An extension may say which DonorOS it was built for, in its `composer.json`:
+
+```json
+"extra": { "donoros": { "requires": "1.2" } }
+```
+
+It is compatible with that version and every later one of the same major version, which is as far as the seams are promised to hold. One that asks for a newer DonorOS, or for another major version, is listed in Settings with the reason and is not enabled. One that says nothing is taken to be compatible.
+
+### A failing extension
+
+An extension is code that the core did not write. If one throws while it is registered or booted, or while the panel asks for its plugin, widgets, or sections, the exception is reported, the extension is set aside for that run of the application, and the core carries on. Settings → Extensions names it and says why. A directory that cannot be loaded at all, because its package file is unreadable or its provider is not an extension's, is named there too.
+
+This protects the workspace from an extension that cannot start. It is not a sandbox: an enabled extension runs with the application's own access. See [What the guardrails are](#what-the-guardrails-are).
 
 ### Enablement
 
@@ -65,6 +89,7 @@ DONOROS_ENABLED_EXTENSIONS=webhooks
 - The registry decides from configuration alone. An extension cannot enable itself.
 - A slug that names no installed extension is ignored, and Settings says so.
 - A container image carries every official extension. A self-hosted installation turns one on by setting the variable and restarting, without building an image of its own.
+- An organization's own extension is mounted into the containers at `extensions/<slug>` from a Compose override file, and its settings are passed in an optional `.env.extensions` file. Neither changes a file DonorOS ships.
 
 ### Migrations
 
@@ -78,17 +103,27 @@ These rules are not negotiable. An extension that breaks one is not accepted as 
 2. **Core records change through core actions.** An extension that needs a gift recorded, reversed, or receipted calls the action in `App\Actions` that the workspace calls. The action applies every rule and raises the same events.
 3. **Extension tables are prefixed.** Every table an extension creates is named `ext_<slug>_*`. A migration in an extension touches only tables with its own prefix.
 4. **References do not bind the core.** An extension's table may refer to a core row by its id. A foreign key to a core table uses `cascade` or `set null`, so it never stops the core from removing a row.
-5. **Reading is allowed.** An extension may read core records through the models in `App\Models`. The columns it reads are the schema in [RFC 001](001-domain-schema.md), which changes only by amendment.
+5. **Reading is allowed.** An extension may read core records through the models in `App\Models`. The columns it reads are the schema in [RFC 001](001-domain-schema.md), which changes only by amendment. A figure that follows a giving rule, such as revenue, a donor's giving, or retention, is read from the [read services](#read-services), so that an extension's totals agree with the workspace's.
 6. **Money stays in integer cents**, with its currency, as in the core.
 7. **No card or bank account numbers**, and no gateway secrets, are stored, logged, or sent anywhere by an extension.
 
 PostgreSQL remains the last line of defense. The ledger triggers and check constraints of RFC 001 refuse a change to a posted gift or an unbalanced designation whoever attempts it, an extension included.
 
-Official extensions are held to rule 1 by a test that records every statement the extension runs and fails on a write to a table without its prefix.
+### What the guardrails are
+
+Three things hold an extension to these rules.
+
+- **The check.** `php artisan donoros:extension:check` reads an extension's files and reports each rule it can see broken: a class from the core that is not a seam, a table without the extension's prefix, a foreign key that would bind a core table, a file without strict types, a missing test. `--all` checks every directory under `extensions/`, and the application's own suite does the same, so an official extension and an organization's own are held to one standard.
+- **The tests.** Every extension keeps a test that records each statement it runs and fails on a write to a table without its prefix. `Tests\Fixtures\Extensions\RecordsWrites` is the recorder, and `make:extension` writes the test.
+- **The database.** On PostgreSQL the ledger's triggers and check constraints refuse a change to a posted gift or an unbalanced designation, whoever attempts it.
+
+None of these is a sandbox. The check reads source code and cannot see a class named in a string or a table named at run time. An extension is code the operator has chosen to run, with the application's access to the database. The guardrails make the right way the easy one and make a mistake visible. They do not make an untrusted extension safe to install.
 
 ## 3. Public seams
 
 A seam is stable within a major version of DonorOS. A minor version may add to one: a new event, a new key in a payload, a new optional hook. It does not remove or rename. Classes not listed here are internal.
+
+`App\Services\Extensions\PublicSeams` is this list in code. The check compares an extension's imports with it, and a test pins the public methods of every class on it, so that a seam cannot be renamed or removed by accident.
 
 ### Domain events
 
@@ -124,7 +159,7 @@ The rules:
 
 ### Extension contract and registry
 
-`DonorOSExtension`, `ExtensionServiceProvider`, and `ExtensionRegistry`, as described in section 1. The registry answers what is installed (`all()`), what is enabled (`enabled()`, `isEnabled()`), and which enabled extensions take part in a hook (`implementing()`).
+`DonorOSExtension`, `ExtensionServiceProvider`, and `ExtensionRegistry`, as described in section 1. The registry answers what is installed (`all()`), what is enabled (`enabled()`, `isEnabled()`), and which enabled extensions take part in a hook (`implementing()`). It also answers what was set aside: `failures()` for an extension that could not start, and `incompatible()` for one built for another DonorOS. Neither is enabled.
 
 ### Panel hooks
 
@@ -132,7 +167,7 @@ The workspace is one Filament panel. An enabled extension adds to it in four way
 
 | Hook | How | Notes |
 | --- | --- | --- |
-| Pages, resources, and routes | `filamentPlugin()` returns a Filament plugin, which the panel registers | A page or resource that adds a destination sets its navigation group to `Extensions`, so it is listed below the six core destinations |
+| Pages, resources, and routes | `filamentPlugin()` returns a Filament plugin, which the panel registers | A page or resource that adds a destination sets its navigation group to `Extensions`, so it is listed below the core destinations |
 | Settings pages | A page with a slug under `settings/extensions/<slug>` that uses `HasSettingsSubNavigation` | It keeps the Settings tabs above it, with Extensions selected. It is reached from Settings → Extensions through `settingsUrl()` and is not added to the sidebar |
 | Home | The extension implements `ContributesToHome` and names its widgets | Widgets are shown below the core's figures. Each decides who sees it with `canView()` |
 | Constituent profile | The extension implements `ContributesToConstituentProfile` and gives `ProfileSection`s and actions | A section is a Livewire component shown as a card in the profile's side column. An action joins the profile's More menu |
@@ -140,6 +175,33 @@ The workspace is one Filament panel. An enabled extension adds to it in four way
 An extension builds its screens from Filament's components, which need no build step. The workspace's surface tokens and `dos-*` utilities are available to its views. An official extension's views are compiled with the workspace theme. Any other extension that needs styles of its own registers a compiled stylesheet as a Filament asset.
 
 The page concerns in `App\Filament\Concerns` are part of this seam: `RequiresAbility`, `ReportsInvariantViolations`, and `HasSettingsSubNavigation`. So is `App\Filament\Pages\Extensions`, for the address of Settings → Extensions (`getUrl()`) and the breadcrumbs that lead to a page beneath it (`breadcrumbsTo()`). An extension reports a broken rule as the core does, by throwing `App\Exceptions\InvariantViolationException` from an action of its own.
+
+Money on an extension's screens is taken and shown with the core's own parts, which are seams: `App\Filament\Forms\MoneyInput`, `App\Filament\Tables\MoneyColumn`, and `App\Filament\Infolists\MoneyEntry`.
+
+An extension that serves a page to the public, such as a registration form, renders it in the `x-public.layout` component, puts its routes in the `throttle:public-pages` group, and adds `throttle:public-forms` to a form. The page works without JavaScript, as the core's public pages do.
+
+### Read services
+
+An extension reads these, and never writes through them. Each is a seam.
+
+| Service | What it answers |
+| --- | --- |
+| `App\Services\Giving\GivingSummaryService` | A constituent's or a household's giving: hard credit, soft credit, tax-deductible total, first and last gift |
+| `App\Services\Giving\RevenueService` | Revenue for a period, in total, by fund, and by campaign |
+| `App\Services\Giving\DonorRetentionService` | Donors kept, gained, and lost between two periods |
+| `App\Services\Giving\LybuntService` | Donors who gave in one period and not the next |
+| `App\Services\Giving\RecurringGivingService` | Monthly sustainers and what they give |
+| `App\Services\Giving\PledgeBalanceService` | What remains of a pledge |
+| `App\Services\Giving\Data\*` | The values those services return, and `Period` |
+| `App\Services\Organization\OrganizationSettingsService` | The organization's name, currency, and fiscal year |
+| `App\Services\Money\MoneyService` | Parsing and formatting an amount in integer cents |
+| `App\Services\Search\LiteralSearchService` | A `LIKE` condition that matches text as it was typed |
+
+They follow the giving rules of [RFC 001](001-domain-schema.md): revenue is posted hard credit, reversals net out, and soft credit is recognition that is never added to revenue.
+
+### Writing through actions
+
+`App\Actions` is how an extension changes a core record, as guardrail 2 requires. An action's class and its data classes may be imported. They are the workspace's own write path and change as the workspace does: a minor version may add an argument with a default, and does not remove an action an extension could be calling without a note in the changelog.
 
 ### Payment gateway drivers
 
@@ -177,7 +239,7 @@ An extension seeds through its own actions and into its own tables, as it writes
 
 ## 4. Settings → Extensions
 
-An admin sees every installed extension with its name, version, description, and whether it is active, and a link to its settings when it is active and has any. The page changes nothing. It says how an extension is turned on, and names any slug in the configuration that matches nothing installed.
+An admin sees every installed extension with its name, version, description, and whether it is active, and a link to its settings when it is active and has any. The page changes nothing. It says how an extension is turned on, and names any slug in the configuration that matches nothing installed. It also names an extension that could not start, one built for another DonorOS, and a directory under `extensions/` that could not be loaded, each with the reason.
 
 ## 5. Outbound Webhooks
 
@@ -269,8 +331,20 @@ With `webhooks` absent from `DONOROS_ENABLED_EXTENSIONS`, the extension register
 ## Deferred
 
 - A catalog of extensions, and installing one from the workspace.
-- A declaration of which DonorOS versions an extension supports.
 - A settings store for extensions. For now an extension keeps its settings in a table of its own.
 - Events for a change of address, household membership, pledge, or interaction.
 - Abilities defined by an extension and assigned to roles in the workspace.
+- Tools, prompts, and resources an extension adds to the MCP server of [RFC 003](003-mcp-byoai.md).
 - A public API for reading and writing records from outside the application. [RFC 003](003-mcp-byoai.md) answers it for AI clients only, through the Model Context Protocol.
+
+## Amendments
+
+Changes made to the design after it was implemented. The sections above describe it as amended.
+
+| Date | Change | Reason |
+| --- | --- | --- |
+| 2026-12-15 | An extension is also found by its directory under `extensions/`, without an entry in the root `composer.json`. `make:extension` writes one. | An organization, or an AI assistant working for it, builds a feature of its own without editing a file DonorOS ships, so an upgrade never conflicts with it. |
+| 2026-12-15 | The seams are one list in code, `PublicSeams`, enforced by `donoros:extension:check` and by the suite for every extension. The statement recorder is shared. | The boundary was a convention and one extension's own test. A rule that is checked for every extension is one a new extension cannot miss. |
+| 2026-12-15 | Added the read services, the money form parts, and the public page layout to the seams, and said how `App\Actions` may be used. | An extension that worked out giving totals from the models could disagree with the workspace. The actions were required by guardrail 2 and listed nowhere. |
+| 2026-12-15 | An extension that throws while starting is reported and set aside, and the core carries on. | One extension's mistake took every page of the workspace down with it. |
+| 2026-12-15 | An extension may declare the DonorOS it was built for. This leaves the deferred list. | An extension written against one version's seams should be refused in plain words by a version that does not have them. |
