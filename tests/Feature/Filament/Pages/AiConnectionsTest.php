@@ -104,16 +104,19 @@ it('shows the three tiers, with what is never offered to an AI', function (): vo
 it('creates a token and shows it once', function (): void {
     $user = User::factory()->role(UserRole::Development)->create();
 
+    // Passport stamps a token from the server's own clock, which a test cannot move.
+    $earliest = new DateTimeImmutable('+30 days');
     $page = aiConnectionsPage($user, 'safety')
         ->callAction('createToken', data: ['name' => 'Claude Code on my laptop', 'tier' => McpTier::Draft->value, 'lifetime' => McpTokenLifetime::Month->value])
         ->assertHasNoFormErrors()
         ->assertSee('Copy your token for Claude Code on my laptop');
+    $latest = new DateTimeImmutable('+30 days');
 
     $token = Passport::token()->newQuery()->sole();
 
     expect($token->user_id)->toBe($user->id)
         ->and($token->scopes)->toBe(['mcp:read', 'mcp:write'])
-        ->and($token->expires_at?->toDateString())->toBe('2027-01-13')
+        ->and($token->expires_at?->getTimestamp())->toBeBetween($earliest->getTimestamp(), $latest->getTimestamp())
         ->and($page->get('newToken'))->toBeString()->not->toBeEmpty();
 
     $page->call('forgetNewToken')
@@ -137,6 +140,8 @@ it('lists a person\'s apps and tokens, when each was last used, and disconnects 
         'id' => 'app-token', 'user_id' => $user->id, 'client_id' => $client->id, 'scopes' => ['mcp:read'], 'revoked' => false, 'expires_at' => now()->addHour(),
     ]);
     $personal = app(CreateMcpTokenAction::class)->handle($user, 'Cursor', McpTier::Read, McpTokenLifetime::Year);
+    // Passport stamps a token from the server's own clock, which a test cannot move, so the day it shows is set here.
+    Passport::token()->newQuery()->whereKey($personal->accessTokenId)->update(['expires_at' => '2027-12-14 10:00:00']);
     McpAuditLog::factory()->for($user)->create(['client_id' => $client->id, 'token_id' => $appToken->id, 'created_at' => now()->subHours(3)]);
     $someoneElse = app(CreateMcpTokenAction::class)->handle(User::factory()->create(), 'Not mine', McpTier::Read, McpTokenLifetime::Year);
 

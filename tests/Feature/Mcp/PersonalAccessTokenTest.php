@@ -22,21 +22,23 @@ function makeToken(User $user, McpTier $tier = McpTier::Read, McpTokenLifetime $
     return app(CreateMcpTokenAction::class)->handle($user, 'Claude Code on my laptop', $tier, $lifetime)->accessToken;
 }
 
-it('makes a token with the access and lifetime the person chose', function (McpTier $tier, array $scopes, McpTokenLifetime $lifetime): void {
-    $this->travelTo('2026-12-14 12:00:00');
+it('makes a token with the access and lifetime the person chose', function (McpTier $tier, array $scopes, McpTokenLifetime $lifetime, int $days): void {
     $user = User::factory()->create();
 
+    // Passport stamps a token from the server's own clock, which a test cannot move.
+    $earliest = new DateTimeImmutable("+{$days} days");
     makeToken($user, $tier, $lifetime);
+    $latest = new DateTimeImmutable("+{$days} days");
 
     $token = Token::query()->sole();
 
     expect($token->user_id)->toBe($user->id)
         ->and($token->name)->toBe('Claude Code on my laptop')
         ->and($token->scopes)->toBe($scopes)
-        ->and($token->expires_at->toDateString())->toBe($lifetime->expiresAt()->toDateString());
+        ->and($token->expires_at->getTimestamp())->toBeBetween($earliest->getTimestamp(), $latest->getTimestamp());
 })->with([
-    'read only, for 30 days' => [McpTier::Read, ['mcp:read'], McpTokenLifetime::Month],
-    'read and draft, for a year' => [McpTier::Draft, ['mcp:read', 'mcp:write'], McpTokenLifetime::Year],
+    'read only, for 30 days' => [McpTier::Read, ['mcp:read'], McpTokenLifetime::Month, 30],
+    'read and draft, for a year' => [McpTier::Draft, ['mcp:read', 'mcp:write'], McpTokenLifetime::Year, 365],
 ]);
 
 it('refuses drafting to a role that cannot draft', function (): void {
