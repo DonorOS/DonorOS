@@ -1,0 +1,34 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Models\User;
+use App\Services\Extensions\ExtensionRegistry;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
+use Tests\Fixtures\Extensions\BootsWithExtensionsDisabled;
+
+uses(BootsWithExtensionsDisabled::class);
+
+/*
+ * Installed and not enabled: the extension is listed, and does nothing.
+ */
+
+it('is found with DonorOS and left off', function () {
+    $registry = app(ExtensionRegistry::class);
+
+    expect($registry->find('{{ slug }}')?->name())->toBe({{ nameLiteral }})
+        ->and($registry->isEnabled('{{ slug }}'))->toBeFalse();
+});
+
+it('adds no route and no screen', function () {
+    organizationReadyForReceipts();
+
+    expect(collect(Route::getRoutes()->getRoutes())->filter(fn ($route) => str_contains($route->uri(), 'extensions/{{ slug }}')))->toBeEmpty();
+
+    $this->actingAs(User::factory()->create())->get('/settings/extensions/{{ slug }}')->assertNotFound();
+});
+
+it('keeps its tables, so that turning it on needs no further step', function () {
+    expect(Schema::hasTable('ext_{{ slug }}_entries'))->toBeTrue();
+});

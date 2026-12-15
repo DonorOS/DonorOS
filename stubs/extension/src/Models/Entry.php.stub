@@ -1,0 +1,39 @@
+<?php
+
+declare(strict_types=1);
+
+namespace {{ namespace }}\Models;
+
+use App\Models\Constituent;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Table;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/**
+ * A sample record of the extension's own: a note about a constituent.
+ * Replace it with what the extension keeps. Written only through the
+ * actions in `{{ namespace }}\Actions`.
+ *
+ * @property int $id
+ * @property int $constituent_id
+ * @property string $note
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ * @property-read Constituent $constituent
+ */
+#[Table('ext_{{ slug }}_entries')]
+#[Fillable(['constituent_id', 'note'])]
+final class Entry extends Model
+{
+    /**
+     * The constituent is read from the core, and never written to.
+     *
+     * @return BelongsTo<Constituent, $this>
+     */
+    public function constituent(): BelongsTo
+    {
+        return $this->belongsTo(Constituent::class);
+    }
+}

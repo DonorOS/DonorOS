@@ -1,0 +1,51 @@
+<?php
+
+declare(strict_types=1);
+
+namespace {{ namespace }}\Filament\Pages;
+
+use App\Enums\Ability;
+use App\Filament\Concerns\HasSettingsSubNavigation;
+use App\Filament\Concerns\RequiresAbility;
+use App\Filament\Pages\Extensions;
+use {{ namespace }}\Models\Entry;
+use Filament\Pages\Page;
+
+/**
+ * The extension's page under Settings → Extensions. It takes input, calls
+ * an action, and shows the result: the work itself belongs in an action.
+ */
+final class {{ class }}Settings extends Page
+{
+    use HasSettingsSubNavigation;
+    use RequiresAbility;
+
+    protected static ?string $title = {{ nameLiteral }};
+
+    protected static ?string $slug = 'settings/extensions/{{ slug }}';
+
+    protected static bool $shouldRegisterNavigation = false;
+
+    protected string $view = '{{ views }}::settings';
+
+    protected static function ability(): Ability
+    {
+        return Ability::ManageExtensions;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function getBreadcrumbs(): array
+    {
+        return Extensions::breadcrumbsTo(['#' => {{ nameLiteral }}]);
+    }
+
+    /**
+     * @return array{entries: int}
+     */
+    protected function getViewData(): array
+    {
+        return ['entries' => Entry::query()->count()];
+    }
+}

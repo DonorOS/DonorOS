@@ -1,0 +1,35 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    /**
+     * Run the migrations.
+     *
+     * A sample table. Every table the extension creates is named
+     * ext_{{ slug }}_*. A foreign key to a core table cascades or sets null,
+     * so that it never stops the core from removing a row.
+     */
+    public function up(): void
+    {
+        Schema::create('ext_{{ slug }}_entries', function (Blueprint $table) {
+            $table->id()->generatedAs();
+            $table->foreignId('constituent_id')->constrained('constituents')->cascadeOnDelete();
+            $table->string('note', 500);
+            $table->timestampsTz();
+        });
+    }
+
+    /**
+     * Reverse the migrations.
+     */
+    public function down(): void
+    {
+        Schema::dropIfExists('ext_{{ slug }}_entries');
+    }
+};

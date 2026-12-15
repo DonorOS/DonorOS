@@ -1,0 +1,24 @@
+{
+    "name": "{{ package }}",
+    "description": "{{ nameJson }} for DonorOS.",
+    "type": "library",
+    "version": "0.1.0",
+    "require": {
+        "php": "^8.4"
+    },
+    "autoload": {
+        "psr-4": {
+            "{{ namespaceJson }}\\": "src/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "{{ namespaceJson }}\\{{ class }}ServiceProvider"
+            ]
+        },
+        "donoros": {
+            "requires": "{{ donoros }}"
+        }
+    }
+}

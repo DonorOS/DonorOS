@@ -1,0 +1,37 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Exceptions\InvariantViolationException;
+use App\Models\Constituent;
+use {{ namespace }}\Actions\AddEntryAction;
+use {{ namespace }}\Models\Entry;
+
+/*
+ * The rules every extension is held to. Keep both tests, and add to the
+ * first whatever the extension learns to do.
+ */
+
+it('writes to no table but its own', function () {
+    // What the core does first is the core's own work.
+    $constituent = Constituent::factory()->create();
+
+    $written = expectWritesOnlyTo('ext_{{ slug }}_', function () use ($constituent): void {
+        // Everything the extension does.
+        app(AddEntryAction::class)->handle($constituent, 'Called to say thank you.');
+    });
+
+    expect($written)->toBe(['ext_{{ slug }}_entries'])
+        ->and(Entry::query()->sole()->note)->toBe('Called to say thank you.');
+});
+
+it('passes the check DonorOS runs on every extension', function () {
+    $this->artisan('donoros:extension:check {{ slug }}')->assertSuccessful();
+});
+
+it('refuses an entry without a note', function () {
+    expect(fn () => app(AddEntryAction::class)->handle(Constituent::factory()->create(), '  '))
+        ->toThrow(InvariantViolationException::class, 'An entry needs a note.');
+
+    expect(Entry::query()->count())->toBe(0);
+});

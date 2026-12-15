@@ -1,0 +1,49 @@
+<?php
+
+declare(strict_types=1);
+
+namespace {{ namespace }};
+
+use App\Contracts\Extensions\DonorOSExtension;
+use {{ namespace }}\Filament\Pages\{{ class }}Settings;
+use Filament\Contracts\Plugin;
+
+/**
+ * {{ name }}: what DonorOS lists under Settings → Extensions.
+ */
+final class {{ class }}Extension implements DonorOSExtension
+{
+    public const string SLUG = '{{ slug }}';
+
+    public const string VERSION = '0.1.0';
+
+    public function slug(): string
+    {
+        return self::SLUG;
+    }
+
+    public function name(): string
+    {
+        return {{ nameLiteral }};
+    }
+
+    public function version(): string
+    {
+        return self::VERSION;
+    }
+
+    public function description(): string
+    {
+        return 'Say in one sentence what this adds to DonorOS.';
+    }
+
+    public function settingsUrl(): string
+    {
+        return {{ class }}Settings::getUrl();
+    }
+
+    public function filamentPlugin(): Plugin
+    {
+        return new {{ class }}Plugin;
+    }
+}

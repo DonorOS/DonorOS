@@ -1,0 +1,34 @@
+<?php
+
+declare(strict_types=1);
+
+namespace {{ namespace }}\Actions;
+
+use App\Exceptions\InvariantViolationException;
+use App\Models\Constituent;
+use {{ namespace }}\Models\Entry;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Adds a sample entry for a constituent. It has the shape of every action:
+ * the rule is checked first, the work is one transaction, and the only
+ * table written to is the extension's own. To change a core record, such
+ * as a gift or a constituent, call the action in `App\Actions` that the
+ * workspace calls.
+ */
+final class AddEntryAction
+{
+    public function handle(Constituent $constituent, string $note): Entry
+    {
+        $note = trim($note);
+
+        if ($note === '') {
+            throw new InvariantViolationException('An entry needs a note.');
+        }
+
+        return DB::transaction(fn (): Entry => Entry::query()->create([
+            'constituent_id' => $constituent->id,
+            'note' => $note,
+        ]));
+    }
+}

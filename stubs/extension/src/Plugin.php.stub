@@ -1,0 +1,30 @@
+<?php
+
+declare(strict_types=1);
+
+namespace {{ namespace }};
+
+use {{ namespace }}\Filament\Pages\{{ class }}Settings;
+use Filament\Contracts\Plugin;
+use Filament\Panel;
+
+/**
+ * What the extension adds to the panel: its page under Settings →
+ * Extensions. Add each further page or resource here.
+ */
+final class {{ class }}Plugin implements Plugin
+{
+    public function getId(): string
+    {
+        return '{{ views }}';
+    }
+
+    public function register(Panel $panel): void
+    {
+        $panel->pages([
+            {{ class }}Settings::class,
+        ]);
+    }
+
+    public function boot(Panel $panel): void {}
+}

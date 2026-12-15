@@ -1,0 +1,38 @@
+# {{ name }}
+
+An extension for DonorOS. It lives in `extensions/{{ slug }}` and changes no file outside that directory.
+
+## Turn it on
+
+Add its slug to `DONOROS_ENABLED_EXTENSIONS` in `.env`:
+
+```ini
+DONOROS_ENABLED_EXTENSIONS={{ slug }}
+```
+
+Then create its table with `php artisan migrate`. With Docker Compose, run `docker compose up -d --build`, which does both. Its page is under Settings → Extensions.
+
+## What is here
+
+| Path | What it is |
+| --- | --- |
+| `composer.json` | The package: its namespace, its provider, and the DonorOS it was built for |
+| `src/{{ class }}Extension.php` | The name, version, and description that DonorOS lists |
+| `src/{{ class }}ServiceProvider.php` | Where views, routes, listeners, commands, and schedules are added |
+| `src/{{ class }}Plugin.php` | The pages added to the workspace |
+| `src/Filament/Pages` | The settings page |
+| `src/Actions`, `src/Models` | A sample action and record, to replace with your own |
+| `database/migrations` | The extension's tables, each named `ext_{{ slug }}_*` |
+| `resources/views` | Blade views, in the `{{ views }}` namespace |
+| `tests` | Its tests, which run with DonorOS's own |
+
+## Check your work
+
+```sh
+php artisan donoros:extension:check {{ slug }}
+vendor/bin/pest extensions/{{ slug }}/tests
+```
+
+The first reads the files and reports any rule that is broken. The second runs the tests with the extension enabled.
+
+`AGENTS.md` states the rules in short. `docs/building-extensions.md` explains them, and lists everything an extension may build on.

@@ -1,0 +1,9 @@
+<x-filament-panels::page>
+    <div class="dos-card flex max-w-3xl flex-col gap-2 p-5 text-sm">
+        <p class="text-ink font-medium">The extension is running.</p>
+        <p class="text-ink-soft">
+            This page is <span class="dos-code">resources/views/settings.blade.php</span> in the extension's directory.
+            Entries on file: <span class="tabular-nums">{{ number_format($entries) }}</span>.
+        </p>
+    </div>
+</x-filament-panels::page>

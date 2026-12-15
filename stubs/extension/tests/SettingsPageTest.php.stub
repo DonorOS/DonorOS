@@ -1,0 +1,47 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Enums\UserRole;
+use App\Filament\Pages\Extensions;
+use App\Models\Constituent;
+use App\Models\User;
+use {{ namespace }}\Actions\AddEntryAction;
+use Livewire\Livewire;
+
+/*
+ * The extension's page under Settings → Extensions.
+ */
+
+beforeEach(function () {
+    organizationReadyForReceipts();
+});
+
+it('is listed under Settings → Extensions as active, with a link to its page', function () {
+    $this->actingAs(User::factory()->create());
+
+    Livewire::test(Extensions::class)
+        ->assertOk()
+        ->assertSeeInOrder([{{ nameLiteral }}, '0.1.0', 'Active'])
+        ->assertSeeHtml('settings/extensions/{{ slug }}');
+});
+
+it('shows its page to those who may manage extensions, and to no one else', function (UserRole $role, int $status) {
+    $this->actingAs(User::factory()->role($role)->create())
+        ->get('/settings/extensions/{{ slug }}')
+        ->assertStatus($status);
+})->with([
+    'admin' => [UserRole::Admin, 200],
+    'development' => [UserRole::Development, 403],
+    'finance' => [UserRole::Finance, 403],
+    'viewer' => [UserRole::Viewer, 403],
+]);
+
+it('shows what is on file', function () {
+    app(AddEntryAction::class)->handle(Constituent::factory()->create(), 'Called to say thank you.');
+
+    $this->actingAs(User::factory()->create())
+        ->get('/settings/extensions/{{ slug }}')
+        ->assertOk()
+        ->assertSeeInOrder(['The extension is running.', 'Entries on file:', '1']);
+});

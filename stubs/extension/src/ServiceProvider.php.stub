@@ -1,0 +1,40 @@
+<?php
+
+declare(strict_types=1);
+
+namespace {{ namespace }};
+
+use App\Contracts\Extensions\DonorOSExtension;
+use App\Providers\ExtensionServiceProvider;
+
+/**
+ * Wires {{ name }} into DonorOS. Everything here but the migrations runs
+ * only while the extension is enabled.
+ */
+final class {{ class }}ServiceProvider extends ExtensionServiceProvider
+{
+    protected function makeExtension(): DonorOSExtension
+    {
+        return new {{ class }}Extension;
+    }
+
+    protected function migrations(): string
+    {
+        return __DIR__.'/../database/migrations';
+    }
+
+    /**
+     * Bind what the extension needs.
+     */
+    protected function registerExtension(): void {}
+
+    /**
+     * Add the extension's views, routes, listeners, commands, and
+     * schedules. To act when something happens in DonorOS, listen for one
+     * of the events in `App\Events` here.
+     */
+    protected function bootExtension(): void
+    {
+        $this->loadViewsFrom(__DIR__.'/../resources/views', '{{ views }}');
+    }
+}
