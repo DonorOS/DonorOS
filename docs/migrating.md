@@ -110,7 +110,7 @@ Each row is one person or one organization. A row that names two people, such as
 
 A constituent comes with a name, one email address, one phone number, one postal address, the opt-outs for email, mail, and calls, and whether they are deceased. An opt-out is never removed by an import.
 
-**One email address and one phone number are kept for a constituent.** When a record has more, the first is imported and the others are left behind. A second email or phone column of a file is matched to a field that is counted and not imported, and the import's page says how many constituents have more than one, so that you know what stayed in the other system.
+**One email address and one phone number are kept for a constituent.** When a record has more, the first is imported and the others are left behind. Of two email or phone columns in a file, the one whose header names it more plainly is imported, wherever it stands: `Email` before `Work Email`, and `Home Phone` before `Mobile`. The other is matched to a field that is counted and not imported, and the import's page says how many constituents have more than one, so that you know what stayed in the other system.
 
 ### Gifts
 

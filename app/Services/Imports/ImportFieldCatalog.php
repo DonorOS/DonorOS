@@ -87,7 +87,9 @@ final class ImportFieldCatalog
      * as a field's own key or label, so a file written with the keys needs
      * no matching. The headers a source says its system's own files use
      * are read before any of these. A second column of email addresses or
-     * of phone numbers is suggested as the field that counts them.
+     * of phone numbers is suggested as the field that counts them. Of two
+     * such columns, the one whose header names the field more plainly is
+     * the one imported, wherever it stands: Email before Work Email.
      *
      * @param  list<string>  $headers
      * @param  array<string, list<string>>  $presets  Headers by the key of the field each holds, as `ProvidesHeaderPresets` gives them.
@@ -95,6 +97,7 @@ final class ImportFieldCatalog
      */
     public function suggest(ImportType $type, array $headers, array $presets = []): array
     {
+        // The field each header may name, by the header as it is compared. A field's names come in the order they were added, the plainest first.
         $byAlias = [];
         $known = $this->keys($type);
 
@@ -115,12 +118,35 @@ final class ImportFieldCatalog
             $byAlias[$this->parser->key($field->label)] ??= $field->key;
         }
 
-        $mapping = [];
+        $plainness = array_flip(array_keys($byAlias));
+        $claims = [];
 
         foreach ($headers as $index => $header) {
-            $field = $byAlias[$this->parser->key($header)] ?? null;
+            $name = $this->parser->key($header);
 
-            if ($field !== null && in_array($field, $mapping, true)) {
+            if (isset($byAlias[$name])) {
+                $claims[$index] = ['field' => $byAlias[$name], 'plainness' => $plainness[$name]];
+            }
+        }
+
+        // The column a field with a counted overflow is imported from: the one whose header names it most plainly.
+        $imported = [];
+
+        foreach ($claims as $index => $claim) {
+            $field = $claim['field'];
+            $current = $imported[$field] ?? null;
+
+            if (in_array(self::OVERFLOW[$field] ?? null, $known, true) && ($current === null || $claim['plainness'] < $claims[$current]['plainness'])) {
+                $imported[$field] = $index;
+            }
+        }
+
+        $mapping = [];
+
+        foreach ($claims as $index => $claim) {
+            $field = $claim['field'];
+
+            if (in_array($field, $mapping, true) || ($imported[$field] ?? $index) !== $index) {
                 $field = in_array(self::OVERFLOW[$field] ?? null, $known, true) ? self::OVERFLOW[$field] : null;
             }
 
@@ -128,6 +154,8 @@ final class ImportFieldCatalog
                 $mapping[$index] = $field;
             }
         }
+
+        ksort($mapping);
 
         return $mapping;
     }

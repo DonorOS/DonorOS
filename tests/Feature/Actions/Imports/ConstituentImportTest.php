@@ -311,6 +311,25 @@ it('imports one email address and one phone number, and counts the constituents 
         ->and(app(ImportRunService::class)->moreContactDetailsCount(checkImport(ImportType::Gifts, "Donor ID,Amount,Date\nC-1,5,3/15/2024\n")))->toBe(0);
 });
 
+it('imports the email address and phone number whose column names them most plainly, wherever that column stands', function (string $headers, array $mapping) {
+    $run = runImport(checkImport(ImportType::Constituents, "{$headers}\nAda,Lovelace,ada@work.example,ada@example.org,617-555-0199,617-555-0100\n"));
+    $ada = Constituent::query()->sole();
+
+    expect($run->mapping)->toBe($mapping)
+        ->and($ada->emailAddresses()->pluck('email')->all())->toBe(['ada@example.org'])
+        ->and($ada->phoneNumbers()->sole()->number)->toBe('617-555-0100')
+        ->and(app(ImportRunService::class)->moreContactDetailsCount($run))->toBe(1);
+})->with([
+    'the plain column after the other' => [
+        'First Name,Last Name,Work Email,Email,Work Phone,Phone',
+        [0 => 'first_name', 1 => 'last_name', 2 => 'other_emails', 3 => 'email', 4 => 'other_phones', 5 => 'phone'],
+    ],
+    'the plain column after the other, in other words' => [
+        'First Name,Last Name,Work Email,Email Address,Mobile,Home Phone',
+        [0 => 'first_name', 1 => 'last_name', 2 => 'other_emails', 3 => 'email', 4 => 'other_phones', 5 => 'phone'],
+    ],
+]);
+
 it('treats a row that repeats an earlier row of the file as already on file', function () {
     $run = checkImport(ImportType::Constituents, <<<'CSV'
         First Name,Last Name,Email,Phone
