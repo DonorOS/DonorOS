@@ -32,6 +32,11 @@ final class GiftRowInterpreter
      */
     private ?array $campaigns = null;
 
+    /**
+     * @var array<string, true> The names, as they are compared, that more than one campaign goes by.
+     */
+    private array $sharedCampaignNames = [];
+
     public function __construct(
         private readonly ImportValueParser $parser,
         private readonly OrganizationSettingsService $settings,
@@ -76,6 +81,14 @@ final class GiftRowInterpreter
             $issues[] = 'The gift\'s legacy ID can be at most '.self::LEGACY_ID_LIMIT.' characters.';
         }
 
+        // A fund or campaign named by the ID it had before is found by that ID, when the check knows where the run's IDs are kept.
+        $fundLegacyId = $field('fund_legacy_id');
+        $campaignLegacyId = $field('campaign_legacy_id');
+
+        if (mb_strlen((string) $fundLegacyId) > self::LEGACY_ID_LIMIT || mb_strlen((string) $campaignLegacyId) > self::LEGACY_ID_LIMIT) {
+            $issues[] = 'A fund\'s or campaign\'s legacy ID can be at most '.self::LEGACY_ID_LIMIT.' characters.';
+        }
+
         return new ParsedRow([
             'constituent_legacy_id' => $field('constituent_legacy_id'),
             'email' => $email === null ? null : mb_strtolower($email),
@@ -86,8 +99,10 @@ final class GiftRowInterpreter
             'gift_date' => $this->date($field('gift_date'), $run, $issues),
             'payment_method' => $method?->value,
             'check_number' => $field('check_number'),
-            'fund_id' => $this->fund($field('fund'), $run, $issues),
-            'campaign_id' => $this->campaign($field('campaign'), $issues),
+            'fund_legacy_id' => $fundLegacyId,
+            'fund_id' => $fundLegacyId === null ? $this->fund($field('fund'), $run, $issues) : null,
+            'campaign_legacy_id' => $campaignLegacyId,
+            'campaign_id' => $campaignLegacyId === null ? $this->campaign($field('campaign'), $issues) : null,
             'memo' => $memo,
             'asset_description' => $method?->isNonCash() === true ? $description : null,
             'fair_market_value_cents' => $benefitCents,
@@ -224,11 +239,16 @@ final class GiftRowInterpreter
             return null;
         }
 
-        $this->campaigns ??= $this->index(Campaign::query()->orderByRaw('archived_at is not null')->orderBy('id')->get(['id', 'name', 'code'])->all(), ['name', 'code']);
-        $id = $this->campaigns[$this->parser->key($value)] ?? null;
+        $this->campaigns ??= $this->campaignIndex();
+        $key = $this->parser->key($value);
+        $id = $this->campaigns[$key] ?? null;
 
         if ($id === null) {
             $issues[] = "No campaign is named \"{$value}\". Add it under Campaigns & Funds, or correct the name.";
+        } elseif (isset($this->sharedCampaignNames[$key])) {
+            $issues[] = "More than one campaign is named \"{$value}\". Use the campaign's code or its legacy ID to say which.";
+
+            return null;
         }
 
         return $id;
@@ -250,6 +270,31 @@ final class GiftRowInterpreter
         }
 
         return $answer ?? false;
+    }
+
+    /**
+     * The id of each campaign under its name and its code. Campaigns may
+     * share a name, so the names that more than one campaign in use goes
+     * by, or more than one archived campaign where none is in use, are
+     * noted: a row that gives one is not guessed at.
+     *
+     * @return array<string, int>
+     */
+    private function campaignIndex(): array
+    {
+        $campaigns = Campaign::query()->orderByRaw('archived_at is not null')->orderBy('id')->get(['id', 'name', 'code', 'archived_at']);
+        $firstByName = [];
+
+        foreach ($campaigns as $campaign) {
+            $key = $this->parser->key($campaign->name);
+            $first = $firstByName[$key] ??= $campaign;
+
+            if ($first->isNot($campaign) && $first->isArchived() === $campaign->isArchived()) {
+                $this->sharedCampaignNames[$key] = true;
+            }
+        }
+
+        return $this->index($campaigns->all(), ['name', 'code']);
     }
 
     /**

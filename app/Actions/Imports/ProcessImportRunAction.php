@@ -37,6 +37,8 @@ final class ProcessImportRunAction
     private const int PROGRESS_EVERY = 25;
 
     public function __construct(
+        private readonly ImportFundRowAction $funds,
+        private readonly ImportCampaignRowAction $campaigns,
         private readonly ImportConstituentRowAction $constituents,
         private readonly ImportGiftRowAction $gifts,
     ) {}
@@ -131,15 +133,20 @@ final class ProcessImportRunAction
                     return;
                 }
 
-                $outcome = $run->type === ImportType::Constituents
-                    ? $this->constituents->handle($run, $row)
-                    : $this->gifts->handle($run, $row);
+                $outcome = match ($run->type) {
+                    ImportType::Funds => $this->funds->handle($run, $row),
+                    ImportType::Campaigns => $this->campaigns->handle($run, $row),
+                    ImportType::Constituents => $this->constituents->handle($run, $row),
+                    ImportType::Gifts => $this->gifts->handle($run, $row),
+                };
 
                 $row->forceFill([
                     'status' => $outcome->status,
                     'message' => $outcome->message,
                     'constituent_id' => $outcome->constituentId ?? $row->constituent_id,
                     'gift_id' => $outcome->giftId,
+                    'fund_id' => $outcome->fundId,
+                    'campaign_id' => $outcome->campaignId,
                 ])->save();
             });
         } catch (InvariantViolationException $exception) {
@@ -162,7 +169,7 @@ final class ProcessImportRunAction
         ImportRunRow::query()
             ->whereKey($row->getKey())
             ->whereIn('status', ImportRowStatus::importableValues())
-            ->update(['status' => $outcome->status->value, 'message' => $outcome->message, 'gift_id' => null]);
+            ->update(['status' => $outcome->status->value, 'message' => $outcome->message, 'gift_id' => null, 'fund_id' => null, 'campaign_id' => null]);
     }
 
     /**

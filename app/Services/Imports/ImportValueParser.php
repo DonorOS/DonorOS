@@ -26,6 +26,10 @@ final class ImportValueParser
 
     private const array NO = ['no', 'n', 'false', 'f', '0', 'off', 'unchecked'];
 
+    private const array OUT_OF_USE = ['archived', 'inactive', 'closed', 'retired', 'ended', 'discontinued'];
+
+    private const array IN_USE = ['active', 'open', 'current', 'inuse'];
+
     private const array PAYMENT_METHODS = [
         'check' => PaymentMethod::Check, 'cheque' => PaymentMethod::Check, 'ck' => PaymentMethod::Check, 'chk' => PaymentMethod::Check,
         'personalcheck' => PaymentMethod::Check, 'businesscheck' => PaymentMethod::Check, 'moneyorder' => PaymentMethod::Check,
@@ -147,6 +151,39 @@ final class ImportValueParser
             in_array($value, self::NO, true) => false,
             default => null,
         };
+    }
+
+    /**
+     * Whether a fund or a campaign is out of use, from a column that says
+     * it is archived, a column that says it is in use, or both. Either may
+     * hold yes or no, or a word such as "inactive". Blank says nothing.
+     *
+     * @param  list<string>  $issues
+     */
+    public function archived(?string $archived, ?string $active, array &$issues): bool
+    {
+        $isArchived = false;
+
+        foreach ([[$archived, true, 'Archived'], [$active, false, 'In use']] as [$value, $yesMeansArchived, $label]) {
+            if ($value === null) {
+                continue;
+            }
+
+            $answer = match (true) {
+                in_array($this->key($value), self::OUT_OF_USE, true) => true,
+                in_array($this->key($value), self::IN_USE, true) => false,
+                $this->boolean($value) !== null => $this->boolean($value) === $yesMeansArchived,
+                default => null,
+            };
+
+            if ($answer === null) {
+                $issues[] = "\"{$value}\" under {$label} is not yes or no.";
+            }
+
+            $isArchived = $isArchived || $answer === true;
+        }
+
+        return $isArchived;
     }
 
     public function paymentMethod(string $value): ?PaymentMethod

@@ -90,10 +90,11 @@ Use the services in `App\Services\Giving` and `App\Services\Receipts`. They foll
 ## Imports
 
 - **Three stages.** `StartImportAction` stages a CSV file's rows in `import_run_rows`. `CheckImportRunAction` reads every row and writes to no record. `ProcessImportRunAction` imports the rows that passed, after a person has seen the findings and confirmed. The check and the import run on the queue in short jobs: each takes a slice of rows and queues the next.
-- **Through the actions.** A row becomes a constituent or a gift through the same actions the workspace uses, in a transaction of its own that also saves what became of the row, so a row is imported once. A row a rule refuses is marked with the rule's own words, and the rows after it are still imported.
+- **Through the actions.** A row becomes a fund, a campaign, a constituent, or a gift through the same actions the workspace uses, in a transaction of its own that also saves what became of the row, so a row is imported once. A row a rule refuses is marked with the rule's own words, and the rows after it are still imported.
 - **Reading values.** Read a cell with `ImportValueParser`: amounts to integer cents without floats, and dates in the order the run was told. A value that cannot be read with certainty is an issue for that row, never a guess.
 - **Fields.** `ImportFieldCatalog` lists the fields a column can hold and the headers that suggest each. Add a header variation there.
 - **Matching.** `ImportMatcher` decides whether a row is already on file. A legacy identifier is kept as an external reference under the run's `reference_source`: `legacy_import` for an uploaded file, and `legacy_import:<key>` for another system, so the same number from two systems names two records. Keep one through `KeepLegacyIdAction`. A row whose identifier is on file is never imported twice, and a row taken for a record on file leaves its identifier with that record.
+- **Funds and campaigns.** `FundAndCampaignMatcher` finds the fund or campaign a row describes by its legacy ID, then its code, then its name. One on file is used as it is and keeps the row's ID. Campaigns may share a name: a name that more than one has is an issue, never a choice. A gift row names its fund and campaign by legacy ID or by name, and each is found again when the row is imported.
 - **Kept and not kept.** The run and its rows stay as the history of the import. The uploaded file is not stored.
 
 ## Extensions

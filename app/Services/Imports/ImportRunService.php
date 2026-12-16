@@ -68,7 +68,7 @@ final class ImportRunService
     }
 
     /**
-     * What a row is about: the name it gives, or its amount and date.
+     * What a row is about: the name it gives, or a gift's amount and date.
      */
     public function summary(ImportRun $run, ImportRunRow $row): string
     {
@@ -78,6 +78,10 @@ final class ImportRunService
             $name = trim((string) ($values['organization_name'] ?? (($values['first_name'] ?? '').' '.($values['last_name'] ?? ''))));
 
             return $name === '' ? $this->firstCells($row) : $name;
+        }
+
+        if ($run->type === ImportType::Funds || $run->type === ImportType::Campaigns) {
+            return is_string($values['name'] ?? null) ? $values['name'] : $this->firstCells($row);
         }
 
         if (! is_int($values['amount_cents'] ?? null) || ! is_string($values['gift_date'] ?? null)) {

@@ -106,8 +106,15 @@
                                     <h2 class="font-display text-ink text-lg font-semibold tracking-tight">
                                         {{ number_format($run->match_count) }} {{ $run->match_count === 1 ? 'row is' : 'rows are' }} already on file
                                     </h2>
-                                    <p class="text-ink-soft">Choose what happens to {{ $run->match_count === 1 ? 'it' : 'them' }}. A legacy ID that is on file is never imported twice.</p>
-                                    {{ $this->policyForm }}
+                                    @if ($hasChoice)
+                                        <p class="text-ink-soft">Choose what happens to {{ $run->match_count === 1 ? 'it' : 'them' }}. A legacy ID that is on file is never imported twice.</p>
+                                        {{ $this->policyForm }}
+                                    @else
+                                        <p class="text-ink-soft" data-import-used-as-is>
+                                            A {{ $run->type->noun() }} on file is used as it is, and nothing about it is changed.
+                                            It keeps the legacy ID its row gives, so that gifts which name the ID find it.
+                                        </p>
+                                    @endif
                                 </div>
                             @else
                                 <h2 class="font-display text-ink text-lg font-semibold tracking-tight">Ready to import</h2>

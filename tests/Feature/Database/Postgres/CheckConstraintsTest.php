@@ -17,6 +17,7 @@ use App\Models\GiftBatch;
 use App\Models\GiftDesignation;
 use App\Models\GivingPage;
 use App\Models\Household;
+use App\Models\ImportRun;
 use App\Models\Interaction;
 use App\Models\OrganizationSetting;
 use App\Models\PaymentWebhookEvent;
@@ -41,6 +42,8 @@ it('refuses a row that breaks a rule of the schema', function (string $constrain
     'a giving page at an address that ends in a hyphen' => ['giving_pages_slug_format', fn () => GivingPage::factory()->create(['slug' => 'spring-'])],
     'a default giving page that is a draft' => ['giving_pages_default_is_public', fn () => GivingPage::factory()->unpublished()->create(['is_default' => true])],
     'a default giving page that is archived' => ['giving_pages_default_is_public', fn () => GivingPage::factory()->create(['is_default' => true, 'archived_at' => now()])],
+    'an import of a kind that is not one' => ['import_runs_type_known', fn () => DB::table('import_runs')->where('id', ImportRun::factory()->create()->id)->update(['type' => 'pledges'])],
+    'an import at a stage that is not one' => ['import_runs_status_known', fn () => DB::table('import_runs')->where('id', ImportRun::factory()->create()->id)->update(['status' => 'paused'])],
     'a match key of a kind that is not one' => ['constituent_match_keys_kind_known', fn () => DB::table('constituent_match_keys')->insert(['constituent_id' => Constituent::factory()->create()->id, 'kind' => 'nickname', 'key' => 'lena'])],
     'a pair set aside with the higher id first' => ['duplicate_dismissals_ordered', function () {
         [$first, $second] = [Constituent::factory()->create(), Constituent::factory()->create()];

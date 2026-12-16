@@ -107,10 +107,16 @@ final class StartImportAction
      */
     private function options(CsvFile $file, array $mapping): array
     {
-        $dateColumn = array_search('gift_date', $mapping, true);
-        $dateOrder = $dateColumn === false
-            ? null
-            : $this->parser->dateOrder(array_map(fn (array $cells): string => $cells[$dateColumn] ?? '', $file->rows));
+        $dateColumns = array_keys(array_intersect($mapping, ['gift_date', 'starts_on', 'ends_on']));
+        $dates = [];
+
+        foreach ($file->rows as $cells) {
+            foreach ($dateColumns as $column) {
+                $dates[] = $cells[$column] ?? '';
+            }
+        }
+
+        $dateOrder = $this->parser->dateOrder($dates);
 
         return (new ImportOptionsData(dateOrder: $dateOrder ?? ImportDateOrder::MonthFirst))->toArray();
     }

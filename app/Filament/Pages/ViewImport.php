@@ -16,6 +16,8 @@ use App\Enums\ImportRunStatus;
 use App\Enums\ImportType;
 use App\Enums\PaymentMethod;
 use App\Exceptions\InvariantViolationException;
+use App\Filament\Clusters\CampaignsAndFunds\Resources\Campaigns\CampaignResource;
+use App\Filament\Clusters\CampaignsAndFunds\Resources\Funds\FundResource;
 use App\Filament\Concerns\HasSettingsSubNavigation;
 use App\Filament\Concerns\ReportsInvariantViolations;
 use App\Filament\Concerns\RequiresAbility;
@@ -138,6 +140,7 @@ final class ViewImport extends Page implements HasTable
         $run = $this->run();
         $fields = app(ImportFieldCatalog::class)->options($run->type);
         $samples = $run->status === ImportRunStatus::Mapping ? app(ImportRunService::class)->samples($run) : [];
+        $isGifts = $run->type === ImportType::Gifts;
 
         return $schema
             ->statePath('data')
@@ -152,9 +155,9 @@ final class ViewImport extends Page implements HasTable
                             ->placeholder('Ignore this column')
                             ->helperText(($samples[$column] ?? []) === [] ? 'Every row leaves this column blank.' : implode(' · ', $samples[$column])))
                         ->all()),
-                Section::make('Where a row leaves a blank')
-                    ->description('What a gift takes when its row does not say.')
-                    ->visible($run->type === ImportType::Gifts)
+                Section::make($isGifts ? 'Where a row leaves a blank' : 'How the file writes dates')
+                    ->description($isGifts ? 'What a gift takes when its row does not say.' : null)
+                    ->visible($isGifts || $run->type === ImportType::Campaigns)
                     ->schema([
                         Select::make('date_order')
                             ->label('Dates are written')
@@ -164,15 +167,18 @@ final class ViewImport extends Page implements HasTable
                             ->required(),
                         Select::make('default_fund_id')
                             ->label('Fund')
+                            ->visible($isGifts)
                             ->options(fn (): array => Fund::query()->active()->orderBy('name')->pluck('name', 'id')->all())
                             ->placeholder('The organization\'s default fund'),
                         Select::make('default_payment_method')
                             ->label('Payment method')
+                            ->visible($isGifts)
                             ->options(PaymentMethod::class)
                             ->selectablePlaceholder(false)
                             ->required(),
                         Toggle::make('mark_acknowledged')
                             ->label('These gifts were acknowledged before they were imported')
+                            ->visible($isGifts)
                             ->helperText('They ask for no receipt and stay out of the unacknowledged list. A column matched to Already acknowledged decides for the rows it fills in.'),
                     ]),
             ]);
@@ -196,18 +202,25 @@ final class ViewImport extends Page implements HasTable
     public function table(Table $table): Table
     {
         return $table
-            ->query(fn (): Builder => ImportRunRow::query()->where('import_run_id', $this->runId))
+            ->query(fn (): Builder => ImportRunRow::query()->where('import_run_id', $this->runId)->with(['fund', 'campaign']))
             ->columns([
                 TextColumn::make('row_number')
                     ->label('Row')
                     ->numeric()
                     ->sortable(),
                 TextColumn::make('summary')
-                    ->label(fn (): string => $this->run()->type === ImportType::Gifts ? 'Gift' : 'Name')
+                    ->label(fn (): string => match ($this->run()->type) {
+                        ImportType::Gifts => 'Gift',
+                        ImportType::Funds => 'Fund',
+                        ImportType::Campaigns => 'Campaign',
+                        ImportType::Constituents => 'Name',
+                    })
                     ->state(fn (ImportRunRow $record, ImportRunService $imports): string => $imports->summary($this->run(), $record))
                     ->url(fn (ImportRunRow $record): ?string => match (true) {
                         ! $record->status->isImported() => null,
                         $record->gift_id !== null => GiftResource::getUrl('view', ['record' => $record->gift_id]),
+                        $record->fund !== null => FundResource::getGlobalSearchResultUrl($record->fund),
+                        $record->campaign !== null => CampaignResource::getGlobalSearchResultUrl($record->campaign),
                         $record->constituent_id !== null => ConstituentResource::getUrl('view', ['record' => $record->constituent_id]),
                         default => null,
                     }),
@@ -357,6 +370,7 @@ final class ViewImport extends Page implements HasTable
             'noun' => $run->type->noun(2),
             'figures' => $this->figures($run),
             'acknowledgedCount' => $run->status === ImportRunStatus::Ready ? $imports->acknowledgedCount($run) : 0,
+            'hasChoice' => count(DuplicatePolicy::for($run->type)) > 1,
             'hasRows' => in_array($run->status, [ImportRunStatus::Ready, ImportRunStatus::Importing, ImportRunStatus::Finished, ImportRunStatus::Failed], true),
         ];
     }
@@ -375,7 +389,9 @@ final class ViewImport extends Page implements HasTable
         if ($run->status === ImportRunStatus::Ready) {
             return [
                 $figure('New', $run->new_count, "New {$noun} to create."),
-                $figure('Already on file', $run->match_count, 'Rows that match a record you have. You choose what happens to them.'),
+                $figure('Already on file', $run->match_count, count(DuplicatePolicy::for($run->type)) > 1
+                    ? 'Rows that match a record you have. You choose what happens to them.'
+                    : 'Rows that match a record you have, which is used as it is.'),
                 $figure('Need attention', $run->issue_count, 'Rows with a problem. They are left out, and listed below with the reason.'),
             ];
         }

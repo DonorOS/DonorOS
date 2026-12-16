@@ -12,6 +12,9 @@ use App\Services\Imports\Data\ImportField;
  * The fields each kind of import reads, and the column headers each field
  * is commonly found under. A header is compared without its case, spaces,
  * or punctuation, so "First Name", "first_name", and "FirstName" are one.
+ *
+ * A field's key is what another system names a value by when it hands rows
+ * over. Within a major version a key is not renamed or removed.
  */
 final class ImportFieldCatalog
 {
@@ -30,9 +33,21 @@ final class ImportFieldCatalog
     public function fields(ImportType $type): array
     {
         return $this->fields[$type->value] ??= match ($type) {
+            ImportType::Funds => $this->fundFields(),
+            ImportType::Campaigns => $this->campaignFields(),
             ImportType::Constituents => $this->constituentFields(),
             ImportType::Gifts => $this->giftFields(),
         };
+    }
+
+    /**
+     * The keys of the fields a kind of import reads.
+     *
+     * @return list<string>
+     */
+    public function keys(ImportType $type): array
+    {
+        return array_column($this->fields($type), 'key');
     }
 
     /**
@@ -47,7 +62,10 @@ final class ImportFieldCatalog
 
     /**
      * The field each column most likely holds, by the column's position. A
-     * column no field claims is left out, and no field is given twice.
+     * column no field claims is left out, and no field is given twice. A
+     * header is read as the name a field commonly goes by, and failing that
+     * as a field's own key or label, so a file written with the keys needs
+     * no matching.
      *
      * @param  list<string>  $headers
      * @return array<int, string>
@@ -60,6 +78,11 @@ final class ImportFieldCatalog
             foreach ($field->aliases as $alias) {
                 $byAlias[$this->parser->key($alias)] ??= $field->key;
             }
+        }
+
+        foreach ($this->fields($type) as $field) {
+            $byAlias[$this->parser->key($field->key)] ??= $field->key;
+            $byAlias[$this->parser->key($field->label)] ??= $field->key;
         }
 
         $mapping = [];
@@ -102,6 +125,14 @@ final class ImportFieldCatalog
 
         $has = fn (string ...$fields): bool => array_intersect($fields, $mapping) !== [];
 
+        if ($type === ImportType::Funds && ! $has('name')) {
+            throw new InvariantViolationException('Match a column to the fund\'s name.');
+        }
+
+        if ($type === ImportType::Campaigns && ! $has('name')) {
+            throw new InvariantViolationException('Match a column to the campaign\'s name.');
+        }
+
         if ($type === ImportType::Constituents && ! $has('first_name', 'last_name', 'full_name', 'organization_name')) {
             throw new InvariantViolationException('Match a column to a name: first name, last name, full name, or organization name.');
         }
@@ -117,6 +148,58 @@ final class ImportFieldCatalog
         if ($type === ImportType::Gifts && ! $has('constituent_legacy_id', 'email')) {
             throw new InvariantViolationException('Match a column that says who gave: the constituent\'s legacy ID, or their email address.');
         }
+    }
+
+    /**
+     * @return list<ImportField>
+     */
+    private function fundFields(): array
+    {
+        return [
+            new ImportField('legacy_id', 'Legacy ID', ['id', 'legacy id', 'fund id', 'fund number', 'fund no', 'record id', 'external id', 'old id']),
+            new ImportField('name', 'Name', ['name', 'fund', 'fund name', 'title']),
+            new ImportField('code', 'Code', ['code', 'fund code', 'short code', 'abbreviation']),
+            new ImportField('gl_code', 'GL code', [
+                'gl code', 'gl', 'gl account', 'gl number', 'general ledger', 'account', 'account code', 'account number',
+            ]),
+            new ImportField('restriction', 'Restricted or unrestricted', ['restriction', 'restricted', 'restriction type', 'fund type', 'type']),
+            new ImportField('description', 'Description', ['description', 'purpose', 'notes', 'note']),
+            ...$this->inUseFields(),
+        ];
+    }
+
+    /**
+     * @return list<ImportField>
+     */
+    private function campaignFields(): array
+    {
+        return [
+            new ImportField('legacy_id', 'Legacy ID', [
+                'id', 'legacy id', 'campaign id', 'campaign number', 'campaign no', 'appeal id', 'appeal number', 'record id', 'external id', 'old id',
+            ]),
+            new ImportField('name', 'Name', ['name', 'campaign', 'campaign name', 'appeal', 'appeal name', 'title']),
+            new ImportField('code', 'Code', ['code', 'campaign code', 'appeal code', 'short code']),
+            new ImportField('parent_legacy_id', 'Part of: the campaign\'s legacy ID', ['parent id', 'parent campaign id', 'parent legacy id']),
+            new ImportField('parent', 'Part of: the campaign\'s name or code', ['parent', 'parent campaign', 'parent name', 'part of']),
+            new ImportField('starts_on', 'Starts', ['start', 'start date', 'starts', 'starts on', 'begin date', 'begins']),
+            new ImportField('ends_on', 'Ends', ['end', 'end date', 'ends', 'ends on', 'finish date']),
+            new ImportField('goal', 'Goal', ['goal', 'goal amount', 'target', 'target amount']),
+            new ImportField('description', 'Description', ['description', 'notes', 'note']),
+            ...$this->inUseFields(),
+        ];
+    }
+
+    /**
+     * Whether a fund or campaign is still in use, said either way round.
+     *
+     * @return list<ImportField>
+     */
+    private function inUseFields(): array
+    {
+        return [
+            new ImportField('archived', 'Archived', ['archived', 'is archived', 'inactive', 'is inactive', 'closed', 'retired']),
+            new ImportField('active', 'In use', ['active', 'is active', 'in use', 'status']),
+        ];
     }
 
     /**
@@ -191,7 +274,11 @@ final class ImportFieldCatalog
                 'check reference number',
             ]),
             new ImportField('fund', 'Fund', ['fund', 'fund name', 'fund code', 'gl code', 'gl', 'gl account', 'general ledger', 'designation']),
+            new ImportField('fund_legacy_id', 'Fund\'s legacy ID', ['fund id', 'fund number', 'fund no', 'fund legacy id']),
             new ImportField('campaign', 'Campaign', ['campaign', 'campaign name', 'campaign code', 'appeal', 'appeal name', 'appeal code']),
+            new ImportField('campaign_legacy_id', 'Campaign\'s legacy ID', [
+                'campaign id', 'campaign number', 'campaign no', 'appeal id', 'appeal number', 'campaign legacy id',
+            ]),
             new ImportField('memo', 'Memo', ['memo', 'note', 'notes', 'comment', 'comments', 'gift note', 'gift notes']),
             new ImportField('asset_description', 'Description of a non-cash gift', [
                 'description', 'gift description', 'asset description', 'item', 'item description', 'in kind description',

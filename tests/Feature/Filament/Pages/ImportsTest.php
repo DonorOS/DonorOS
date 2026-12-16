@@ -11,6 +11,7 @@ use App\Enums\ImportRunStatus;
 use App\Enums\ImportType;
 use App\Enums\PaymentMethod;
 use App\Enums\UserRole;
+use App\Filament\Clusters\CampaignsAndFunds\Resources\Funds\FundResource;
 use App\Filament\Pages\Imports;
 use App\Filament\Pages\ViewImport;
 use App\Models\Constituent;
@@ -77,6 +78,17 @@ describe('the history', function () {
             ->assertSee('Nothing has been imported yet');
     });
 
+    it('takes a file of funds or of campaigns as it takes one of people', function (ImportType $type, string $csv, array $mapping) {
+        Livewire::actingAs($this->admin)->test(Imports::class)
+            ->callAction('newImport', data: ['type' => $type->value, 'file' => UploadedFile::fake()->createWithContent('export.csv', $csv)])
+            ->assertHasNoActionErrors();
+
+        expect(ImportRun::query()->sole()->only(['type', 'status', 'mapping']))->toBe(['type' => $type, 'status' => ImportRunStatus::Mapping, 'mapping' => $mapping]);
+    })->with([
+        'funds' => [ImportType::Funds, "Fund Number,Fund,Restricted\n12,Building Fund,Yes\n", [0 => 'legacy_id', 1 => 'name', 2 => 'restriction']],
+        'campaigns' => [ImportType::Campaigns, "Appeal ID,Appeal Name,Goal\n7,Spring Appeal,5000\n", [0 => 'legacy_id', 1 => 'name', 2 => 'goal']],
+    ]);
+
     it('stages an uploaded file and opens it for matching', function () {
         $page = Livewire::actingAs($this->admin)->test(Imports::class)
             ->callAction('newImport', data: [
@@ -140,6 +152,26 @@ describe('matching columns', function () {
         importPage($run, $this->admin)
             ->assertSee('Where a row leaves a blank')
             ->assertSchemaStateSet(['date_order' => ImportDateOrder::DayFirst, 'default_fund_id' => null, 'default_payment_method' => PaymentMethod::Other, 'mark_acknowledged' => true]);
+    });
+
+    it('asks a campaign file how it writes its dates, and a fund file nothing', function () {
+        $campaigns = app(StartImportAction::class)->handle(ImportType::Campaigns, 'campaigns.csv', "Campaign ID,Name,Start Date\nA-1,Spring Appeal,25/03/2024\n", $this->admin);
+        $funds = app(StartImportAction::class)->handle(ImportType::Funds, 'funds.csv', "Fund ID,Fund Name,GL Code\nF-1,Building Fund,4200\n", $this->admin);
+
+        importPage($campaigns, $this->admin)
+            ->assertSee('How the file writes dates')
+            ->assertDontSee('Where a row leaves a blank')
+            ->assertSchemaStateSet(['mapping' => ['c0' => 'legacy_id', 'c1' => 'name', 'c2' => 'starts_on'], 'date_order' => ImportDateOrder::DayFirst])
+            ->call('check')
+            ->assertHasNoFormErrors();
+
+        importPage($funds, $this->admin)
+            ->assertDontSee('How the file writes dates')
+            ->assertDontSee('Where a row leaves a blank')
+            ->assertSchemaStateSet(['mapping' => ['c0' => 'legacy_id', 'c1' => 'name', 'c2' => 'gl_code']]);
+
+        expect($campaigns->refresh()->only(['status', 'new_count']))->toBe(['status' => ImportRunStatus::Ready, 'new_count' => 1])
+            ->and($campaigns->dateOrder())->toBe(ImportDateOrder::DayFirst);
     });
 
     it('keeps the matching and checks the file', function () {
@@ -365,6 +397,24 @@ it('links an imported row to the record it made', function () {
         ->assertSeeInOrder(['Imported', '1', 'Constituents created.'])
         ->assertSeeHtml("/people/{$ada->id}")
         ->assertSee('Imported as Ada Lovelace.');
+});
+
+it('uses a fund on file as it is, and links each row to its fund', function () {
+    $building = Fund::factory()->create(['name' => 'Building Fund']);
+    $run = checkImport(ImportType::Funds, "Fund ID,Name\nF-1,Building Fund\nF-2,Scholarships\n", by: $this->admin);
+
+    importPage($run, $this->admin)
+        ->assertSeeInOrder(['Already on file', '1', 'Rows that match a record you have, which is used as it is.'])
+        ->assertSee('A fund on file is used as it is, and nothing about it is changed.')
+        ->assertDontSee('Choose what happens to')
+        ->callAction('import')
+        ->assertHasNoActionErrors()
+        ->assertSeeInOrder(['Imported', '1', 'Funds created.'])
+        ->assertSeeHtml(e(FundResource::getGlobalSearchResultUrl(Fund::query()->where('name', 'Scholarships')->sole())))
+        ->assertSee('Imported as Scholarships.');
+
+    expect($run->refresh()->only(['status', 'created_count', 'skipped_count']))->toBe(['status' => ImportRunStatus::Finished, 'created_count' => 1, 'skipped_count' => 1])
+        ->and($building->externalReferences()->value('external_id'))->toBe('F-1');
 });
 
 it('is closed to everyone but an admin', function (UserRole $role) {

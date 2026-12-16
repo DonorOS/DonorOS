@@ -7,7 +7,9 @@ namespace App\Providers;
 use App\Contracts\Payments\PaymentGateway;
 use App\Enums\Ability;
 use App\Filament\Extensions\ExtensionParts;
+use App\Models\Campaign;
 use App\Models\Constituent;
+use App\Models\Fund;
 use App\Models\Gift;
 use App\Models\GiftBatch;
 use App\Models\Household;
@@ -90,6 +92,8 @@ class AppServiceProvider extends ServiceProvider
             'gift' => Gift::class,
             'gift_batch' => GiftBatch::class,
             'interaction' => Interaction::class,
+            'fund' => Fund::class,
+            'campaign' => Campaign::class,
             'user' => User::class,
         ]);
 

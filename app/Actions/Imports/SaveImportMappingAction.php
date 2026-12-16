@@ -41,7 +41,10 @@ final class SaveImportMappingAction
                 throw new InvariantViolationException("{$options->defaultFund->name} is archived. Choose a fund that is in use.");
             }
 
-            $run->rows()->update(['status' => 'pending', 'message' => null, 'parsed' => null, 'constituent_id' => null, 'gift_id' => null]);
+            $run->rows()->update([
+                'status' => 'pending', 'message' => null, 'parsed' => null,
+                'constituent_id' => null, 'gift_id' => null, 'fund_id' => null, 'campaign_id' => null,
+            ]);
 
             $run->forceFill([
                 'mapping' => $mapping,

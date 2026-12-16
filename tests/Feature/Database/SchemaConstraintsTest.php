@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use App\Enums\GiftEntryType;
 use App\Enums\HouseholdRole;
+use App\Enums\ImportRunStatus;
+use App\Enums\ImportType;
 use App\Enums\ReversalReason;
 use App\Enums\SoftCreditType;
 use App\Models\Address;
@@ -18,6 +20,8 @@ use App\Models\Gift;
 use App\Models\GiftDesignation;
 use App\Models\GiftTribute;
 use App\Models\Household;
+use App\Models\ImportRun;
+use App\Models\ImportRunRow;
 use App\Models\PhoneNumber;
 use App\Models\Receipt;
 use App\Models\RecurringPlan;
@@ -131,6 +135,44 @@ it('allows only one of something that must be unique', function (Closure $first)
         return fn () => ExternalReference::factory()->create(['external_id' => 'A-1042']);
     }],
 ]);
+
+it('refuses an import of a kind, at a stage, or with a choice that is not one', function (string $table, string $column, string $value) {
+    $run = ImportRun::factory()->create();
+    ImportRunRow::factory()->create(['import_run_id' => $run->id]);
+
+    expectDatabaseToRefuse(fn () => DB::table($table)->update([$column => $value]));
+})->with([
+    'a kind of import' => ['import_runs', 'type', 'pledges'],
+    'a stage of an import' => ['import_runs', 'status', 'paused'],
+    'a choice about records on file' => ['import_runs', 'duplicate_policy', 'overwrite'],
+    'what became of a row' => ['import_run_rows', 'status', 'merged'],
+]);
+
+it('accepts every kind and stage an import can have', function () {
+    $run = ImportRun::factory()->create();
+
+    foreach (ImportType::cases() as $type) {
+        DB::table('import_runs')->where('id', $run->id)->update(['type' => $type->value]);
+    }
+
+    foreach (ImportRunStatus::cases() as $status) {
+        DB::table('import_runs')->where('id', $run->id)->update(['status' => $status->value]);
+    }
+
+    // RFC 001 lists these two, which a later change of this release brings into use.
+    DB::table('import_runs')->where('id', $run->id)->update(['type' => 'notes', 'status' => 'staging']);
+
+    expect(DB::table('import_runs')->where('id', $run->id)->value('status'))->toBe('staging');
+});
+
+it('keeps an import row when the fund or campaign it names is deleted', function () {
+    $row = ImportRunRow::factory()->create(['fund_id' => Fund::factory(), 'campaign_id' => Campaign::factory()]);
+
+    DB::table('funds')->delete();
+    DB::table('campaigns')->delete();
+
+    expect($row->refresh()->only(['fund_id', 'campaign_id']))->toBe(['fund_id' => null, 'campaign_id' => null]);
+});
 
 it('lets a corrected gift carry the processor payment of the gift it replaces', function () {
     $original = Gift::factory()->create(['processor' => 'stripe', 'processor_payment_id' => 'pi_example_1']);

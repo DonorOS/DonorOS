@@ -37,6 +37,12 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 - Authorize.net, an official extension that takes one-time and monthly gifts by card on the payment page Authorize.net hosts, and records a refund or a void when Authorize.net reports it. A monthly gift is a first payment and then a subscription in Authorize.net's Automated Recurring Billing: each charge is recorded to the gift's plan, a charge that fails marks the plan failed with the reason, and a subscription that is suspended, ended, or changed at Authorize.net is followed. Turn it on with `DONOROS_ENABLED_EXTENSIONS=authorize_net` and hand the giving pages to it with `DONOROS_PAYMENT_GATEWAY=authorize_net`. It takes cards only, because Authorize.net reports no bank payment that is later returned, and it keeps no expiry month, which Authorize.net masks. It is pending verification against an Authorize.net sandbox account: [the self-hosting guide](docs/self-hosting.md) says how to try it, and what it leaves out.
 - For the author of a driver: `InstallmentPaid` and `SubscriptionChanged` take an optional `paymentMethodExpiresOn`, the month a recurring gift's card expires, and `InstallmentFailed` an optional `reason`. A driver that gives neither works as before.
 
+#### Imports and migrations
+
+- Funds and campaigns are imported from a CSV file, under Settings → Imports, as constituents and gifts are. A row becomes a fund or a campaign, or is taken for the one on file with the same legacy ID, code, or name. That record is used as it is and keeps the row's ID. A campaign row names the campaign it is part of by its legacy ID, its name, or its code.
+- A gift file names a gift's fund and campaign by their legacy IDs, in columns such as `Fund ID` and `Campaign ID`, so that a gift finds where it went once the funds and campaigns are imported.
+- A column headed with a field's own name, such as `Legacy ID` or `gl_code`, is matched to that field when a file is uploaded.
+
 ### Changed
 
 - A payment gateway cannot be registered under the name `legacy_import`, which imported records keep their earlier identifiers under.
@@ -58,6 +64,7 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 - A widget or a profile section from an extension that throws while it is drawn no longer fails the page it is on. A notice stands in its place, and the rest of the page is drawn.
 - A campaign can no longer be made part of one of its own appeals, and a goal of zero is refused with the reason in place of an error from the database.
 - Two gifts of one amount on one day from the same donor are both imported when the file gives each an ID of its own. The second was skipped as already on file.
+- A gift row that names a campaign by a name two campaigns share is set aside with the reason. The older of the two was chosen.
 - The LYBUNT view no longer fails on PostgreSQL once tens of thousands of donors have lapsed. It, and the `find_lapsed_donors` tool, now filter, count, and page lapsed donors in the database, and load only what they show.
 
 ## [1.1.0] - 2026-12-14

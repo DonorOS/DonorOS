@@ -36,12 +36,17 @@ enum DuplicatePolicy: string implements HasDescription, HasLabel
 
     /**
      * The choices offered for a kind of import. A gift on file is never
-     * changed, so there is nothing to fill in.
+     * changed, so there is nothing to fill in. A fund or campaign on file
+     * is used as it is, so there is nothing to choose.
      *
      * @return list<self>
      */
     public static function for(ImportType $type): array
     {
-        return $type === ImportType::Gifts ? [self::Skip, self::CreateNew] : self::cases();
+        return match ($type) {
+            ImportType::Constituents => self::cases(),
+            ImportType::Gifts => [self::Skip, self::CreateNew],
+            ImportType::Funds, ImportType::Campaigns => [self::Skip],
+        };
     }
 }

@@ -9,12 +9,11 @@ use App\Enums\ImportRunStatus;
 use App\Enums\ImportType;
 use App\Models\ImportRun;
 use App\Models\ImportRunRow;
-use App\Services\Imports\ConstituentRowInterpreter;
-use App\Services\Imports\Data\ParsedRow;
-use App\Services\Imports\GiftRowInterpreter;
-use App\Services\Imports\ImportMatcher;
-use App\Services\Money\MoneyService;
-use App\Services\Organization\OrganizationSettingsService;
+use App\Services\Imports\Checks\CampaignRowCheck;
+use App\Services\Imports\Checks\ConstituentRowCheck;
+use App\Services\Imports\Checks\FundRowCheck;
+use App\Services\Imports\Checks\GiftRowCheck;
+use App\Services\Imports\Data\RowFinding;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -37,11 +36,10 @@ final class CheckImportRunAction
     private const int PROGRESS_EVERY = 100;
 
     public function __construct(
-        private readonly ConstituentRowInterpreter $constituents,
-        private readonly GiftRowInterpreter $gifts,
-        private readonly ImportMatcher $matcher,
-        private readonly MoneyService $money,
-        private readonly OrganizationSettingsService $settings,
+        private readonly FundRowCheck $funds,
+        private readonly CampaignRowCheck $campaigns,
+        private readonly ConstituentRowCheck $constituents,
+        private readonly GiftRowCheck $gifts,
     ) {}
 
     /**
@@ -70,14 +68,16 @@ final class CheckImportRunAction
             ->get();
 
         foreach ($slice as $row) {
-            [$status, $message, $parsed, $constituentId, $giftId] = $this->check($run, $row, $columns, $width, $seen);
+            $finding = $this->check($run, $row, $columns, $width, $seen);
 
             $row->forceFill([
-                'status' => $status,
-                'message' => $message,
-                'parsed' => $parsed,
-                'constituent_id' => $constituentId,
-                'gift_id' => $giftId,
+                'status' => $finding->status,
+                'message' => $finding->message,
+                'parsed' => $finding->values,
+                'constituent_id' => $finding->constituentId,
+                'gift_id' => $finding->giftId,
+                'fund_id' => $finding->fundId,
+                'campaign_id' => $finding->campaignId,
             ])->save();
 
             if (++$checked % self::PROGRESS_EVERY === 0) {
@@ -160,17 +160,10 @@ final class CheckImportRunAction
             ->whereIn('status', [ImportRowStatus::New, ImportRowStatus::Match])
             ->lazyById(1_000, 'row_number');
 
+        $check = $this->checkFor($run->type);
+
         foreach ($earlier as $row) {
-            $values = $row->parsed ?? [];
-            $legacyId = $values['legacy_gift_id'] ?? null;
-
-            $keys = match (true) {
-                $run->type === ImportType::Constituents => $this->matcher->constituentKeys($values),
-                is_string($legacyId) => ["gift:{$legacyId}"],
-                default => [],
-            };
-
-            foreach ($keys as $key) {
+            foreach ($check->keys($row->parsed ?? []) as $key) {
                 $seen[$key] ??= $row->row_number;
             }
         }
@@ -181,102 +174,30 @@ final class CheckImportRunAction
     /**
      * @param  array<string, int>  $columns
      * @param  array<string, int>  $seen  The row each key was first seen on, added to as rows pass.
-     * @return array{ImportRowStatus, string|null, array<string, mixed>|null, int|null, int|null}
      */
-    private function check(ImportRun $run, ImportRunRow $row, array $columns, int $width, array &$seen): array
+    private function check(ImportRun $run, ImportRunRow $row, array $columns, int $width, array &$seen): RowFinding
     {
         $cells = $row->cells;
 
         if (array_filter(array_slice($cells, $width)) !== []) {
-            return [
-                ImportRowStatus::Issue,
-                'This row has more values than the file has columns. A value with a comma in it may be missing its quotation marks.',
-                null, null, null,
-            ];
+            return RowFinding::issue('This row has more values than the file has columns. A value with a comma in it may be missing its quotation marks.');
         }
 
         $fields = array_map(fn (int $column): string => $cells[$column] ?? '', $columns);
-        $parsed = $run->type === ImportType::Constituents
-            ? $this->constituents->interpret($fields)
-            : $this->gifts->interpret($fields, $run);
 
-        if ($parsed->hasIssues()) {
-            return [ImportRowStatus::Issue, implode(' ', $parsed->issues), $parsed->values, null, null];
-        }
-
-        return $run->type === ImportType::Constituents
-            ? $this->checkConstituent($run, $row, $parsed, $seen)
-            : $this->checkGift($run, $row, $parsed, $seen);
+        return $this->checkFor($run->type)->handle($run, $row, $fields, $seen);
     }
 
     /**
-     * @param  array<string, int>  $seen
-     * @return array{ImportRowStatus, string|null, array<string, mixed>, int|null, null}
+     * The check for one kind of import.
      */
-    private function checkConstituent(ImportRun $run, ImportRunRow $row, ParsedRow $parsed, array &$seen): array
+    private function checkFor(ImportType $type): FundRowCheck|CampaignRowCheck|ConstituentRowCheck|GiftRowCheck
     {
-        $match = $this->matcher->constituent($parsed->values, $run->reference_source);
-        $keys = $this->matcher->constituentKeys($parsed->values);
-        $earlierRow = null;
-
-        foreach ($keys as $key) {
-            $earlierRow ??= $seen[$key] ?? null;
-            $seen[$key] ??= $row->row_number;
-        }
-
-        return match (true) {
-            $match !== null => [
-                ImportRowStatus::Match,
-                "Already on file as {$match->constituent->display_name}, with the same {$match->by}.",
-                $parsed->values, $match->constituent->id, null,
-            ],
-            $earlierRow !== null => [
-                ImportRowStatus::Match,
-                "The same as row {$earlierRow} of this file.",
-                $parsed->values, null, null,
-            ],
-            default => [ImportRowStatus::New, null, $parsed->values, null, null],
+        return match ($type) {
+            ImportType::Funds => $this->funds,
+            ImportType::Campaigns => $this->campaigns,
+            ImportType::Constituents => $this->constituents,
+            ImportType::Gifts => $this->gifts,
         };
-    }
-
-    /**
-     * @param  array<string, int>  $seen
-     * @return array{ImportRowStatus, string|null, array<string, mixed>, int|null, int|null}
-     */
-    private function checkGift(ImportRun $run, ImportRunRow $row, ParsedRow $parsed, array &$seen): array
-    {
-        $values = $parsed->values;
-        $donor = $this->matcher->donor($values, $run->reference_source);
-
-        if (is_string($donor)) {
-            return [ImportRowStatus::Issue, $donor, $values, null, null];
-        }
-
-        $legacyId = $values['legacy_gift_id'] ?? null;
-
-        if (is_string($legacyId)) {
-            $earlierRow = $seen["gift:{$legacyId}"] ?? null;
-            $seen["gift:{$legacyId}"] ??= $row->row_number;
-
-            if ($earlierRow !== null) {
-                return [ImportRowStatus::Issue, "Gift ID \"{$legacyId}\" is also on row {$earlierRow} of this file. Each gift needs an ID of its own.", $values, $donor->id, null];
-            }
-        }
-
-        $match = $this->matcher->gift($donor, $values, $run->reference_source);
-
-        if ($match === null) {
-            return [ImportRowStatus::New, null, $values, $donor->id, null];
-        }
-
-        $amount = $this->money->format($match->gift->amount_cents, $this->settings->currency());
-
-        return [
-            ImportRowStatus::Match,
-            $match->isCertain
-                ? "Already on file as gift {$match->gift->id}, with the same legacy ID."
-                : "Already on file as gift {$match->gift->id}: {$amount} from {$donor->display_name} on {$match->gift->gift_date->format('n/j/Y')}.",
-            $values, $donor->id, $match->gift->id,
-        ];
     }
 }

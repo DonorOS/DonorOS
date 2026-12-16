@@ -15,6 +15,7 @@ use App\Models\Campaign;
 use App\Models\Fund;
 use App\Models\ImportRun;
 use App\Models\ImportRunRow;
+use App\Services\Imports\FundAndCampaignMatcher;
 use App\Services\Imports\ImportMatcher;
 use App\Services\Organization\OrganizationSettingsService;
 use Illuminate\Support\Facades\DB;
@@ -29,6 +30,7 @@ final class ImportGiftRowAction
 {
     public function __construct(
         private readonly ImportMatcher $matcher,
+        private readonly FundAndCampaignMatcher $designations,
         private readonly KeepLegacyIdAction $legacyId,
         private readonly RecordGiftAction $record,
         private readonly OrganizationSettingsService $settings,
@@ -57,10 +59,21 @@ final class ImportGiftRowAction
                 return ImportRowOutcome::skipped("Already on file as gift {$match->gift->id}.", $donor, $match->gift);
             }
 
-            $fund = Fund::query()->whereKey($values['fund_id'])->first();
-            $campaign = $values['campaign_id'] === null ? null : Campaign::query()->whereKey($values['campaign_id'])->first();
+            $fundLegacyId = $values['fund_legacy_id'] ?? null;
+            $campaignLegacyId = $values['campaign_legacy_id'] ?? null;
+            $campaignId = $values['campaign_id'] ?? null;
 
-            if ($fund === null || ($values['campaign_id'] !== null && $campaign === null)) {
+            // Each is found again now: a fund or campaign named by legacy ID may have been imported since the check.
+            $fund = is_string($fundLegacyId)
+                ? $this->designations->fundByLegacyId($fundLegacyId, $source)
+                : Fund::query()->whereKey($values['fund_id'] ?? null)->first();
+            $campaign = match (true) {
+                is_string($campaignLegacyId) => $this->designations->campaignByLegacyId($campaignLegacyId, $source),
+                $campaignId !== null => Campaign::query()->whereKey($campaignId)->first(),
+                default => null,
+            };
+
+            if ($fund === null || ($campaign === null && (is_string($campaignLegacyId) || $campaignId !== null))) {
                 return ImportRowOutcome::failed('The fund or campaign this row names is no longer on file. Check the file again.');
             }
 

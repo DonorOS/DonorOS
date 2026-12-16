@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Actions\Imports;
 
+use App\Models\Campaign;
 use App\Models\Constituent;
 use App\Models\ExternalReference;
+use App\Models\Fund;
 use App\Models\Gift;
 use App\Models\Household;
 
@@ -22,7 +24,7 @@ final class KeepLegacyIdAction
      * @param  mixed  $legacyId  Kept when it is text. An identifier already on file for a record of this kind is left where it is.
      * @return bool Whether the identifier was added.
      */
-    public function handle(Constituent|Household|Gift $record, string $source, mixed $legacyId): bool
+    public function handle(Campaign|Constituent|Fund|Gift|Household $record, string $source, mixed $legacyId): bool
     {
         if (! is_string($legacyId) || $legacyId === '') {
             return false;
