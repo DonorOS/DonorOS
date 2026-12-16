@@ -31,6 +31,11 @@ final readonly class Transaction
     private const array HELD = ['FDSPendingReview', 'FDSAuthorizedPendingReview', 'underReview'];
 
     /**
+     * The statuses of a charge that Authorize.net tried and did not take.
+     */
+    private const array FAILED = ['declined', 'generalError', 'communicationError', 'failedReview', 'settlementError'];
+
+    /**
      * The statuses of a refund that has been made.
      */
     private const array RETURNED = ['refundPendingSettlement', 'refundSettledSuccessfully'];
@@ -115,6 +120,18 @@ final readonly class Transaction
     public function isHeld(): bool
     {
         return $this->responseCode === '4' || in_array($this->status, self::HELD, true);
+    }
+
+    /**
+     * Whether Authorize.net tried the charge and did not take it: the card
+     * was declined, or the charge ended in an error.
+     */
+    public function hasFailed(): bool
+    {
+        return ! $this->wasTaken()
+            && ! $this->isHeld()
+            && ! $this->isVoided()
+            && (in_array($this->responseCode, ['2', '3'], true) || in_array($this->status, self::FAILED, true));
     }
 
     /**

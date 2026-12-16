@@ -8,6 +8,7 @@ use App\Services\Money\MoneyService;
 use App\Services\Organization\OrganizationSettingsService;
 use DonorOS\AuthorizeNet\Data\Credentials;
 use DonorOS\AuthorizeNet\Models\Checkout;
+use DonorOS\AuthorizeNet\Services\Schedule;
 use Illuminate\Http\Response;
 
 /**
@@ -19,7 +20,7 @@ use Illuminate\Http\Response;
  */
 final class HandOffController
 {
-    public function __invoke(MoneyService $money, OrganizationSettingsService $settings, Credentials $credentials, string $reference): Response
+    public function __invoke(MoneyService $money, OrganizationSettingsService $settings, Credentials $credentials, Schedule $schedule, string $reference): Response
     {
         $checkout = Checkout::query()->where('reference', $reference)->first();
         $environment = $credentials->environment;
@@ -39,6 +40,7 @@ final class HandOffController
                 'organization' => $organization,
                 'amount' => $money->format($checkout->amount_cents, $checkout->currency),
                 'description' => $checkout->description,
+                'repeats' => $checkout->frequency === null ? null : $schedule->phrase($checkout->frequency),
                 'reference' => $checkout->reference,
                 'token' => $checkout->form_token,
                 'paymentPage' => $environment->paymentPageUrl(),

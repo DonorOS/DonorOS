@@ -62,6 +62,41 @@ final class FakeAuthorizeNet
     /** @var array<string, array<string, mixed>> */
     private array $notifications = [];
 
+    /**
+     * Whether recurring billing answers: customer profiles and
+     * subscriptions, kept from one request to the next.
+     */
+    private bool $keepsCards = false;
+
+    /**
+     * The customer profiles kept so far, by the merchant's own identifier.
+     *
+     * @var array<string, array{customer: string, payment: string, transaction: string, email: string|null}>
+     */
+    private array $profiles = [];
+
+    /**
+     * The subscriptions kept so far, by identifier. An identifier is a
+     * number, which PHP keeps as one when it is a key.
+     *
+     * @var array<int|string, array<string, mixed>>
+     */
+    private array $subscriptions = [];
+
+    /**
+     * How many more times a request answers as though what it asks about
+     * were not there yet.
+     *
+     * @var array<string, int>
+     */
+    private array $lagging = [];
+
+    /**
+     * How many more times a customer profile is read without its
+     * subscriptions.
+     */
+    private int $hidesSubscriptions = 0;
+
     private bool $isOffline = false;
 
     private ?int $failsWith = null;
@@ -188,6 +223,101 @@ final class FakeAuthorizeNet
         $this->transactions[$id] = [...($this->transactions[$id] ?? []), ...$fields];
 
         return $this;
+    }
+
+    /**
+     * Answer for recurring billing as Authorize.net does: a card is kept as
+     * a customer profile, a subscription charges it, and both are still
+     * there at the next request. A profile or a subscription that already
+     * exists is refused as a duplicate.
+     */
+    public function recurringBilling(): self
+    {
+        $this->keepsCards = true;
+
+        return $this;
+    }
+
+    /**
+     * Prepare a subscription, or change one that was started, to be read
+     * back by its identifier.
+     *
+     * @param  array{status?: string, amount?: string, length?: int, unit?: string, invoiceNumber?: string}  $fields
+     */
+    public function subscription(string $id, array $fields = []): self
+    {
+        $this->keepsCards = true;
+        $this->subscriptions[$id] = [
+            'status' => 'active',
+            'amount' => '50.00',
+            'length' => 1,
+            'unit' => 'months',
+            'startDate' => '2027-01-16',
+            'totalOccurrences' => 9999,
+            'name' => 'Monthly gift to Riverbend Community Fund',
+            'invoiceNumber' => null,
+            'customer' => '5001',
+            'payment' => '6001',
+            ...($this->subscriptions[$id] ?? []),
+            ...$fields,
+        ];
+
+        return $this;
+    }
+
+    /**
+     * Answer the next requests of one kind as though what they ask about
+     * were not there yet, as Authorize.net does for a moment after a
+     * profile is made.
+     */
+    public function lagging(string $request, int $times = 1): self
+    {
+        $this->lagging[$request] = $times;
+
+        return $this;
+    }
+
+    /**
+     * Read a customer profile without its subscriptions, the next times it
+     * is asked for.
+     */
+    public function hidingSubscriptions(int $times = 1): self
+    {
+        $this->hidesSubscriptions = $times;
+
+        return $this;
+    }
+
+    /**
+     * The customer profiles Authorize.net now keeps, by the merchant's own
+     * identifier for each.
+     *
+     * @return array<string, array{customer: string, payment: string, transaction: string, email: string|null}>
+     */
+    public function profiles(): array
+    {
+        return $this->profiles;
+    }
+
+    /**
+     * The subscriptions Authorize.net now keeps, by identifier.
+     *
+     * @return array<int|string, array<string, mixed>>
+     */
+    public function subscriptions(): array
+    {
+        return $this->subscriptions;
+    }
+
+    /**
+     * The identifiers of the subscriptions Authorize.net now keeps, in the
+     * order they were started.
+     *
+     * @return list<string>
+     */
+    public function subscriptionIds(): array
+    {
+        return array_map(strval(...), array_keys($this->subscriptions));
     }
 
     /**
@@ -343,6 +473,10 @@ final class FakeAuthorizeNet
                 'gatewayId' => '565697',
             ]),
             'getTransactionDetailsRequest' => $this->transactionDetails(...),
+            'getCustomerProfileRequest' => $this->keepsCards ? $this->customerProfile(...) : null,
+            'createCustomerProfileFromTransactionRequest' => $this->keepsCards ? $this->keepCard(...) : null,
+            'ARBCreateSubscriptionRequest' => $this->keepsCards ? $this->startSubscription(...) : null,
+            'ARBGetSubscriptionRequest' => $this->keepsCards ? $this->subscriptionDetails(...) : null,
             default => null,
         };
 
@@ -426,6 +560,147 @@ final class FakeAuthorizeNet
                 'recurringBilling' => $subscriptionId === null ? 'false' : 'true',
             ],
         ]);
+    }
+
+    private function customerProfile(Reply $asked): string
+    {
+        $reference = (string) $asked->text('merchantCustomerId');
+        $profile = $this->profiles[$reference] ?? null;
+
+        if ($profile === null || $this->lags('getCustomerProfileRequest')) {
+            return $this->xml('getCustomerProfileResponse', self::result('Error', 'E00040', 'The record cannot be found.'));
+        }
+
+        $subscriptions = array_keys(array_filter($this->subscriptions, fn (array $subscription): bool => $subscription['customer'] === $profile['customer']));
+
+        if ($this->hidesSubscriptions > 0) {
+            $this->hidesSubscriptions--;
+            $subscriptions = [];
+        }
+
+        return $this->xml('getCustomerProfileResponse', [
+            ...self::result('Ok', 'I00001', 'Successful.'),
+            'profile' => [
+                'merchantCustomerId' => $reference,
+                'email' => $profile['email'],
+                'customerProfileId' => $profile['customer'],
+                'paymentProfiles' => [
+                    'customerPaymentProfileId' => $profile['payment'],
+                    // As Authorize.net reports a card it keeps: masked.
+                    'payment' => ['creditCard' => ['cardNumber' => 'XXXX1111', 'expirationDate' => 'XXXX', 'cardType' => 'Visa']],
+                ],
+            ],
+            'subscriptionIds' => $subscriptions === [] ? null : ['subscriptionId' => array_map(strval(...), $subscriptions)],
+        ]);
+    }
+
+    private function keepCard(Reply $asked): string
+    {
+        $reference = (string) $asked->text('customer.merchantCustomerId');
+        $existing = $this->profiles[$reference] ?? null;
+
+        if ($existing !== null) {
+            return $this->xml('createCustomerProfileResponse', self::result('Error', 'E00039', "A duplicate record with ID {$existing['customer']} already exists."));
+        }
+
+        $number = count($this->profiles) + 1;
+        $this->profiles[$reference] = [
+            'customer' => (string) (5000 + $number),
+            'payment' => (string) (6000 + $number),
+            'transaction' => (string) $asked->text('transId'),
+            'email' => $asked->text('customer.email'),
+        ];
+
+        return $this->xml('createCustomerProfileResponse', [
+            ...self::result('Ok', 'I00001', 'Successful.'),
+            'customerProfileId' => $this->profiles[$reference]['customer'],
+            'customerPaymentProfileIdList' => ['numericString' => [$this->profiles[$reference]['payment']]],
+            'customerShippingAddressIdList' => null,
+            'validationDirectResponseList' => null,
+        ]);
+    }
+
+    private function startSubscription(Reply $asked): string
+    {
+        $customer = (string) $asked->text('subscription.profile.customerProfileId');
+        $payment = (string) $asked->text('subscription.profile.customerPaymentProfileId');
+        $invoiceNumber = $asked->text('subscription.order.invoiceNumber');
+        $isKept = array_any($this->profiles, fn (array $profile): bool => $profile['customer'] === $customer && $profile['payment'] === $payment);
+
+        if (! $isKept || $this->lags('ARBCreateSubscriptionRequest')) {
+            return $this->xml('ARBCreateSubscriptionResponse', self::result('Error', 'E00040', 'The record cannot be found.'));
+        }
+
+        $duplicate = array_find_key($this->subscriptions, fn (array $subscription): bool => $subscription['customer'] === $customer && $subscription['invoiceNumber'] === $invoiceNumber);
+
+        if ($duplicate !== null) {
+            return $this->xml('ARBCreateSubscriptionResponse', self::result('Error', 'E00012', "You have submitted a duplicate of Subscription {$duplicate}. A duplicate subscription will not be created."));
+        }
+
+        $id = (string) (9001 + count($this->subscriptions));
+        $this->subscriptions[$id] = [
+            'status' => 'active',
+            'amount' => $asked->text('subscription.amount'),
+            'length' => (int) $asked->text('subscription.paymentSchedule.interval.length'),
+            'unit' => $asked->text('subscription.paymentSchedule.interval.unit'),
+            'startDate' => $asked->text('subscription.paymentSchedule.startDate'),
+            'totalOccurrences' => (int) $asked->text('subscription.paymentSchedule.totalOccurrences'),
+            'name' => $asked->text('subscription.name'),
+            'invoiceNumber' => $invoiceNumber,
+            'customer' => $customer,
+            'payment' => $payment,
+        ];
+
+        return $this->xml('ARBCreateSubscriptionResponse', [
+            ...self::result('Ok', 'I00001', 'Successful.'),
+            'subscriptionId' => $id,
+            'profile' => ['customerProfileId' => $customer, 'customerPaymentProfileId' => $payment],
+        ]);
+    }
+
+    private function subscriptionDetails(Reply $asked): string
+    {
+        $subscription = $this->subscriptions[(string) $asked->text('subscriptionId')] ?? null;
+
+        if ($subscription === null) {
+            return $this->xml('ARBGetSubscriptionResponse', self::result('Error', 'E00035', 'The subscription cannot be found.'));
+        }
+
+        return $this->xml('ARBGetSubscriptionResponse', [
+            ...self::result('Ok', 'I00001', 'Successful.'),
+            'subscription' => [
+                'name' => $subscription['name'],
+                'paymentSchedule' => [
+                    'interval' => ['length' => $subscription['length'], 'unit' => $subscription['unit']],
+                    'startDate' => $subscription['startDate'],
+                    'totalOccurrences' => $subscription['totalOccurrences'],
+                    'trialOccurrences' => 0,
+                ],
+                'amount' => $subscription['amount'],
+                'trialAmount' => '0.00',
+                'status' => $subscription['status'],
+                'profile' => [
+                    'customerProfileId' => $subscription['customer'],
+                    'paymentProfile' => ['customerPaymentProfileId' => $subscription['payment']],
+                ],
+                'order' => ['invoiceNumber' => $subscription['invoiceNumber']],
+            ],
+        ]);
+    }
+
+    /**
+     * Whether this request is one of those to answer as though what it asks
+     * about were not there yet.
+     */
+    private function lags(string $request): bool
+    {
+        if (($this->lagging[$request] ?? 0) < 1) {
+            return false;
+        }
+
+        $this->lagging[$request]--;
+
+        return true;
     }
 
     private function xmlResponse(string $body): PromiseInterface

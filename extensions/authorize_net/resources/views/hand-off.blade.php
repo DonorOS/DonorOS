@@ -1,10 +1,17 @@
 <x-public.layout :title="'Payment · '.$organization" :heading="$organization">
     <div class="dos-card">
         <p class="text-ink-muted text-xs font-medium tracking-wide uppercase">Your gift</p>
-        <h1 class="dos-heading mt-2 tabular-nums">{{ $amount }}</h1>
+        <h1 class="dos-heading mt-2 tabular-nums">{{ $amount }}@if ($repeats !== null) <span class="text-ink-soft text-base font-normal">{{ $repeats }}</span>@endif</h1>
         <p class="text-ink-soft mt-1">{{ $description }}</p>
 
-        <p class="text-ink-soft mt-6">
+        @if ($repeats !== null)
+            {{-- Authorize.net's page takes the first payment and says nothing of the rest, so it is said here. --}}
+            <p class="text-ink mt-6" data-repeats>
+                This gift repeats. Your card is charged {{ $amount }} today and then {{ $amount }} {{ $repeats }}, until you ask {{ $organization }} to stop.
+            </p>
+        @endif
+
+        <p class="text-ink-soft {{ $repeats === null ? 'mt-6' : 'mt-3' }}">
             Your card is entered on the next page, which is Authorize.net's secure payment page. {{ $organization }} never sees the card number.
         </p>
 

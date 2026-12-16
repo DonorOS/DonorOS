@@ -90,6 +90,10 @@ final class AuthorizeNetGateway implements PaymentGateway
             EventInterpreter::RELEASED,
             EventInterpreter::REFUNDED,
             EventInterpreter::VOIDED,
+            EventInterpreter::SUSPENDED,
+            EventInterpreter::TERMINATED,
+            EventInterpreter::CANCELLED,
+            EventInterpreter::UPDATED,
         ];
     }
 
@@ -183,10 +187,6 @@ final class AuthorizeNetGateway implements PaymentGateway
      */
     public function startCheckout(CheckoutRequest $request): CheckoutSession
     {
-        if ($request->frequency !== null) {
-            throw new GatewayUnavailableException('Recurring gifts cannot be taken through Authorize.net yet.');
-        }
-
         $reference = Str::lower(Str::random(20));
         $details = $request->details;
 

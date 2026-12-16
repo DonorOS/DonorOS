@@ -154,13 +154,39 @@ it('sends Authorize.net nothing XML cannot carry, and no more of a name than it 
         ->and($asked->has('transactionRequest.billTo.address'))->toBeFalse();
 });
 
-it('does not take a recurring gift yet', function () {
-    expect(fn () => ($this->gateway)()->startCheckout(authorizeNetCheckoutRequest(frequency: RecurringFrequency::Monthly)))
-        ->toThrow(GatewayUnavailableException::class, 'Recurring gifts cannot be taken through Authorize.net yet.');
+it('opens the same payment page for the first payment of a recurring gift, and keeps how often it repeats', function () {
+    $this->authorizeNet->hostedPage();
 
-    expect(Checkout::query()->count())->toBe(0)
-        ->and($this->authorizeNet->sent())->toBe([]);
+    ($this->gateway)()->startCheckout(authorizeNetCheckoutRequest(frequency: RecurringFrequency::Monthly, description: 'Monthly gift to Riverbend Community Fund'));
+
+    $asked = $this->authorizeNet->asked('getHostedPaymentPageRequest');
+    $checkout = Checkout::query()->sole();
+
+    // One payment is asked for. The subscription is started once that payment is reported, and not before.
+    expect($this->authorizeNet->sent())->toBe(['getHostedPaymentPageRequest'])
+        ->and($asked->text('transactionRequest.transactionType'))->toBe('authCaptureTransaction')
+        ->and($asked->text('transactionRequest.amount'))->toBe('77.55')
+        ->and($asked->text('transactionRequest.order.description'))->toBe('Monthly gift to Riverbend Community Fund')
+        ->and($this->authorizeNet->settings('getHostedPaymentPageRequest')['hostedPaymentPaymentOptions'])->toBe(['cardCodeRequired' => true, 'showCreditCard' => true, 'showBankAccount' => false])
+        ->and($checkout->frequency)->toBe(RecurringFrequency::Monthly)
+        ->and($checkout->isRecurring())->toBeTrue()
+        ->and($checkout->only(['subscription_id', 'customer_profile_id', 'subscription_starts_on']))
+        ->toBe(['subscription_id' => null, 'customer_profile_id' => null, 'subscription_starts_on' => null]);
 });
+
+it('tells a donor that a recurring gift repeats, and how often, before Authorize.net\'s page', function (RecurringFrequency $frequency, string $repeats) {
+    $checkout = Checkout::factory()->recurring($frequency)->create(['amount_cents' => 2_500]);
+
+    $this->get("/authorize-net/checkout/{$checkout->reference}")
+        ->assertOk()
+        ->assertSeeInOrder(['$25.00', $repeats])
+        ->assertSee("This gift repeats. Your card is charged $25.00 today and then $25.00 {$repeats}, until you ask Riverbend Community Fund to stop.");
+})->with([
+    'weekly' => [RecurringFrequency::Weekly, 'each week'],
+    'monthly' => [RecurringFrequency::Monthly, 'each month'],
+    'quarterly' => [RecurringFrequency::Quarterly, 'every three months'],
+    'annual' => [RecurringFrequency::Annual, 'each year'],
+]);
 
 it('starts no checkout, and keeps nothing, when Authorize.net gives no payment page', function (Closure $arrange, string $message) {
     $arrange($this->authorizeNet);
@@ -211,6 +237,7 @@ it('shows a page that posts the form token to Authorize.net, and nothing of this
         ->assertSee('<input type="hidden" name="token" value="form-token-1">', false)
         ->assertSee('href="https://donoros.test/give/general?canceled=1"', false)
         ->assertDontSee('name="_token"', false)
+        ->assertDontSee('This gift repeats')
         ->assertHeader('Referrer-Policy', 'no-referrer');
 
     expect($response->headers->get('Cache-Control'))->toContain('no-store')

@@ -43,6 +43,10 @@ it('says how to connect Authorize.net, by the names of its own settings', functi
             'net.authorize.payment.fraud.approved',
             'net.authorize.payment.refund.created',
             'net.authorize.payment.void.created',
+            'net.authorize.customer.subscription.suspended',
+            'net.authorize.customer.subscription.terminated',
+            'net.authorize.customer.subscription.cancelled',
+            'net.authorize.customer.subscription.updated',
         ])
         ->assertDontSee('STRIPE_');
 });

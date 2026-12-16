@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DonorOS\AuthorizeNet\Database\Factories;
 
 use App\Contracts\Payments\Data\GivingDetails;
+use App\Enums\RecurringFrequency;
 use DonorOS\AuthorizeNet\Models\Checkout;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
@@ -39,6 +40,31 @@ final class CheckoutFactory extends Factory
             'form_token' => 'form-token-'.Str::random(24),
             'token_expires_at' => now()->addMinutes(15),
         ];
+    }
+
+    /**
+     * A gift that repeats: a first payment, and then a subscription.
+     */
+    public function recurring(RecurringFrequency $frequency = RecurringFrequency::Monthly): static
+    {
+        return $this->state(fn (): array => [
+            'frequency' => $frequency,
+            'description' => 'Monthly gift to Riverbend Community Fund',
+        ]);
+    }
+
+    /**
+     * A recurring gift whose first payment was taken on the given day, and
+     * whose subscription charges from one interval later.
+     */
+    public function subscribed(string $subscriptionId = '9001', string $startsOn = '2027-01-16'): static
+    {
+        return $this->recurring()->paid()->state(fn (): array => [
+            'customer_profile_id' => '5001',
+            'payment_profile_id' => '6001',
+            'subscription_id' => $subscriptionId,
+            'subscription_starts_on' => $startsOn,
+        ]);
     }
 
     /**

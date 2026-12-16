@@ -40,6 +40,31 @@ final class AuthorizeNetEvents
     }
 
     /**
+     * A notification about a subscription, such as one that was suspended.
+     *
+     * @param  array<string, mixed>  $payload  What to add to the payload, or change in it.
+     * @return array<string, mixed>
+     */
+    public static function subscription(string $type, string $subscriptionId, array $payload = [], string $notificationId = '35e4c150-1d64-40b3-ba52-9356ebecd3c7'): array
+    {
+        return [
+            'notificationId' => $notificationId,
+            'eventType' => $type,
+            'eventDate' => '2027-02-16T10:18:27.434Z',
+            'webhookId' => 'f0e1d2c3-b4a5-4697-8879-6a5b4c3d2e1f',
+            'payload' => [
+                'entityName' => 'subscription',
+                'id' => $subscriptionId,
+                'name' => 'Monthly gift to Riverbend Community Fund',
+                'amount' => 45.0,
+                'status' => 'active',
+                'profile' => ['customerProfileId' => 5001, 'customerPaymentProfileId' => 6001],
+                ...$payload,
+            ],
+        ];
+    }
+
+    /**
      * The body Authorize.net posts for a notification.
      *
      * @param  array<string, mixed>  $notification

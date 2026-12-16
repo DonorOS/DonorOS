@@ -25,18 +25,34 @@ final class Amounts
      */
     public function toCents(?string $amount, string $transactionId): int
     {
+        return $this->read($amount, "transaction {$transactionId}. Record it by hand.");
+    }
+
+    /**
+     * The amount a subscription charges each time.
+     *
+     * @throws InvariantViolationException When the text is not an amount in whole cents.
+     */
+    public function ofSubscription(?string $amount, string $subscriptionId): int
+    {
+        return $this->read($amount, "subscription {$subscriptionId}. Check the subscription at Authorize.net.");
+    }
+
+    /**
+     * @param  string  $of  What the amount belongs to and what to do about it, which ends the refusal.
+     *
+     * @throws InvariantViolationException
+     */
+    private function read(?string $amount, string $of): int
+    {
         if ($amount === null || preg_match('/^([0-9]{1,13})(?:\.([0-9]{1,4}))?$/', $amount, $parts) !== 1) {
-            throw new InvariantViolationException(
-                "Authorize.net gave no amount that can be read for transaction {$transactionId}. Record it by hand.",
-            );
+            throw new InvariantViolationException("Authorize.net gave no amount that can be read for {$of}");
         }
 
         $places = str_pad($parts[2] ?? '', 4, '0');
 
         if (substr($places, 2) !== '00') {
-            throw new InvariantViolationException(
-                "Authorize.net gave an amount with a fraction of a cent for transaction {$transactionId}. Record it by hand.",
-            );
+            throw new InvariantViolationException("Authorize.net gave an amount with a fraction of a cent for {$of}");
         }
 
         return $this->money->toCents($parts[1].'.'.substr($places, 0, 2));

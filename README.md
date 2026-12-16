@@ -126,7 +126,7 @@ A request that is not answered with a status from 200 to 299 within ten seconds 
 
 ### Authorize.net
 
-The second official extension is a payment gateway. It takes gifts by card on the payment page Authorize.net hosts, and records a refund or a void when Authorize.net reports it. Turn it on with `DONOROS_ENABLED_EXTENSIONS=authorize_net`. It is pending verification against an Authorize.net sandbox account: [the self-hosting guide](docs/self-hosting.md#5-extensions) says how to connect it, how to try it, and what it leaves out.
+The second official extension is a payment gateway. It takes one-time and monthly gifts by card on the payment page Authorize.net hosts, and records a refund or a void when Authorize.net reports it. Turn it on with `DONOROS_ENABLED_EXTENSIONS=authorize_net`. It is pending verification against an Authorize.net sandbox account: [the self-hosting guide](docs/self-hosting.md#5-extensions) says how to connect it, how to try it, and what it leaves out.
 
 ## Principles
 

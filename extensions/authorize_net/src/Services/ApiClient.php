@@ -25,9 +25,20 @@ final class ApiClient
     private const string XMLNS = 'AnetApi/xml/v1/schema/AnetApiSchema.xsd';
 
     /**
-     * Codes that mean the credentials are wrong, or may not be used.
+     * Codes that mean the credentials are wrong.
      */
-    private const array NOT_ACCEPTED = ['E00005', 'E00006', 'E00007', 'E00008', 'E00009', 'E00010', 'E00011'];
+    private const array NOT_ACCEPTED = ['E00005', 'E00006', 'E00007'];
+
+    /**
+     * Codes that mean the credentials are right and the account may not do
+     * what was asked, each with what Authorize.net's reference says of it.
+     */
+    private const array NOT_ALLOWED = [
+        'E00008' => 'Authorize.net says this account, or its API user, is not active (E00008). Check the account at Authorize.net.',
+        'E00009' => 'Authorize.net says this account is in Test Mode, so it cannot do what was asked (E00009). Turn Test Mode off at Authorize.net.',
+        'E00010' => 'Authorize.net says this account does not have permission to use its API (E00010). Check what the account is allowed at Authorize.net.',
+        'E00011' => 'Authorize.net says this account does not have permission for what was asked (E00011). Check what the account is allowed at Authorize.net.',
+    ];
 
     public function __construct(
         private readonly Credentials $credentials,
@@ -146,6 +157,10 @@ final class ApiClient
 
         if (in_array($code, self::NOT_ACCEPTED, true)) {
             return new GatewayUnavailableException($this->notAccepted());
+        }
+
+        if (isset(self::NOT_ALLOWED[$code])) {
+            return new GatewayUnavailableException(self::NOT_ALLOWED[$code]);
         }
 
         $words = rtrim(trim((string) preg_replace('/[\p{C}\s]+/u', ' ', (string) $reply->message())), '.');

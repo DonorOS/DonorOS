@@ -81,6 +81,34 @@ it('never repeats a credential in a failure, whatever Authorize.net says', funct
     ],
 ]);
 
+it('tells wrong credentials from an account that may not do what was asked', function (string $code, string $said, string $message) {
+    FakeAuthorizeNet::install()->refuse('getTransactionDetailsRequest', $code, $said);
+
+    expect(fn () => app(ApiClient::class)->ask('getTransactionDetailsRequest', ['transId' => '60123456789']))
+        ->toThrow(GatewayUnavailableException::class, $message);
+})->with([
+    'a transaction key that is not valid' => [
+        'E00005',
+        'The transaction key or API key is invalid or not present.',
+        'Authorize.net did not accept the API Login ID and Transaction Key. Check AUTHORIZE_NET_LOGIN_ID, AUTHORIZE_NET_TRANSACTION_KEY, and AUTHORIZE_NET_ENVIRONMENT.',
+    ],
+    'an account that is not active' => [
+        'E00008',
+        'User authentication failed. The account or API user is inactive.',
+        'Authorize.net says this account, or its API user, is not active (E00008). Check the account at Authorize.net.',
+    ],
+    'an account in Test Mode' => [
+        'E00009',
+        'The payment gateway account is in Test Mode. The request cannot be processed.',
+        'Authorize.net says this account is in Test Mode, so it cannot do what was asked (E00009). Turn Test Mode off at Authorize.net.',
+    ],
+    'an account without permission for the request' => [
+        'E00011',
+        'Access denied. You do not have the appropriate permissions.',
+        'Authorize.net says this account does not have permission for what was asked (E00011). Check what the account is allowed at Authorize.net.',
+    ],
+]);
+
 it('gives back a refusal that has a meaning of its own, for the caller to read', function () {
     FakeAuthorizeNet::install()->refuse('createCustomerProfileFromTransactionRequest', 'E00039', 'A duplicate record with ID 39931060 already exists.');
 

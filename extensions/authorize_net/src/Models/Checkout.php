@@ -97,6 +97,15 @@ final class Checkout extends Model
     }
 
     /**
+     * Whether the gift is one that repeats: a first payment, and then a
+     * subscription at Authorize.net.
+     */
+    public function isRecurring(): bool
+    {
+        return $this->frequency !== null;
+    }
+
+    /**
      * Whether Authorize.net has reported the payment.
      */
     public function isCompleted(): bool

@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 use App\Contracts\Payments\Data\CheckoutRequest;
 use App\Contracts\Payments\Data\GivingDetails;
+use App\Contracts\Payments\Data\InstallmentFailed;
+use App\Contracts\Payments\Data\InstallmentPaid;
 use App\Contracts\Payments\Data\PaymentSucceeded;
+use App\Contracts\Payments\Data\SubscriptionChanged;
+use App\Enums\RecurringFrequency;
 use App\Models\Fund;
 use App\Models\OrganizationSetting;
 use App\Services\Payments\PaymentGatewayManager;
@@ -21,7 +25,7 @@ use DonorOS\AuthorizeNet\Testing\FakeAuthorizeNet;
 
 it('writes to no table but its own', function () {
     $this->travelTo('2026-12-16 10:00:00');
-    $authorizeNet = FakeAuthorizeNet::install($this)->hostedPage();
+    $authorizeNet = FakeAuthorizeNet::install($this)->hostedPage()->recurringBilling();
 
     // What the core does first is the core's own work.
     OrganizationSetting::factory()->create();
@@ -48,6 +52,24 @@ it('writes to no table but its own', function () {
         $body = AuthorizeNetEvents::body(AuthorizeNetEvents::payment(EventInterpreter::PAID, '60123456789'));
         expect($gateway->interpret($gateway->verifyWebhook($body, AuthorizeNetEvents::signature($body))))->toBeInstanceOf(PaymentSucceeded::class);
 
+        // A recurring gift is paid: the driver starts its subscription, and follows it through a charge, a failure, and its end.
+        $recurring = $gateway->startCheckout(new CheckoutRequest(...[...get_object_vars($request), 'frequency' => RecurringFrequency::Monthly]));
+        $authorizeNet->transaction('60123456790', ['invoiceNumber' => $recurring->id]);
+        $authorizeNet->transaction('60123456791', ['subscriptionId' => '9001', 'invoiceNumber' => $recurring->id]);
+        $authorizeNet->transaction('60123456792', ['subscriptionId' => '9001', 'payNum' => 2, 'invoiceNumber' => $recurring->id, 'status' => 'declined', 'responseCode' => '2']);
+        $notifications = [
+            InstallmentPaid::class => AuthorizeNetEvents::payment(EventInterpreter::PAID, '60123456790'),
+            InstallmentPaid::class.' again' => AuthorizeNetEvents::payment(EventInterpreter::PAID, '60123456791'),
+            InstallmentFailed::class => AuthorizeNetEvents::payment(EventInterpreter::PAID, '60123456792'),
+            SubscriptionChanged::class => AuthorizeNetEvents::subscription(EventInterpreter::UPDATED, '9001'),
+            SubscriptionChanged::class.' again' => AuthorizeNetEvents::subscription(EventInterpreter::CANCELLED, '9001'),
+        ];
+
+        foreach ($notifications as $expected => $notification) {
+            $body = AuthorizeNetEvents::body($notification);
+            expect($gateway->interpret($gateway->verifyWebhook($body, AuthorizeNetEvents::signature($body))))->toBeInstanceOf(explode(' ', $expected)[0]);
+        }
+
         // Another is abandoned, and pruned in time.
         $gateway->startCheckout($request);
         $this->travel(46)->days();
@@ -55,8 +77,9 @@ it('writes to no table but its own', function () {
     });
 
     expect(array_values(array_unique($written)))->toBe(['ext_authorize_net_checkouts'])
-        ->and(count($written))->toBe(4)
-        ->and(Checkout::query()->sole()->isCompleted())->toBeTrue();
+        ->and(count($written))->toBe(6)
+        ->and(Checkout::query()->count())->toBe(2)
+        ->and(Checkout::query()->whereNull('completed_at')->count())->toBe(0);
 });
 
 it('names every table in its migrations with its own prefix, and binds no core table', function () {

@@ -167,7 +167,7 @@ The first admits private and loopback addresses. The second admits `http://` add
 
 > **Pending sandbox verification.** This gateway is written from Authorize.net's published API reference and is tested against a stand-in for its API. It has not yet been run against an Authorize.net sandbox account. Until this notice is removed, try it with a sandbox account of your own before you take a gift through it.
 
-Authorize.net is an official extension. It takes a gift by card on the payment page Authorize.net hosts, so no card detail reaches your server, and records the gift when Authorize.net reports the payment. Authorize.net must be able to reach DonorOS over HTTPS.
+Authorize.net is an official extension. It takes a gift by card on the payment page Authorize.net hosts, so no card detail reaches your server, and records the gift when Authorize.net reports the payment. A monthly gift is a first payment on that page and then a subscription in Authorize.net's Automated Recurring Billing. Authorize.net must be able to reach DonorOS over HTTPS.
 
 1. Add `authorize_net` to `DONOROS_ENABLED_EXTENSIONS`.
 2. In the Authorize.net Merchant Interface, open Account, then Settings, then API Credentials & Keys. Copy the API Login ID into `.env` as `AUTHORIZE_NET_LOGIN_ID`. Create a Transaction Key and copy it as `AUTHORIZE_NET_TRANSACTION_KEY`. Create a Signature Key and copy it as `AUTHORIZE_NET_SIGNATURE_KEY`.
@@ -178,6 +178,10 @@ Authorize.net is an official extension. It takes a gift by card on the payment p
    - `net.authorize.payment.fraud.approved`
    - `net.authorize.payment.refund.created`
    - `net.authorize.payment.void.created`
+   - `net.authorize.customer.subscription.suspended`
+   - `net.authorize.customer.subscription.terminated`
+   - `net.authorize.customer.subscription.cancelled`
+   - `net.authorize.customer.subscription.updated`
 
 5. To have the giving pages hand donors to Authorize.net, set `DONOROS_PAYMENT_GATEWAY=authorize_net`.
 6. Run `docker compose up -d`.
@@ -194,17 +198,23 @@ If donors may add the processing fee to a gift, set `AUTHORIZE_NET_FEE_BASIS_POI
 4. Give through a giving page with one of the test card numbers Authorize.net publishes. The gift should appear under Gifts, and its event under Settings as processed.
 5. Void the transaction in the sandbox Merchant Interface before it settles. The gift should be reversed in full.
 6. Give again, let the sandbox settle the transaction, which it does once a day, and refund part of it. A reversal for that amount should follow.
+7. Give monthly. The gift should appear with a recurring plan, and a subscription for the same amount under Recurring Billing in the sandbox Merchant Interface, with its first charge a month from today.
+8. Cancel that subscription in the sandbox Merchant Interface. The plan should be canceled in DonorOS.
 
 **What to know before you rely on it.**
 
-- **One-time gifts.** A monthly gift cannot be taken through Authorize.net yet. A giving page that offers one says so when a donor chooses it.
 - **Cards only.** DonorOS opens Authorize.net's payment page with its bank account fields off, and does not record a payment made from a bank account. Authorize.net sends no notification when a bank debit is returned, so such a gift could stand in the ledger after the bank had taken the money back.
+- **What the account must allow.** DonorOS reads each payment back from Authorize.net before it records one, and for a monthly gift it has Authorize.net keep the card as a customer profile and charge it through Automated Recurring Billing. If the account may not do one of these, the payment's event is listed under Settings as failed, with what Authorize.net said. Put it right in the Merchant Interface and retry the event.
+- **How a monthly gift begins.** The donor makes the first payment on Authorize.net's page, and is told on the page before it that the gift repeats. When that payment is reported, DonorOS has Authorize.net keep the card and start a subscription that charges from a month later. If Authorize.net is not ready to start the subscription yet, the payment's event is listed under Settings as failed, with that reason, and is processed when Authorize.net sends the payment again, three minutes later.
+- **A failed charge is not tried again.** Authorize.net does not retry a charge that is declined. The plan is marked failed, with the reason, and the donor is listed in the stewardship queue. The subscription's next charge still runs on its day, and the plan is active again if it is paid. Authorize.net suspends a subscription whose first charge is declined, and ends it if it is still suspended when the next charge falls due. DonorOS follows both.
+- **No expiring cards.** Authorize.net masks a card's expiry date wherever it reports a payment, so DonorOS keeps none for these plans, and they are never listed under Expiring Cards.
+- **A monthly gift is changed or canceled at Authorize.net,** under Recurring Billing. DonorOS follows a cancellation, and a change of amount or of schedule.
 - **Disputes are recorded by hand.** Authorize.net sends no notification of a chargeback. When one is lost, reverse the gift in DonorOS with the reason Chargeback.
 - **Refunds and voids are made at Authorize.net.** DonorOS records the reversal when the notification arrives. A refund that is voided after DonorOS has recorded it cannot be undone in the ledger: the event is listed under Settings as failed, with the reason, and the gift is recorded again by hand.
 - **A payment held for review** is recorded when Authorize.net approves it, not before.
 - **No giving links.** Authorize.net opens its payment page for one payment at a time. Share a giving page instead.
 - **An account that serves more than DonorOS.** A payment that DonorOS did not start, such as one keyed in the Merchant Interface or taken by another system, is left alone and listed under Settings as skipped.
-- **Keep the webhook active.** Authorize.net tries a notification ten times over several days and then turns the webhook off. After DonorOS has been unreachable for long, check under Webhooks that the endpoint is still active.
+- **Keep the webhook active.** Authorize.net sends a notification again until DonorOS answers it: ten times over about nine days. It then turns the webhook off, and sends nothing more. An event that DonorOS can only answer with an error counts as well, such as one it cannot read back because the keys are wrong. Read the reason under Settings and put it right, and after DonorOS has been unreachable for long, check under Webhooks that the endpoint is still active.
 
 ### An extension of your own
 
