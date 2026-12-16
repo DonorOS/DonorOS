@@ -257,6 +257,8 @@ docker compose up -d
 
 The new release is built while the old one is still running. DonorOS is then stopped, so that nothing is written while the database changes, and backed up. The last command migrates the database and starts the new release. Expect under a minute of downtime.
 
+After an upgrade from 1.1 or earlier, DonorOS compares the constituents already on file for duplicates, once. The worker does it in short jobs, starting when someone first opens Home or Data Health, and nothing has to be run by hand. Until it finishes, Data Health says that it is still comparing, and everything else works as usual.
+
 If `docker compose ps -a` shows that `migrate` did not exit with code 0, the new release has not started. Read why with `docker compose logs migrate`. To go back, check out the release you were running, run `docker compose build`, and restore the backup you just made.
 
 To run a particular release in place of the latest code, check out its tag before building, such as `git checkout v1.0.0`.

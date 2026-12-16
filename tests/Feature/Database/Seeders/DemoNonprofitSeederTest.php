@@ -6,6 +6,7 @@ use App\Actions\Imports\Data\ImportOptionsData;
 use App\Actions\Imports\SaveImportMappingAction;
 use App\Enums\ConstituentType;
 use App\Enums\DemoAccount;
+use App\Enums\DuplicateConfidence;
 use App\Enums\GiftBatchStatus;
 use App\Enums\GiftEntryType;
 use App\Enums\ImportRunStatus;
@@ -17,6 +18,8 @@ use App\Enums\PledgeStatus;
 use App\Enums\RecurringPlanStatus;
 use App\Enums\SoftCreditType;
 use App\Models\Constituent;
+use App\Models\ConstituentMatchKey;
+use App\Models\EmailAddress;
 use App\Models\Fund;
 use App\Models\Gift;
 use App\Models\GiftBatch;
@@ -24,19 +27,25 @@ use App\Models\GivingPage;
 use App\Models\ImportRun;
 use App\Models\Interaction;
 use App\Models\McpAuditLog;
+use App\Models\OrganizationSetting;
+use App\Models\PhoneNumber;
 use App\Models\Pledge;
 use App\Models\Receipt;
 use App\Models\RecurringPlan;
 use App\Models\SoftCredit;
 use App\Models\User;
+use App\Services\Constituents\Data\DuplicatePair;
+use App\Services\Constituents\DuplicateConstituentService;
+use App\Services\DataHealth\DataHealthService;
 use App\Services\Giving\Data\Period;
 use App\Services\Giving\GivingSummaryService;
 use App\Services\Giving\RevenueService;
+use App\Services\Stewardship\StewardshipCuesService;
 use Database\Seeders\DemoNonprofitSeeder;
 use Illuminate\Support\Facades\DB;
 use Laravel\Passport\Passport;
 
-it('seeds 160 constituents: people on their own, families, and organizations', function () {
+it('seeds 167 constituents: people on their own, families, and organizations', function () {
     seedDemoNonprofit();
 
     $householdsBySize = Constituent::query()
@@ -48,10 +57,69 @@ it('seeds 160 constituents: people on their own, families, and organizations', f
         ->countBy()
         ->sortKeys();
 
-    expect(Constituent::query()->where('type', ConstituentType::Individual)->count())->toBe(144)
+    expect(Constituent::query()->where('type', ConstituentType::Individual)->count())->toBe(151)
         ->and(Constituent::query()->where('type', ConstituentType::Organization)->count())->toBe(16)
-        ->and($householdsBySize->all())->toBe([1 => 48, 2 => 36, 3 => 8])
-        ->and(Constituent::query()->active()->count())->toBe(157);
+        ->and($householdsBySize->all())->toBe([1 => 53, 2 => 37, 3 => 8])
+        ->and(Constituent::query()->active()->count())->toBe(164);
+});
+
+it('seeds one example of everything Data Health finds, and donors for every cue', function () {
+    seedDemoNonprofit();
+
+    $health = app(DataHealthService::class);
+    $duplicates = app(DuplicateConstituentService::class);
+    $likely = collect($duplicates->page(DuplicateConfidence::Likely)->items())
+        ->map(fn (DuplicatePair $pair): array => [$pair->first->constituent->display_name, $pair->second->constituent->display_name, $pair->reasons])
+        ->all();
+
+    expect($health->isChecking())->toBeFalse()
+        ->and(collect($health->summary())->pluck('count', 'key')->all())->toBe([
+            'likely-duplicates' => 2,
+            'cannot-be-receipted' => 1,
+            'deceased-with-open-items' => 1,
+            'no-way-to-reach' => 1,
+            'incomplete-name' => 1,
+            'dormant' => 2,
+        ])
+        ->and($likely)->toBe([
+            ['Clara Stavros', 'Clara Stavros', ['Same name and email address']],
+            ['Josephine Arkwright', 'Josephine Arkwright', ['Same name and street address']],
+        ])
+        ->and($duplicates->count(DuplicateConfidence::Possible))->toBe(3)
+        ->and(array_column(app(StewardshipCuesService::class)->cues(), 'count', 'key'))->toBe([
+            'first-time-donors' => 2,
+            'lapsed-donors' => 27,
+            'recurring-attention' => 4,
+        ]);
+});
+
+it('does not offer a couple who share an email address as a pair', function () {
+    seedDemoNonprofit();
+
+    $couple = Constituent::query()->where('last_name', 'Castellanos')->orderBy('id')->get();
+    $pairs = app(DuplicateConstituentService::class)->pairs()->get();
+
+    expect($couple->pluck('first_name')->all())->toBe(['Harold', 'June'])
+        ->and($couple->pluck('household_id')->unique())->toHaveCount(1)
+        ->and(EmailAddress::query()->where('email', 'castellanos.family@example.org')->count())->toBe(2)
+        ->and($pairs->whereIn('constituent_id', $couple->modelKeys())->all())->toBe([])
+        ->and($pairs->whereIn('other_constituent_id', $couple->modelKeys())->all())->toBe([]);
+});
+
+it('gives no two records a phone number by chance, and keeps the match keys of everyone it seeds', function () {
+    seedDemoNonprofit();
+
+    $numbers = PhoneNumber::query()->pluck('number');
+    $keys = fn (): array => ConstituentMatchKey::query()->get()->map(fn (ConstituentMatchKey $key): string => "{$key->constituent_id} {$key->kind->value} {$key->key}")->sort()->values()->all();
+    $seeded = $keys();
+
+    OrganizationSetting::query()->update(['match_keys_built_at' => null]);
+    buildMatchKeys();
+
+    expect($numbers->count())->toBeGreaterThan(90)
+        ->and($numbers->unique()->count())->toBe($numbers->count())
+        ->and($seeded)->not->toBe([])
+        ->and($keys())->toBe($seeded);
 });
 
 it('seeds three years of giving that reconcile to the cent', function () {
@@ -168,7 +236,7 @@ it('writes history up to the present and no further', function () {
     seedDemoNonprofit('2027-01-02 08:00:00');
 
     expect(now()->toDateTimeString())->toBe('2027-01-02 08:00:00')
-        ->and(Constituent::query()->count())->toBe(160)
+        ->and(Constituent::query()->count())->toBe(167)
         ->and(Gift::query()->whereDate('gift_date', '<', '2025-01-01')->exists())->toBeFalse()
         ->and(Gift::query()->whereDate('gift_date', '>', '2027-01-02')->exists())->toBeFalse()
         ->and(Gift::query()->where('posted_at', '>', now())->exists())->toBeFalse()

@@ -145,7 +145,7 @@ it('renders the workspace against the demo data', function () {
         'Stewardship queue', '13 items',
         'Recent gifts', 'Hard credit',
     ]);
-    $this->get('/people')->assertOk()->assertSee('Showing 1 to 25 of 157 results');
+    $this->get('/people')->assertOk()->assertSee('Showing 1 to 25 of 164 results');
     $this->get('/gifts')->assertOk()->assertSee('Showing 1 to 25 of 831 results');
     $this->get('/campaigns/all')->assertOk()->assertSee('Year-End Appeal 2026');
     $this->get('/campaigns/funds')->assertOk()->assertSee('General Fund')->assertSee('2026 raised');

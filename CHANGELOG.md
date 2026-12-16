@@ -32,6 +32,8 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 
 - An extension's own tests run with the extension enabled, wherever it is installed from. `phpunit.xml` no longer has to name it.
 - Settings, under Extensions, states the version of DonorOS that is running.
+- The sample data of the demo nonprofit holds an example of everything Data Health finds: two pairs of likely duplicates, a couple who share an email address and are not a pair, a person with half a name, one with no way to be reached, and a monthly donor marked deceased whose gift still runs. No two of its records share a phone number by chance.
+- After an upgrade, the worker compares the constituents already on file for duplicates, once, in short jobs. Data Health says so until it has finished.
 - The `year-end-stewardship-audit` prompt also reads the data health checks, for the donors a receipt cannot reach and the pairs that would each be sent a statement.
 
 ### Fixed

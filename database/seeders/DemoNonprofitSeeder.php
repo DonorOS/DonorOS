@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
+use App\Actions\Constituents\BuildMatchKeysAction;
 use App\Actions\Constituents\CreateConstituentAction;
 use App\Actions\Constituents\Data\ConstituentData;
 use App\Actions\Gifts\AdjustGiftAction;
@@ -80,6 +81,7 @@ use App\Models\Pledge;
 use App\Models\RecurringPlan;
 use App\Models\Tag;
 use App\Models\User;
+use App\Services\Constituents\MatchKeyService;
 use App\Services\Demo\DemoMode;
 use App\Services\Extensions\ExtensionRegistry;
 use App\Services\Imports\ImportMatcher;
@@ -217,6 +219,9 @@ class DemoNonprofitSeeder extends Seeder
     /** @var array<string, true> */
     private array $usedNames = [];
 
+    /** @var array<string, true> */
+    private array $usedPhones = [];
+
     /** @var array<int, list<array{CarbonImmutable, GiftData}>> Checks that arrive by mail, keyed by year. */
     private array $mail = [];
 
@@ -261,6 +266,8 @@ class DemoNonprofitSeeder extends Seeder
 
     public function __construct(
         private readonly CreateConstituentAction $createConstituent,
+        private readonly BuildMatchKeysAction $buildMatchKeys,
+        private readonly MatchKeyService $matchKeys,
         private readonly RecordGiftAction $recordGift,
         private readonly ReverseGiftAction $reverseGift,
         private readonly AdjustGiftAction $adjustGift,
@@ -318,6 +325,8 @@ class DemoNonprofitSeeder extends Seeder
             $this->seedLabels();
             $this->seedWebhookActivity();
             $this->seedImports();
+            $this->seedDataHealthExamples();
+            $this->seedMatchKeys();
         });
 
         $this->seedExtensions();
@@ -617,9 +626,31 @@ class DemoNonprofitSeeder extends Seeder
         }
     }
 
+    /**
+     * A phone number nobody else in the data has. The numbers set aside for
+     * fiction are few, 555-0100 to 555-0199 in each area code, so two
+     * people can draw the same one. The second takes the next that is free,
+     * and no two records share a number unless they are meant to.
+     */
     private function phoneNumber(): string
     {
-        return sprintf('+1%s55501%02d', $this->pick(['503', '541', '971']), $this->int(0, 99));
+        $areaCodes = ['503', '541', '971'];
+        $area = (int) array_search($this->pick($areaCodes), $areaCodes, true);
+        $line = $this->int(0, 99);
+
+        do {
+            $number = sprintf('+1%s55501%02d', $areaCodes[$area], $line);
+            $line++;
+
+            if ($line === 100) {
+                $line = 0;
+                $area = ($area + 1) % count($areaCodes);
+            }
+        } while (isset($this->usedPhones[$number]));
+
+        $this->usedPhones[$number] = true;
+
+        return $number;
     }
 
     private function address(?Household $household, ?Constituent $owner, AddressType $type): void
@@ -2042,6 +2073,106 @@ class DemoNonprofitSeeder extends Seeder
         return CarbonImmutable::parse($date instanceof DateTimeInterface ? $date->format('Y-m-d') : $date)
             ->setTime(9 + $this->clock % 8, ($this->clock * 7) % 60)
             ->min($this->now);
+    }
+
+    /**
+     * One example of each thing Data Health finds that the history above
+     * does not already hold: two pairs of likely duplicates, a couple who
+     * share an email address and are not a pair, a person with half a name,
+     * a person with no way to be reached, and a monthly donor marked
+     * deceased whose gift still runs.
+     *
+     * Nothing here draws from the random sequence, so the history above is
+     * the same with it as without it.
+     */
+    private function seedDataHealthExamples(): void
+    {
+        // A donor keyed a second time from a reply card, with the email address already on file.
+        foreach (array_slice($this->solos, 12, 30) as $donor) {
+            $email = $donor->primaryEmail()->first();
+
+            if ($email === null) {
+                continue;
+            }
+
+            $this->at($this->today->subDays(9)->setTime(14, 20), function () use ($donor, $email): void {
+                $again = $this->createConstituent->handle(ConstituentData::individual(firstName: $donor->first_name, lastName: $donor->last_name));
+
+                EmailAddress::create(['constituent_id' => $again->id, 'email' => $email->email, 'is_primary' => true]);
+            });
+
+            break;
+        }
+
+        // One person entered twice at one address, written out two ways.
+        foreach (['418 Alder Street', '418 Alder St.'] as $n => $street) {
+            $this->at($this->today->subDays(60 - 35 * $n)->setTime(10, 5), function () use ($street): void {
+                $person = $this->createConstituent->handle(ConstituentData::individual(firstName: 'Josephine', lastName: 'Arkwright'));
+
+                $this->addressAt($person, $street, self::CITIES[0]);
+            });
+        }
+
+        // A couple who share one email address. They are two people, and are not offered as a pair.
+        $this->at($this->today->subDays(200)->setTime(15, 40), function (): void {
+            $harold = $this->createConstituent->handle(ConstituentData::individual(firstName: 'Harold', lastName: 'Castellanos'));
+            $june = $this->createConstituent->handle(ConstituentData::individual(
+                firstName: 'June',
+                lastName: 'Castellanos',
+                household: $harold->household()->firstOrFail(),
+                householdRole: HouseholdRole::Spouse,
+            ));
+
+            foreach ([$harold, $june] as $spouse) {
+                EmailAddress::create(['constituent_id' => $spouse->id, 'email' => 'castellanos.family@example.org', 'is_primary' => true]);
+            }
+
+            $this->addressAt($harold, '77 Tamarack Lane', self::CITIES[1]);
+        });
+
+        // A name taken from a check, with no first name.
+        $this->at($this->today->subDays(75)->setTime(9, 30), function (): void {
+            $this->addressAt($this->createConstituent->handle(ConstituentData::individual(lastName: 'Brightwater')), '2260 Juniper Road', self::CITIES[2]);
+        });
+
+        // A name from a sign-in sheet, and nothing to reach her by.
+        $this->at($this->today->subDays(130)->setTime(18, 15), function (): void {
+            $this->createConstituent->handle(ConstituentData::individual(firstName: 'Dolores', lastName: 'Beaumont'));
+        });
+
+        // A monthly donor who has died. The gift still runs, which is what the check is for.
+        $this->solos[4]->forceFill(['is_deceased' => true])->save();
+    }
+
+    /**
+     * @param  array{string, string, string}  $place  A city, its region, and its postal code.
+     */
+    private function addressAt(Constituent $person, string $line1, array $place): void
+    {
+        Address::create([
+            'household_id' => $person->household_id,
+            'type' => AddressType::Home,
+            'line1' => $line1,
+            'city' => $place[0],
+            'region' => $place[1],
+            'postal_code' => $place[2],
+            'is_primary' => true,
+        ]);
+    }
+
+    /**
+     * The match keys of everyone above. Contact details are written here
+     * without the actions that keep the keys, so the keys are built once
+     * at the end, as the queue builds them for an installation that had
+     * constituents before keys were kept.
+     */
+    private function seedMatchKeys(): void
+    {
+        Constituent::query()->orderBy('id')->each(function (Constituent $constituent): void {
+            $this->matchKeys->refresh($constituent);
+        });
+
+        $this->buildMatchKeys->markBuilt();
     }
 
     private function startOfHistory(): CarbonImmutable
