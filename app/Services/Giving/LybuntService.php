@@ -7,7 +7,6 @@ namespace App\Services\Giving;
 use App\Models\Gift;
 use App\Services\Giving\Data\LapsedDonor;
 use App\Services\Giving\Data\Period;
-use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -41,18 +40,37 @@ final class LybuntService
      */
     public function between(Period $previous, Period $current): Collection
     {
-        return DB::query()
-            ->fromSub($this->donorTotals($previous), 'previous')
-            ->whereNotIn('donor_id', DB::query()->fromSub($this->donorTotals($current), 'current')->select('donor_id'))
+        return $this->lapsedQuery($previous, $current)
             ->orderByDesc('cents')
             ->orderBy('donor_id')
             ->get()
-            ->map(fn (stdClass $row): LapsedDonor => new LapsedDonor(
-                constituentId: (int) $row->donor_id,
-                currency: (string) $row->currency,
-                previousCents: (int) $row->cents,
-                lastGiftOn: CarbonImmutable::parse(substr((string) $row->last_gift_on, 0, 10)),
-            ));
+            ->map(fn (stdClass $row): LapsedDonor => LapsedDonor::fromRow($row));
+    }
+
+    /**
+     * The donors who gave in the earlier period and not in the later one,
+     * as a query: one row for a donor and currency, with `donor_id`,
+     * `currency`, `cents` (their giving in the earlier period), and
+     * `last_gift_on`. Filter, count, sort, and page it in the database,
+     * and read a row with `LapsedDonor::fromRow()`. A list of every lapsed
+     * donor's id does not fit in a query once there are tens of thousands.
+     */
+    public function lapsedQuery(Period $previous, Period $current): Builder
+    {
+        return DB::query()
+            ->fromSub($this->donorTotals($previous), 'previous')
+            ->whereNotIn('donor_id', DB::query()->fromSub($this->donorTotals($current), 'current')->select('donor_id'));
+    }
+
+    /**
+     * How many donors gave in the earlier period and not in the later one,
+     * in one currency or in any. Nothing is loaded.
+     */
+    public function count(Period $previous, Period $current, ?string $currency = null): int
+    {
+        return $this->lapsedQuery($previous, $current)
+            ->when($currency !== null, fn (Builder $query): Builder => $query->where('currency', $currency))
+            ->count();
     }
 
     /**

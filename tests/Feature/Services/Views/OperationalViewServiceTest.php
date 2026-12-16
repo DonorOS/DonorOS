@@ -11,6 +11,7 @@ use App\Models\Pledge;
 use App\Models\Receipt;
 use App\Models\RecurringPlan;
 use App\Services\Views\OperationalViewService;
+use Illuminate\Support\Facades\DB;
 
 beforeEach(function () {
     $this->travelTo('2026-12-12 10:00:00');
@@ -46,6 +47,45 @@ it('follows the fiscal year, not the calendar year', function () {
     recordGift($renewed, 5_000, giftDate: '2026-08-01');
 
     expect(app(OperationalViewService::class)->lybunt()->get()->modelKeys())->toBe([$lapsed->id]);
+});
+
+it('lists LYBUNT donors with a statement that is no larger for more of them', function () {
+    $lapse = fn (int $donors) => Constituent::factory()->count($donors)->create()
+        ->each(fn (Constituent $donor) => recordGift($donor, 5_000, giftDate: '2025-06-01'));
+
+    // The parameters bound by the statement that reads the view.
+    $bound = function (): int {
+        DB::enableQueryLog();
+        app(OperationalViewService::class)->lybunt()->get();
+        $statements = collect(DB::getQueryLog());
+        DB::disableQueryLog();
+        DB::flushQueryLog();
+
+        return count($statements->sole(fn (array $statement): bool => str_contains($statement['query'], 'previous'))['bindings']);
+    };
+
+    $lapse(3);
+    $forThree = $bound();
+    $lapse(27);
+
+    // One parameter for each lapsed donor would pass what PostgreSQL accepts in a statement at 65,535 donors.
+    expect(app(OperationalViewService::class)->lybunt()->count())->toBe(30)
+        ->and($bound())->toBe($forThree);
+});
+
+it('counts the LYBUNT view without loading it', function () {
+    $lapsed = Constituent::factory()->count(2)->create();
+    $archived = Constituent::factory()->archived()->create();
+    $renewed = Constituent::factory()->create();
+    $lapsed->each(fn (Constituent $donor) => recordGift($donor, 5_000, giftDate: '2025-06-01'));
+    recordGift($archived, 5_000, giftDate: '2025-06-01');
+    recordGift($renewed, 5_000, giftDate: '2025-06-01');
+    recordGift($renewed, 5_000, giftDate: '2026-06-01');
+
+    $views = app(OperationalViewService::class);
+
+    expect($views->lybuntCount())->toBe(2)
+        ->and($views->lybuntCount())->toBe($views->lybunt()->count());
 });
 
 it('leaves archived constituents out of the donor views', function () {

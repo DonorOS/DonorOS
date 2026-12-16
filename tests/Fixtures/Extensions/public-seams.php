@@ -304,6 +304,7 @@ return [
     ],
     'App\Services\Giving\Data\LapsedDonor' => [
         '__construct(int $constituentId, string $currency, int $previousCents, Carbon\CarbonImmutable $lastGiftOn)',
+        'static fromRow(object $row): self',
     ],
     'App\Services\Giving\Data\Period' => [
         'static allTime(): self',
@@ -331,6 +332,8 @@ return [
     'App\Services\Giving\LybuntService' => [
         'forYear(int $year): Illuminate\Support\Collection',
         'between(App\Services\Giving\Data\Period $previous, App\Services\Giving\Data\Period $current): Illuminate\Support\Collection',
+        'lapsedQuery(App\Services\Giving\Data\Period $previous, App\Services\Giving\Data\Period $current): Illuminate\Database\Query\Builder',
+        'count(App\Services\Giving\Data\Period $previous, App\Services\Giving\Data\Period $current, ?string $currency = default): int',
     ],
     'App\Services\Giving\PledgeBalanceService' => [
         'for(App\Models\Pledge $pledge): App\Services\Giving\Data\PledgeBalance',

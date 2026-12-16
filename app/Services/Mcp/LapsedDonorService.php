@@ -13,7 +13,9 @@ use App\Services\Giving\LybuntService;
 use App\Services\Mcp\Data\Page;
 use App\Services\Organization\OrganizationSettingsService;
 use App\Services\Views\OperationalViewService;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
+use stdClass;
 
 /**
  * Donors who gave before and have not given since (RFC 003, section 2).
@@ -68,19 +70,23 @@ final class LapsedDonorService
         ['reference' => $reference, 'since' => $since] = $this->periods($kind);
         $currency = $this->organization->currency();
 
-        $lapsed = $this->lybunt->between($reference, $since)
-            ->filter(fn (LapsedDonor $donor): bool => $donor->currency === $currency)
-            ->filter(fn (LapsedDonor $donor): bool => $minCents === null || $donor->previousCents >= $minCents);
+        // Filtered, counted, summed, sorted, and paged in the database: only the page's donors are loaded.
+        $lapsed = $this->lybunt->lapsedQuery($reference, $since)
+            ->where('currency', $currency)
+            ->whereIn('donor_id', Constituent::query()->active()->select('id'))
+            ->when($minCents !== null, fn (QueryBuilder $query): QueryBuilder => $query->where('cents', '>=', $minCents))
+            ->when($fundId !== null, fn (QueryBuilder $query): QueryBuilder => $query->whereIn('donor_id', $this->donorsOfFund((int) $fundId, $reference, $currency)));
 
-        if ($fundId !== null) {
-            $gaveToFund = $this->donorsOfFund($fundId, $reference, $currency);
-            $lapsed = $lapsed->filter(fn (LapsedDonor $donor): bool => isset($gaveToFund[$donor->constituentId]));
-        }
+        $totals = (clone $lapsed)->selectRaw('count(*) as donors, coalesce(sum(cents), 0) as cents')->first();
 
-        $active = Constituent::query()->active()->whereKey($lapsed->map(fn (LapsedDonor $donor): int => $donor->constituentId)->all())->pluck('id')->flip();
-        $lapsed = $lapsed->filter(fn (LapsedDonor $donor): bool => isset($active[$donor->constituentId]))->values();
+        $slice = (clone $lapsed)
+            ->orderByDesc('cents')
+            ->orderBy('donor_id')
+            ->offset(Page::offset($page))
+            ->limit(Page::PER_PAGE)
+            ->get()
+            ->map(fn (stdClass $row): LapsedDonor => LapsedDonor::fromRow($row));
 
-        $slice = $lapsed->slice(Page::offset($page), Page::PER_PAGE)->values();
         $donors = Constituent::query()
             ->with(['primaryEmail', 'primaryPhone', 'household'])
             ->whereKey($slice->map(fn (LapsedDonor $donor): int => $donor->constituentId)->all())
@@ -94,8 +100,8 @@ final class LapsedDonorService
             ->values();
 
         return [
-            'page' => new Page($items, $lapsed->count(), max(1, $page)),
-            'total_cents' => (int) $lapsed->sum(fn (LapsedDonor $donor): int => $donor->previousCents),
+            'page' => new Page($items, (int) ($totals->donors ?? 0), max(1, $page)),
+            'total_cents' => (int) ($totals->cents ?? 0),
         ];
     }
 
@@ -112,12 +118,10 @@ final class LapsedDonorService
     }
 
     /**
-     * The donors whose posted gifts in the period gave more than nothing to
-     * the fund, keyed by id.
-     *
-     * @return array<int, true>
+     * The ids of the donors whose posted gifts in the period gave more
+     * than nothing to the fund, as a query.
      */
-    private function donorsOfFund(int $fundId, Period $period, string $currency): array
+    private function donorsOfFund(int $fundId, Period $period, string $currency): QueryBuilder
     {
         $designations = GiftDesignation::query()
             ->join('gifts', 'gifts.id', '=', 'gift_designations.gift_id')
@@ -125,14 +129,10 @@ final class LapsedDonorService
             ->where('gifts.currency', $currency)
             ->where('gift_designations.fund_id', $fundId);
 
-        $donorIds = $period->constrain($designations, 'gifts.gift_date')
+        return $period->constrain($designations, 'gifts.gift_date')
             ->toBase()
+            ->select('gifts.donor_id')
             ->groupBy('gifts.donor_id')
-            ->havingRaw('sum(gift_designations.amount_cents) > 0')
-            ->pluck('gifts.donor_id')
-            ->map(fn (mixed $id): int => (int) $id)
-            ->all();
-
-        return array_fill_keys($donorIds, true);
+            ->havingRaw('sum(gift_designations.amount_cents) > 0');
     }
 }

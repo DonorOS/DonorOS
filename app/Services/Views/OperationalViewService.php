@@ -10,7 +10,6 @@ use App\Models\Constituent;
 use App\Models\Gift;
 use App\Models\Pledge;
 use App\Models\RecurringPlan;
-use App\Services\Giving\Data\LapsedDonor;
 use App\Services\Giving\Data\Period;
 use App\Services\Giving\LybuntService;
 use App\Services\Organization\OrganizationSettingsService;
@@ -75,16 +74,15 @@ final class OperationalViewService
      */
     public function lybunt(): Builder
     {
-        $previous = $this->organization->previousFiscalYear();
+        return $this->withGivingColumns($this->lapsed(), $this->organization->previousFiscalYear());
+    }
 
-        $lapsed = $this->lybunt
-            ->between($previous, $this->organization->fiscalYear())
-            ->filter(fn (LapsedDonor $donor): bool => $donor->currency === $this->organization->currency())
-            ->map(fn (LapsedDonor $donor): int => $donor->constituentId)
-            ->all();
-
-        return $this->withGivingColumns(Constituent::query()->active(), $previous)
-            ->whereIn('constituents.id', $lapsed);
+    /**
+     * How many constituents the LYBUNT view lists. No row is loaded.
+     */
+    public function lybuntCount(): int
+    {
+        return $this->lapsed()->count();
     }
 
     /**
@@ -121,6 +119,23 @@ final class OperationalViewService
         return Pledge::query()
             ->where('status', PledgeStatus::Active)
             ->with(['constituent', 'fund', 'campaign']);
+    }
+
+    /**
+     * Constituents in use who gave last fiscal year and not in this one.
+     * The lapsed donors are a subquery, so the statement is the same size
+     * however many there are.
+     *
+     * @return Builder<Constituent>
+     */
+    private function lapsed(): Builder
+    {
+        $lapsed = $this->lybunt
+            ->lapsedQuery($this->organization->previousFiscalYear(), $this->organization->fiscalYear())
+            ->where('currency', $this->organization->currency())
+            ->select('donor_id');
+
+        return Constituent::query()->active()->whereIn('constituents.id', $lapsed);
     }
 
     public function lastTwelveMonths(): Period

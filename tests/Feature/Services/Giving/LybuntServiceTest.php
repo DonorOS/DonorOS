@@ -7,6 +7,7 @@ use App\Actions\Gifts\ReverseGiftAction;
 use App\Enums\ReversalReason;
 use App\Enums\SoftCreditType;
 use App\Models\Constituent;
+use App\Services\Giving\Data\LapsedDonor;
 use App\Services\Giving\Data\Period;
 use App\Services\Giving\LybuntService;
 
@@ -102,4 +103,41 @@ it('compares any two periods, such as fiscal years', function () {
     );
 
     expect($found->pluck('constituentId')->all())->toBe([$lapsed->id]);
+});
+
+it('counts the lapsed donors without loading them, in one currency or in any', function () {
+    $lapsed = Constituent::factory()->count(3)->create();
+    $lapsedAbroad = Constituent::factory()->create();
+    $renewed = Constituent::factory()->create();
+    $lapsed->each(fn (Constituent $donor) => recordGift($donor, 10_000, giftDate: '2025-04-01'));
+    recordGift($lapsedAbroad, 10_000, giftDate: '2025-04-01', currency: 'CAD');
+    recordGift($renewed, 10_000, giftDate: '2025-04-01');
+    recordGift($renewed, 10_000, giftDate: '2026-04-01');
+
+    $service = app(LybuntService::class);
+    [$previous, $current] = [Period::year(2025), Period::year(2026)];
+
+    expect($service->count($previous, $current))->toBe(4)
+        ->and($service->count($previous, $current))->toBe($service->between($previous, $current)->count())
+        ->and($service->count($previous, $current, 'USD'))->toBe(3)
+        ->and($service->count($previous, $current, 'CAD'))->toBe(1)
+        ->and($service->count($previous, $current, 'EUR'))->toBe(0);
+});
+
+it('gives the lapsed donors as a query that a caller filters and pages', function () {
+    $small = Constituent::factory()->create();
+    $large = Constituent::factory()->create();
+    recordGift($small, 5_000, giftDate: '2025-04-01');
+    recordGift($large, 90_000, giftDate: '2025-09-01');
+
+    $rows = app(LybuntService::class)->lapsedQuery(Period::year(2025), Period::year(2026))
+        ->where('cents', '>=', 50_000)
+        ->get();
+
+    $donor = LapsedDonor::fromRow($rows->sole());
+
+    expect($donor->constituentId)->toBe($large->id)
+        ->and($donor->currency)->toBe('USD')
+        ->and($donor->previousCents)->toBe(90_000)
+        ->and($donor->lastGiftOn->toDateString())->toBe('2025-09-01');
 });

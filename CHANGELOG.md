@@ -14,6 +14,7 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 - [Building an extension](docs/building-extensions.md), a guide to the seams, the rules, and the tests.
 - The read services for giving, the money form parts, the constituent picker (`ConstituentSelect`), and the public page layout as public seams, and a record of every seam's public surface that fails the suite when one is renamed or removed.
 - `extra.donoros.requires` in an extension's `composer.json`, for the DonorOS it was built for. One built for another major version, or a later release, is listed in Settings with the reason and is not run.
+- `LybuntService::lapsedQuery()` and `count()`, for an extension that filters, counts, or pages lapsed donors in the database.
 - An optional `.env.extensions` file, which the Compose stack passes to every container, for the settings of an extension of your own.
 - An Extensions group in the sidebar, below the core's destinations, for a destination an extension adds.
 
@@ -26,6 +27,7 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 
 - An extension that throws while it starts, or while the workspace asks it for a page, widget, section, or action, no longer takes every page down with it. It is reported, set aside, and named in Settings with the reason, and the rest of DonorOS carries on.
 - A widget or a profile section from an extension that throws while it is drawn no longer fails the page it is on. A notice stands in its place, and the rest of the page is drawn.
+- The LYBUNT view no longer fails on PostgreSQL once tens of thousands of donors have lapsed. It, and the `find_lapsed_donors` tool, now filter, count, and page lapsed donors in the database, and load only what they show.
 
 ## [1.1.0] - 2026-12-14
 
