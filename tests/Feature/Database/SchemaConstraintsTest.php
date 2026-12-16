@@ -51,6 +51,12 @@ it('allows only one of something that must be unique', function (Closure $first)
 
         return fn () => DB::table('constituent_match_keys')->insert($key);
     }],
+    'a pair of constituents set aside twice' => [function () {
+        $pair = ['constituent_id' => Constituent::factory()->create()->id, 'other_constituent_id' => Constituent::factory()->create()->id];
+        DB::table('duplicate_dismissals')->insert($pair);
+
+        return fn () => DB::table('duplicate_dismissals')->insert($pair);
+    }],
     'a primary phone number for a constituent' => [function () {
         $phone = PhoneNumber::factory()->primary()->create();
 

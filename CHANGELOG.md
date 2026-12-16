@@ -6,6 +6,10 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 
 ### Added
 
+#### Data health and stewardship
+
+- A review of possible duplicates: two records that share a name with an email address, a phone number, or a street address, or a similar name in one postal code, shown side by side with what they share. A person merges the pair into the record they choose to keep, or sets it aside as two different records. Nothing is merged on its own.
+
 #### Extensions
 
 - An extension is found by its directory under `extensions/`, with no entry in the root `composer.json`, so an organization builds a feature of its own without changing a file DonorOS ships.

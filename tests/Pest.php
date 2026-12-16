@@ -14,13 +14,16 @@ use App\Enums\DuplicatePolicy;
 use App\Enums\GatewayMode;
 use App\Enums\ImportType;
 use App\Enums\PaymentMethod;
+use App\Models\Address;
 use App\Models\Constituent;
 use App\Models\ConstituentMatchKey;
+use App\Models\EmailAddress;
 use App\Models\Fund;
 use App\Models\Gift;
 use App\Models\ImportRun;
 use App\Models\ImportRunRow;
 use App\Models\OrganizationSetting;
+use App\Models\PhoneNumber;
 use App\Models\Receipt;
 use App\Models\User;
 use App\Services\Constituents\MatchKeyService;
@@ -110,6 +113,33 @@ function couple(): array
     $spouse = Constituent::factory()->inHousehold($primary->household)->create();
 
     return [$primary, $spouse];
+}
+
+/**
+ * A person as a record is entered: a name and whatever contact details
+ * are given, in a household of their own unless another is named. A
+ * factory calls no action, so call `buildMatchKeys()` once the records a
+ * test compares are made.
+ *
+ * @param  array<string, mixed>  $attributes
+ */
+function personOnFile(string $firstName, string $lastName, ?string $email = null, ?string $phone = null, ?string $street = null, ?string $postalCode = null, array $attributes = []): Constituent
+{
+    $constituent = Constituent::factory()->create(['first_name' => $firstName, 'last_name' => $lastName, ...$attributes]);
+
+    if ($email !== null) {
+        EmailAddress::factory()->primary()->create(['constituent_id' => $constituent->id, 'email' => $email]);
+    }
+
+    if ($phone !== null) {
+        PhoneNumber::factory()->primary()->create(['constituent_id' => $constituent->id, 'number' => $phone]);
+    }
+
+    if ($street !== null || $postalCode !== null) {
+        Address::factory()->primary()->create(['household_id' => $constituent->household_id, 'line1' => $street ?? '1 Elsewhere Road', 'postal_code' => $postalCode]);
+    }
+
+    return $constituent;
 }
 
 /**

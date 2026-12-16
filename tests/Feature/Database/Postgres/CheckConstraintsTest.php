@@ -42,6 +42,11 @@ it('refuses a row that breaks a rule of the schema', function (string $constrain
     'a default giving page that is a draft' => ['giving_pages_default_is_public', fn () => GivingPage::factory()->unpublished()->create(['is_default' => true])],
     'a default giving page that is archived' => ['giving_pages_default_is_public', fn () => GivingPage::factory()->create(['is_default' => true, 'archived_at' => now()])],
     'a match key of a kind that is not one' => ['constituent_match_keys_kind_known', fn () => DB::table('constituent_match_keys')->insert(['constituent_id' => Constituent::factory()->create()->id, 'kind' => 'nickname', 'key' => 'lena'])],
+    'a pair set aside with the higher id first' => ['duplicate_dismissals_ordered', function () {
+        [$first, $second] = [Constituent::factory()->create(), Constituent::factory()->create()];
+
+        DB::table('duplicate_dismissals')->insert(['constituent_id' => $second->id, 'other_constituent_id' => $first->id]);
+    }],
     'an individual with no household' => ['constituents_type_shape', fn () => Constituent::factory()->create(['household_id' => null, 'household_role' => null])],
     'an individual with no name' => ['constituents_type_shape', fn () => Constituent::factory()->create(['first_name' => null, 'last_name' => null])],
     'an organization in a household' => ['constituents_type_shape', fn () => Constituent::factory()->organization()->create([

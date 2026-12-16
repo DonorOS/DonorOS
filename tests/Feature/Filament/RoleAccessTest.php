@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Filament\Clusters\CampaignsAndFunds\Resources\Campaigns\Pages\ManageCampaigns;
 use App\Filament\Clusters\CampaignsAndFunds\Resources\Funds\Pages\ManageFunds;
 use App\Filament\Pages\AiConnections;
+use App\Filament\Pages\Duplicates;
 use App\Filament\Pages\Home;
 use App\Filament\Pages\Reports\ActiveDonors;
 use App\Filament\Pages\Reports\UnacknowledgedGifts;
@@ -57,6 +58,7 @@ it('opens each page to the roles that may use it', function (Closure $path, arra
     'Home' => [fn () => '/', UserRole::cases()],
     'People & Households' => [fn () => '/people', [UserRole::Admin, UserRole::Development, UserRole::Finance]],
     'a profile' => [fn () => '/people/'.Constituent::factory()->create()->id, [UserRole::Admin, UserRole::Development, UserRole::Finance]],
+    'Duplicates' => [fn () => '/data-health/duplicates', [UserRole::Admin, UserRole::Development, UserRole::Finance]],
     'Gifts' => [fn () => '/gifts', [UserRole::Admin, UserRole::Development, UserRole::Finance]],
     'a gift' => [fn () => '/gifts/'.recordGift(Constituent::factory()->create(), 12_500)->id, [UserRole::Admin, UserRole::Development, UserRole::Finance]],
     'Batches' => [fn () => '/gift-batches', [UserRole::Admin, UserRole::Development, UserRole::Finance]],
@@ -128,6 +130,28 @@ it('refuses finance a change to a person that is asked for directly', function (
     expect($william->refresh()->household_id)->toBe($ada->household_id)
         ->and($ada->refresh()->isArchived())->toBeFalse();
     $this->assertDatabaseCount('interactions', 0);
+});
+
+it('shows finance the possible duplicates without the means to merge them or set them aside', function () {
+    $first = personOnFile('Ada', 'Lovelace', email: 'ada@example.org');
+    $second = personOnFile('Ada', 'Lovelace', email: 'ada@example.org');
+    buildMatchKeys();
+    $pair = ['first' => $first->id, 'second' => $second->id];
+
+    $page = Livewire::actingAs(staff(UserRole::Finance))->test(Duplicates::class)
+        ->assertSee('Same name and email address')
+        ->assertActionHidden('merge', $pair)
+        ->assertActionHidden('dismiss', $pair);
+
+    $page->call('mountAction', 'merge', $pair)->assertActionNotMounted();
+    $page->call('mountAction', 'dismiss', $pair)->assertActionNotMounted();
+
+    Livewire::actingAs(staff(UserRole::Development))->test(Duplicates::class)
+        ->assertActionVisible('merge', $pair)
+        ->assertActionVisible('dismiss', $pair);
+
+    $this->assertDatabaseCount('duplicate_dismissals', 0);
+    $this->assertDatabaseCount('constituents', 2);
 });
 
 it('offers development staff every change to a person', function () {
