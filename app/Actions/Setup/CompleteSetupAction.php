@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Actions\Setup;
 
+use App\Actions\Funds\Data\FundData;
+use App\Actions\Funds\ManageFundsAction;
 use App\Actions\Organization\UpdateOrganizationSettingsAction;
 use App\Actions\Organization\UpdateReceiptSettingsAction;
 use App\Actions\Setup\Data\SetupData;
@@ -28,12 +30,11 @@ final class CompleteSetupAction
 {
     private const string ALREADY_SET_UP = 'DonorOS is already set up. Sign in to continue.';
 
-    private const int FUND_NAME_LIMIT = 255;
-
     public function __construct(
         private readonly UpdateOrganizationSettingsAction $updateOrganization,
         private readonly UpdateReceiptSettingsAction $updateIdentity,
         private readonly CreateUserAction $createUser,
+        private readonly ManageFundsAction $funds,
         private readonly OrganizationSettingsService $settings,
     ) {}
 
@@ -89,18 +90,18 @@ final class CompleteSetupAction
             throw new InvariantViolationException('The default fund needs a name.');
         }
 
-        if (mb_strlen($name) > self::FUND_NAME_LIMIT) {
-            throw new InvariantViolationException('The name of the default fund can be at most '.self::FUND_NAME_LIMIT.' characters.');
+        if (mb_strlen($name) > ManageFundsAction::NAME_LIMIT) {
+            throw new InvariantViolationException('The name of the default fund can be at most '.ManageFundsAction::NAME_LIMIT.' characters.');
         }
 
         $fund = Fund::query()->whereRaw('lower(name) = ?', [mb_strtolower($name)])->first();
 
         if ($fund === null) {
-            return Fund::create(['name' => $name, 'is_public' => true]);
+            return $this->funds->create(new FundData(name: $name, isPublic: true));
         }
 
         if (! $fund->isArchived() && ! $fund->is_public) {
-            $fund->forceFill(['is_public' => true])->save();
+            return $this->funds->update($fund, FundData::from($fund, isPublic: true));
         }
 
         return $fund;

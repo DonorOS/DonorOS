@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace App\Filament\Clusters\CampaignsAndFunds\Resources\Funds\Pages;
 
+use App\Actions\Funds\Data\FundData;
+use App\Actions\Funds\ManageFundsAction;
+use App\Enums\FundRestriction;
 use App\Filament\Clusters\CampaignsAndFunds\CampaignsAndFundsCluster;
 use App\Filament\Clusters\CampaignsAndFunds\Resources\Funds\FundResource;
+use App\Filament\Concerns\ReportsInvariantViolations;
 use App\Models\Fund;
 use App\Services\Giving\Data\FundRevenue;
 use App\Services\Giving\Data\Period;
@@ -18,6 +22,8 @@ use Filament\Support\Icons\Heroicon;
 
 final class ManageFunds extends ManageRecords
 {
+    use ReportsInvariantViolations;
+
     protected static string $resource = FundResource::class;
 
     /**
@@ -54,8 +60,35 @@ final class ManageFunds extends ManageRecords
     protected function getHeaderActions(): array
     {
         return [
-            CreateAction::make()->label('New fund')->icon(Heroicon::Plus)->createAnother(false),
+            CreateAction::make()
+                ->label('New fund')
+                ->icon(Heroicon::Plus)
+                ->createAnother(false)
+                ->using(fn (array $data, CreateAction $action): Fund => $this->save($action, $data)),
         ];
+    }
+
+    /**
+     * Save what the form holds through the action, for a new fund or for
+     * one on file. A rule that refuses it is shown, and the form stays open.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function save(Action $action, array $data, ?Fund $fund = null): Fund
+    {
+        $funds = app(ManageFundsAction::class);
+        $restriction = $data['restriction'] ?? null;
+
+        $fundData = new FundData(
+            name: (string) ($data['name'] ?? ''),
+            code: filled($data['code'] ?? null) ? (string) $data['code'] : null,
+            glCode: filled($data['gl_code'] ?? null) ? (string) $data['gl_code'] : null,
+            restriction: $restriction instanceof FundRestriction ? $restriction : FundRestriction::from((string) ($restriction ?? FundRestriction::Unrestricted->value)),
+            description: filled($data['description'] ?? null) ? (string) $data['description'] : null,
+            isPublic: (bool) ($data['is_public'] ?? false),
+        );
+
+        return $this->attempt($action, fn (): Fund => $fund === null ? $funds->create($fundData) : $funds->update($fund, $fundData));
     }
 
     /**

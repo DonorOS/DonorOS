@@ -10,6 +10,7 @@ use App\Models\Campaign;
 use App\Models\Constituent;
 use App\Models\Fund;
 use App\Models\User;
+use Filament\Notifications\Notification;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
@@ -102,4 +103,15 @@ it('edits a campaign\'s goal, archives it, and restores it', function () {
 
     expect($campaign->refresh()->goal_cents)->toBe(150_000)
         ->and($campaign->isArchived())->toBeFalse();
+});
+
+it('shows the reason when a campaign is made part of one beneath it, and saves nothing', function () {
+    $annual = Campaign::factory()->create(['name' => 'Annual Fund']);
+    $spring = Campaign::factory()->childOf($annual)->create(['name' => 'Spring Appeal']);
+
+    manageCampaigns()
+        ->callTableAction('edit', $annual, data: ['parent_id' => $spring->id])
+        ->assertNotified(Notification::make()->danger()->title('That could not be saved')->body('Spring Appeal is part of Annual Fund, so Annual Fund cannot be part of it.'));
+
+    expect($annual->refresh()->parent_id)->toBeNull();
 });

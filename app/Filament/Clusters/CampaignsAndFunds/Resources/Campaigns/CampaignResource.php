@@ -132,7 +132,8 @@ final class CampaignResource extends Resource
                     ),
             ])
             ->recordActions([
-                EditAction::make(),
+                EditAction::make()
+                    ->using(fn (Campaign $record, array $data, EditAction $action, ManageCampaigns $livewire): Campaign => $livewire->save($action, $data, $record)),
                 Action::make('archive')
                     ->authorize(Ability::ManageCampaignsAndFunds)
                     ->icon(Heroicon::OutlinedArchiveBox)

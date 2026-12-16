@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Filament\Clusters\CampaignsAndFunds\Resources\Campaigns\Pages;
 
+use App\Actions\Campaigns\Data\CampaignData;
+use App\Actions\Campaigns\ManageCampaignsAction;
 use App\Filament\Clusters\CampaignsAndFunds\CampaignsAndFundsCluster;
 use App\Filament\Clusters\CampaignsAndFunds\Resources\Campaigns\CampaignResource;
+use App\Filament\Concerns\ReportsInvariantViolations;
 use App\Models\Campaign;
 use App\Services\Giving\RevenueService;
 use App\Services\Money\MoneyService;
@@ -16,6 +19,8 @@ use Filament\Support\Icons\Heroicon;
 
 final class ManageCampaigns extends ManageRecords
 {
+    use ReportsInvariantViolations;
+
     protected static string $resource = CampaignResource::class;
 
     /**
@@ -62,7 +67,37 @@ final class ManageCampaigns extends ManageRecords
     protected function getHeaderActions(): array
     {
         return [
-            CreateAction::make()->label('New campaign')->icon(Heroicon::Plus)->createAnother(false),
+            CreateAction::make()
+                ->label('New campaign')
+                ->icon(Heroicon::Plus)
+                ->createAnother(false)
+                ->using(fn (array $data, CreateAction $action): Campaign => $this->save($action, $data)),
         ];
+    }
+
+    /**
+     * Save what the form holds through the action, for a new campaign or
+     * for one on file. A rule that refuses it is shown, and the form stays
+     * open.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function save(Action $action, array $data, ?Campaign $campaign = null): Campaign
+    {
+        $campaigns = app(ManageCampaignsAction::class);
+
+        $campaignData = new CampaignData(
+            name: (string) ($data['name'] ?? ''),
+            code: filled($data['code'] ?? null) ? (string) $data['code'] : null,
+            parent: blank($data['parent_id'] ?? null) ? null : Campaign::query()->whereKey($data['parent_id'])->firstOrFail(),
+            startsOn: filled($data['starts_on'] ?? null) ? (string) $data['starts_on'] : null,
+            endsOn: filled($data['ends_on'] ?? null) ? (string) $data['ends_on'] : null,
+            goalCents: is_int($data['goal_cents'] ?? null) ? $data['goal_cents'] : null,
+            description: filled($data['description'] ?? null) ? (string) $data['description'] : null,
+        );
+
+        return $this->attempt($action, fn (): Campaign => $campaign === null
+            ? $campaigns->create($campaignData)
+            : $campaigns->update($campaign, $campaignData));
     }
 }

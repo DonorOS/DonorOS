@@ -11,6 +11,7 @@ use App\Models\Constituent;
 use App\Models\Fund;
 use App\Models\OrganizationSetting;
 use App\Models\User;
+use Filament\Notifications\Notification;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
@@ -135,4 +136,14 @@ it('edits a fund, archives it, and restores it', function () {
         ->callTableAction('restore', $fund);
 
     expect($fund->refresh()->isArchived())->toBeFalse();
+});
+
+it('shows the reason when a fund takes the code of another in a different case, and saves nothing', function () {
+    Fund::factory()->create(['name' => 'General Fund', 'code' => 'GEN']);
+
+    manageFunds()
+        ->callAction('create', data: ['name' => 'Building Fund', 'code' => 'gen', 'restriction' => FundRestriction::Unrestricted->value])
+        ->assertNotified(Notification::make()->danger()->title('That could not be saved')->body('Another fund already has the code gen.'));
+
+    expect(Fund::query()->count())->toBe(1);
 });

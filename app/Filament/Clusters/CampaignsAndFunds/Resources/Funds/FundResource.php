@@ -128,7 +128,8 @@ final class FundResource extends Resource
                     ),
             ])
             ->recordActions([
-                EditAction::make(),
+                EditAction::make()
+                    ->using(fn (Fund $record, array $data, EditAction $action, ManageFunds $livewire): Fund => $livewire->save($action, $data, $record)),
                 Action::make('archive')
                     ->authorize(Ability::ManageCampaignsAndFunds)
                     ->icon(Heroicon::OutlinedArchiveBox)
