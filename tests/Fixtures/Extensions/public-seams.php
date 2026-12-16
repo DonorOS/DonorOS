@@ -68,7 +68,7 @@ return [
     'App\Contracts\Payments\Data\GivingDetails' => [
         '__construct(?int $givingPageId = default, ?string $firstName = default, ?string $lastName = default, ?App\Enums\TributeType $tributeType = default, ?string $tributeName = default, ?string $addressLine1 = default, ?string $addressLine2 = default, ?string $addressCity = default, ?string $addressRegion = default, ?string $addressPostalCode = default, ?string $addressCountry = default, int $feeCoveredCents = default)',
         'toMetadata(): array',
-        'static fromMetadata(array $metadata): ?App\Contracts\Payments\Data\GivingDetails',
+        'static fromMetadata(array $metadata): ?self',
         'hasAddress(): bool',
     ],
     'App\Contracts\Payments\Data\GivingLink' => [
@@ -147,19 +147,19 @@ return [
     ],
     'App\Events\BatchClosed' => [
         '__construct(int $batchId, int $giftCount, int $totalCents, string $currency, ?string $depositDate)',
-        'static from(App\Models\GiftBatch $batch, int $giftCount, int $totalCents): App\Events\BatchClosed',
+        'static from(App\Models\GiftBatch $batch, int $giftCount, int $totalCents): self',
         'type(): App\Enums\DomainEventType',
         'payload(): array',
     ],
     'App\Events\BatchPosted' => [
         '__construct(int $batchId, int $giftCount, int $totalCents, string $currency, ?string $depositDate)',
-        'static from(App\Models\GiftBatch $batch, int $giftCount, int $totalCents): App\Events\BatchPosted',
+        'static from(App\Models\GiftBatch $batch, int $giftCount, int $totalCents): self',
         'type(): App\Enums\DomainEventType',
         'payload(): array',
     ],
     'App\Events\ConstituentCreated' => [
         '__construct(int $constituentId, string $constituentType, ?int $householdId)',
-        'static from(App\Models\Constituent $constituent): App\Events\ConstituentCreated',
+        'static from(App\Models\Constituent $constituent): self',
         'type(): App\Enums\DomainEventType',
         'payload(): array',
     ],
@@ -170,7 +170,7 @@ return [
     ],
     'App\Events\ConstituentUpdated' => [
         '__construct(int $constituentId, string $constituentType, ?int $householdId)',
-        'static from(App\Models\Constituent $constituent): App\Events\ConstituentUpdated',
+        'static from(App\Models\Constituent $constituent): self',
         'type(): App\Enums\DomainEventType',
         'payload(): array',
     ],
@@ -181,49 +181,49 @@ return [
     ],
     'App\Events\GiftPosted' => [
         '__construct(int $giftId, int $constituentId, int $amountCents, string $currency, string $giftDate, string $paymentMethod, bool $isAnonymous, ?int $batchId, ?int $pledgeId, ?int $recurringPlanId, ?int $givingPageId, ?int $replacesGiftId, ?string $processor)',
-        'static from(App\Models\Gift $gift): App\Events\GiftPosted',
+        'static from(App\Models\Gift $gift): self',
         'type(): App\Enums\DomainEventType',
         'payload(): array',
     ],
     'App\Events\GiftReversed' => [
         '__construct(int $giftId, int $reversesGiftId, int $constituentId, int $amountCents, string $currency, string $giftDate, ?string $reason, ?string $processor)',
-        'static from(App\Models\Gift $reversal): App\Events\GiftReversed',
+        'static from(App\Models\Gift $reversal): self',
         'type(): App\Enums\DomainEventType',
         'payload(): array',
     ],
     'App\Events\McpInvocationRecorded' => [
         '__construct(int $invocationId, int $userId, string $kind, string $name, string $tier, string $outcome, ?string $subjectType, ?int $subjectId)',
-        'static from(App\Models\McpAuditLog $entry): App\Events\McpInvocationRecorded',
+        'static from(App\Models\McpAuditLog $entry): self',
         'type(): App\Enums\DomainEventType',
         'payload(): array',
     ],
     'App\Events\ReceiptIssued' => [
         '__construct(int $receiptId, int $receiptNumber, string $receiptType, ?int $constituentId, ?int $householdId, int $totalAmountCents, int $totalTaxDeductibleCents, string $currency, array $giftIds, ?int $replacesReceiptId, ?int $receiptRunId)',
-        'static from(App\Models\Receipt $receipt, array $giftIds): App\Events\ReceiptIssued',
+        'static from(App\Models\Receipt $receipt, array $giftIds): self',
         'type(): App\Enums\DomainEventType',
         'payload(): array',
     ],
     'App\Events\ReceiptVoided' => [
         '__construct(int $receiptId, int $receiptNumber, string $receiptType, ?int $constituentId, ?int $householdId)',
-        'static from(App\Models\Receipt $receipt): App\Events\ReceiptVoided',
+        'static from(App\Models\Receipt $receipt): self',
         'type(): App\Enums\DomainEventType',
         'payload(): array',
     ],
     'App\Events\RecurringPlanCanceled' => [
         '__construct(int $recurringPlanId, int $constituentId, int $amountCents, string $currency, string $frequency, string $status, ?string $canceledOn)',
-        'static from(App\Models\RecurringPlan $plan): App\Events\RecurringPlanCanceled',
+        'static from(App\Models\RecurringPlan $plan): self',
         'type(): App\Enums\DomainEventType',
         'payload(): array',
     ],
     'App\Events\RecurringPlanCreated' => [
         '__construct(int $recurringPlanId, int $constituentId, int $amountCents, string $currency, string $frequency, string $status)',
-        'static from(App\Models\RecurringPlan $plan): App\Events\RecurringPlanCreated',
+        'static from(App\Models\RecurringPlan $plan): self',
         'type(): App\Enums\DomainEventType',
         'payload(): array',
     ],
     'App\Events\RecurringPlanPaymentFailed' => [
         '__construct(int $recurringPlanId, int $constituentId, int $amountCents, string $currency, string $frequency, string $status, int $failureCount, bool $willRetry)',
-        'static from(App\Models\RecurringPlan $plan, bool $willRetry): App\Events\RecurringPlanPaymentFailed',
+        'static from(App\Models\RecurringPlan $plan, bool $willRetry): self',
         'type(): App\Enums\DomainEventType',
         'payload(): array',
     ],
@@ -232,10 +232,10 @@ return [
     'App\Exceptions\InvalidWebhookException' => [
     ],
     'App\Exceptions\InvariantViolationException' => [
-        'static unbalancedDesignations(int $giftId, int $designatedCents, int $amountCents, string $currency): App\Exceptions\InvariantViolationException',
-        'static reversalExceedsRemaining(int $giftId, int $requestedCents, int $remainingCents, string $currency): App\Exceptions\InvariantViolationException',
-        'static batchCountMismatch(int $batchId, int $expected, int $actual): App\Exceptions\InvariantViolationException',
-        'static batchTotalMismatch(int $batchId, int $expectedCents, int $actualCents, string $currency): App\Exceptions\InvariantViolationException',
+        'static unbalancedDesignations(int $giftId, int $designatedCents, int $amountCents, string $currency): self',
+        'static reversalExceedsRemaining(int $giftId, int $requestedCents, int $remainingCents, string $currency): self',
+        'static batchCountMismatch(int $batchId, int $expected, int $actual): self',
+        'static batchTotalMismatch(int $batchId, int $expectedCents, int $actualCents, string $currency): self',
     ],
     'App\Filament\Concerns\HasSettingsSubNavigation' => [
         'getSubNavigation(): array',
@@ -302,10 +302,10 @@ return [
         '__construct(int $constituentId, string $currency, int $previousCents, Carbon\CarbonImmutable $lastGiftOn)',
     ],
     'App\Services\Giving\Data\Period' => [
-        'static allTime(): App\Services\Giving\Data\Period',
-        'static year(int $year): App\Services\Giving\Data\Period',
-        'static between(DateTimeInterface|string $from, DateTimeInterface|string $to): App\Services\Giving\Data\Period',
-        'static before(DateTimeInterface|string $date): App\Services\Giving\Data\Period',
+        'static allTime(): self',
+        'static year(int $year): self',
+        'static between(DateTimeInterface|string $from, DateTimeInterface|string $to): self',
+        'static before(DateTimeInterface|string $date): self',
         'constrain(Illuminate\Database\Eloquent\Builder|Illuminate\Database\Query\Builder $query, string $column): Illuminate\Database\Eloquent\Builder|Illuminate\Database\Query\Builder',
     ],
     'App\Services\Giving\Data\PledgeBalance' => [

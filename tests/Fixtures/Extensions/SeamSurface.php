@@ -9,9 +9,13 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use ReflectionClass;
 use ReflectionClassConstant;
+use ReflectionIntersectionType;
 use ReflectionMethod;
+use ReflectionNamedType;
 use ReflectionParameter;
 use ReflectionProperty;
+use ReflectionType;
+use ReflectionUnionType;
 use Throwable;
 use UnitEnum;
 
@@ -89,7 +93,7 @@ final class SeamSurface
 
         foreach ($class->getProperties(ReflectionProperty::IS_PUBLIC) as $property) {
             if ($property->getDeclaringClass()->getName() === $class->getName() && ! $property->isPromoted() && ! $class->isEnum()) {
-                $offers[] = ($property->isStatic() ? 'static ' : '').'$'.$property->getName().': '.($property->getType() ?? 'mixed');
+                $offers[] = ($property->isStatic() ? 'static ' : '').'$'.$property->getName().': '.(self::type($property->getType(), $class) ?? 'mixed');
             }
         }
 
@@ -115,7 +119,7 @@ final class SeamSurface
     private static function signature(ReflectionMethod $method, ReflectionClass $class): string
     {
         $parameters = array_map(
-            fn (ReflectionParameter $parameter): string => ($parameter->getType() === null ? '' : $parameter->getType().' ')
+            fn (ReflectionParameter $parameter): string => ($parameter->getType() === null ? '' : self::type($parameter->getType(), $class).' ')
                 .($parameter->isPassedByReference() ? '&' : '')
                 .($parameter->isVariadic() ? '...' : '')
                 .'$'.$parameter->getName()
@@ -127,6 +131,36 @@ final class SeamSurface
             .($method->isProtected() ? 'protected ' : '')
             .($method->isStatic() ? 'static ' : '')
             .$method->getName().'('.implode(', ', $parameters).')'
-            .($method->getReturnType() === null ? '' : ': '.$method->getReturnType());
+            .($method->getReturnType() === null ? '' : ': '.self::type($method->getReturnType(), $class));
+    }
+
+    /**
+     * A type as it is written, the same on every version of PHP. A class
+     * that names itself is `self`: PHP 8.4 reports the word and later
+     * versions the class, and a seam's record must not depend on which.
+     *
+     * @param  ReflectionClass<object>  $class
+     */
+    private static function type(?ReflectionType $type, ReflectionClass $class, bool $nested = false): ?string
+    {
+        if ($type === null) {
+            return null;
+        }
+
+        if ($type instanceof ReflectionNamedType) {
+            $name = in_array($type->getName(), ['self', $class->getName()], true) ? 'self' : $type->getName();
+            $nullable = ! $nested && $type->allowsNull() && ! in_array($name, ['mixed', 'null'], true);
+
+            return ($nullable ? '?' : '').$name;
+        }
+
+        if ($type instanceof ReflectionUnionType || $type instanceof ReflectionIntersectionType) {
+            $parts = array_map(fn (ReflectionType $part): string => (string) self::type($part, $class, nested: true), $type->getTypes());
+            $joined = implode($type instanceof ReflectionUnionType ? '|' : '&', $parts);
+
+            return $nested ? "({$joined})" : $joined;
+        }
+
+        return (string) $type;
     }
 }
