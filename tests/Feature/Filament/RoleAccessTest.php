@@ -58,6 +58,8 @@ it('opens each page to the roles that may use it', function (Closure $path, arra
     'Home' => [fn () => '/', UserRole::cases()],
     'People & Households' => [fn () => '/people', [UserRole::Admin, UserRole::Development, UserRole::Finance]],
     'a profile' => [fn () => '/people/'.Constituent::factory()->create()->id, [UserRole::Admin, UserRole::Development, UserRole::Finance]],
+    'Data Health' => [fn () => '/data-health', [UserRole::Admin, UserRole::Development, UserRole::Finance]],
+    'a data health check' => [fn () => '/data-health?check=no-way-to-reach', [UserRole::Admin, UserRole::Development, UserRole::Finance]],
     'Duplicates' => [fn () => '/data-health/duplicates', [UserRole::Admin, UserRole::Development, UserRole::Finance]],
     'Gifts' => [fn () => '/gifts', [UserRole::Admin, UserRole::Development, UserRole::Finance]],
     'a gift' => [fn () => '/gifts/'.recordGift(Constituent::factory()->create(), 12_500)->id, [UserRole::Admin, UserRole::Development, UserRole::Finance]],

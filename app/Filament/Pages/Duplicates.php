@@ -88,6 +88,7 @@ final class Duplicates extends Page
     {
         return [
             ConstituentResource::getUrl() => 'People & Households',
+            DataHealth::getUrl() => 'Data Health',
             '#' => 'Duplicates',
         ];
     }

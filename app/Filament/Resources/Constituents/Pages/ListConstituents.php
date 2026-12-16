@@ -11,6 +11,7 @@ use App\Enums\Ability;
 use App\Enums\AddressType;
 use App\Enums\ConstituentType;
 use App\Filament\Concerns\ReportsInvariantViolations;
+use App\Filament\Pages\DataHealth;
 use App\Filament\Resources\Constituents\ConstituentResource;
 use App\Filament\Resources\Constituents\Schemas\AddressFormState;
 use App\Filament\Resources\Constituents\Schemas\ConstituentForm;
@@ -36,6 +37,11 @@ final class ListConstituents extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('dataHealth')
+                ->label('Data health')
+                ->icon(Heroicon::OutlinedClipboardDocumentCheck)
+                ->color('gray')
+                ->url(DataHealth::getUrl()),
             Action::make('create')
                 ->authorize(Ability::ManageConstituents)
                 ->label('New constituent')

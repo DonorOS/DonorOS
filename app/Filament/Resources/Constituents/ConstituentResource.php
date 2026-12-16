@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\Constituents;
 
+use App\Filament\Pages\DataHealth;
 use App\Filament\Resources\Constituents\Pages\ListConstituents;
 use App\Filament\Resources\Constituents\Pages\ViewConstituent;
 use App\Filament\Resources\Constituents\Tables\ConstituentsTable;
@@ -60,6 +61,18 @@ final class ConstituentResource extends Resource
                 'primaryEmail',
                 'household' => fn ($household) => $household->withCount('members'),
             ]);
+    }
+
+    /**
+     * Stay highlighted in the sidebar while the checks of the records on
+     * file are open: they are reached from here, and are not a destination
+     * of their own.
+     *
+     * @return list<string>
+     */
+    public static function getNavigationItemActiveRoutePattern(): array
+    {
+        return [self::getRouteBaseName().'.*', DataHealth::getRouteName().'*'];
     }
 
     /**
