@@ -25,14 +25,25 @@ function composeFile(): string
     return (string) file_get_contents(dirname(__DIR__, 3).'/docker-compose.yml');
 }
 
+/**
+ * One numbered section of the guide, from its heading to the next.
+ */
+function selfHostingSection(string $heading): string
+{
+    preg_match('/^## '.preg_quote($heading, '/').'$(.*?)(?=^## )/ms', selfHostingGuide(), $section);
+
+    return $section[1] ?? '';
+}
+
 it('lists every event Stripe should be set to send', function () {
     $stripe = new StripePaymentGateway(null, null, 290, 30);
+    $section = selfHostingSection('4. Stripe');
 
     foreach ($stripe->handledEvents() as $event) {
-        expect(selfHostingGuide())->toContain("- `{$event}`");
+        expect($section)->toContain("- `{$event}`");
     }
 
-    expect(substr_count(selfHostingGuide(), "\n   - `"))->toBe(count($stripe->handledEvents()));
+    expect(substr_count($section, "\n   - `"))->toBe(count($stripe->handledEvents()));
 });
 
 it('describes each service of the Compose stack', function (string $service) {

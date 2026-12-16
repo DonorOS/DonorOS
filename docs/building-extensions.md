@@ -211,6 +211,8 @@ app(PaymentGatewayManager::class)->extend('my_gateway', fn (): PaymentGateway =>
 
 The name holds up to 32 lowercase letters, digits, and underscores. It is stored with every gift and ends the gateway's webhook address, `/webhooks/my_gateway`, so choose it once. `legacy_import` is taken.
 
+`extensions/authorize_net` is a driver to read beside this section. It opens a payment page its provider hosts, verifies a webhook by its signature, reads each payment back from the provider before it reports one, and keeps a table of its own for what the provider does not carry with a payment.
+
 The driver holds everything specific to its provider, and turns the provider's events into the notifications in `App\Contracts\Payments\Data`. It never stores a card or bank account number, and never records a gift itself: the core does that when the driver reports a payment. A webhook whose signature fails throws `App\Exceptions\InvalidWebhookException`, and a gateway that cannot be reached throws `App\Exceptions\GatewayUnavailableException`.
 
 Two things a driver may report, and may leave out:

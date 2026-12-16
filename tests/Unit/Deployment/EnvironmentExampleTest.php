@@ -41,7 +41,16 @@ it('starts an installation in production, with debugging off and work on the dat
 
 it('holds no secret', function (string $variable) {
     expect(projectFile('.env.example'))->toContain("\n{$variable}=\n");
-})->with(['APP_KEY', 'DB_PASSWORD', 'MAIL_PASSWORD', 'STRIPE_SECRET', 'STRIPE_WEBHOOK_SECRET']);
+})->with([
+    'APP_KEY',
+    'DB_PASSWORD',
+    'MAIL_PASSWORD',
+    'STRIPE_SECRET',
+    'STRIPE_WEBHOOK_SECRET',
+    'AUTHORIZE_NET_LOGIN_ID',
+    'AUTHORIZE_NET_TRANSACTION_KEY',
+    'AUTHORIZE_NET_SIGNATURE_KEY',
+]);
 
 it('documents every setting the Compose stack reads', function () {
     preg_match_all('/\$\{([A-Z][A-Z0-9_]*)/', projectFile('docker-compose.yml'), $matches);

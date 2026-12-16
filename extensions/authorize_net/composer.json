@@ -1,0 +1,29 @@
+{
+    "name": "donoros/extension-authorize-net",
+    "description": "Authorize.net for DonorOS: gifts by card on the payment page Authorize.net hosts.",
+    "type": "library",
+    "license": "MIT",
+    "version": "0.1.0",
+    "require": {
+        "php": "^8.4",
+        "ext-dom": "*",
+        "ext-libxml": "*",
+        "ext-xmlwriter": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "DonorOS\\AuthorizeNet\\": "src/",
+            "DonorOS\\AuthorizeNet\\Database\\Factories\\": "database/factories/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "DonorOS\\AuthorizeNet\\AuthorizeNetServiceProvider"
+            ]
+        },
+        "donoros": {
+            "requires": "1.2"
+        }
+    }
+}

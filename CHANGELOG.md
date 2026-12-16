@@ -34,6 +34,7 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 
 - Settings lists every connected payment gateway, the one the giving pages use first, each with its own webhook endpoint and connection test. The webhook activity names the gateway an event came from once more than one is involved. An organization that moves to another gateway still receives the recurring gifts that began on the one it left.
 - A conformance suite that every payment gateway passes, for the author of a driver: a webhook is verified before it is read, an amount is an integer number of cents, an event is recorded once, and no secret is shown. [Building an extension](docs/building-extensions.md) describes it.
+- Authorize.net, an official extension that takes one-time gifts by card on the payment page Authorize.net hosts, and records a refund or a void when Authorize.net reports it. Turn it on with `DONOROS_ENABLED_EXTENSIONS=authorize_net` and hand the giving pages to it with `DONOROS_PAYMENT_GATEWAY=authorize_net`. It takes cards only, because Authorize.net reports no bank payment that is later returned. It is pending verification against an Authorize.net sandbox account: [the self-hosting guide](docs/self-hosting.md) says how to try it, and what it leaves out.
 - For the author of a driver: `InstallmentPaid` and `SubscriptionChanged` take an optional `paymentMethodExpiresOn`, the month a recurring gift's card expires, and `InstallmentFailed` an optional `reason`. A driver that gives neither works as before.
 
 ### Changed

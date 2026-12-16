@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "636778d4b553d14f97a78706bad66a24",
+    "content-hash": "6adcb41795f832bce7c462d4edd6fa1d",
     "packages": [
         {
             "name": "anourvalar/eloquent-serialize",
@@ -1324,6 +1324,46 @@
             },
             "time": "2026-01-02T16:01:13+00:00",
             "published-time": "2026-01-02T16:02:22+00:00"
+        },
+        {
+            "name": "donoros/extension-authorize-net",
+            "version": "0.1.0",
+            "dist": {
+                "type": "path",
+                "url": "extensions/authorize_net",
+                "reference": "efc3cc898c6ef5a4b5634ec55aecfa39d350a5c3"
+            },
+            "require": {
+                "ext-dom": "*",
+                "ext-libxml": "*",
+                "ext-xmlwriter": "*",
+                "php": "^8.4"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "DonorOS\\AuthorizeNet\\AuthorizeNetServiceProvider"
+                    ]
+                },
+                "donoros": {
+                    "requires": "1.2"
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "DonorOS\\AuthorizeNet\\": "src/",
+                    "DonorOS\\AuthorizeNet\\Database\\Factories\\": "database/factories/"
+                }
+            },
+            "license": [
+                "MIT"
+            ],
+            "description": "Authorize.net for DonorOS: gifts by card on the payment page Authorize.net hosts.",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
         },
         {
             "name": "donoros/extension-webhooks",

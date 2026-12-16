@@ -124,6 +124,10 @@ Each request carries the event's name in `X-DonorOS-Event`, an identifier in `X-
 
 A request that is not answered with a status from 200 to 299 within ten seconds is tried again, six times in all over about nine hours. The delivery log shows the status, the time taken, and the attempts for each request, and a failed one can be sent again by hand. The log keeps thirty days.
 
+### Authorize.net
+
+The second official extension is a payment gateway. It takes gifts by card on the payment page Authorize.net hosts, and records a refund or a void when Authorize.net reports it. Turn it on with `DONOROS_ENABLED_EXTENSIONS=authorize_net`. It is pending verification against an Authorize.net sandbox account: [the self-hosting guide](docs/self-hosting.md#5-extensions) says how to connect it, how to try it, and what it leaves out.
+
 ## Principles
 
 - **Built for nonprofits.** Individuals, households, gifts, and soft credits are first-class concepts.
