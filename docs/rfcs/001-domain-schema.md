@@ -743,17 +743,18 @@ A reversal carries its original's `pledge_id`, so a refunded installment reopens
 | `frequency` | `enum` | no | | `weekly`, `monthly`, `quarterly`, `annual` |
 | `status` | `enum` | no | `active` | `active`, `past_due`, `paused`, `canceled`, `failed` |
 | `payment_method` | `enum` | no | | The values of `gifts.payment_method` |
+| `payment_method_expires_on` | `date` | yes | | The last day of the month the card on file expires in, as the gateway last reported it. Null for any other method, and when the gateway does not say |
 | `processor` | `varchar(32)` | yes | | Such as `stripe` |
 | `processor_subscription_id` | `varchar(255)` | yes | | Such as a Stripe `sub_…` identifier |
 | `started_on` | `date` | no | | |
 | `next_charge_on` | `date` | yes | | Next expected charge |
 | `failure_count` | `integer` | no | `0` | Consecutive failed charges since the last success |
 | `last_failed_at` | `timestamptz` | yes | | |
-| `last_failure_reason` | `varchar(255)` | yes | | What the processor reported: its decline code or message, or when it will try again |
+| `last_failure_reason` | `varchar(255)` | yes | | Why the last charge failed, in a few words a person can read, and when the gateway will try again. Never the gateway's own message or any part of its payload |
 | `canceled_at` | `timestamptz` | yes | | |
 
-- Checks: `amount_cents > 0`; `failure_count >= 0`; `processor` and `processor_subscription_id` are both set or both null.
-- Indexes: `(constituent_id)`; `(giving_page_id)`; `(status, next_charge_on)`; unique `(processor, processor_subscription_id) WHERE processor_subscription_id IS NOT NULL`.
+- Checks: `amount_cents > 0`; `failure_count >= 0`; `processor` and `processor_subscription_id` are both set or both null; `payment_method_expires_on` is set only while `payment_method` is `card`.
+- Indexes: `(constituent_id)`; `(giving_page_id)`; `(status, next_charge_on)`; `(status, payment_method_expires_on)`; unique `(processor, processor_subscription_id) WHERE processor_subscription_id IS NOT NULL`.
 
 | Status | Meaning |
 | --- | --- |
@@ -766,6 +767,12 @@ A reversal carries its original's `pledge_id`, so a refunded installment reopens
 Each successful charge becomes a posted gift with `recurring_plan_id` set. A success resets `failure_count`. The stewardship queue is the set of plans in `past_due` or `failed`, most recent failure first. A plan without a processor records an expectation, such as a donor who mails a check each month.
 
 A plan with a processor is kept by the gateway's events (section 6). The first paid charge of a subscription creates the plan, and no plan exists before money has been received.
+
+**The card on file.** DonorOS never holds a card number. What it keeps of a card is the month it expires, which is not the number and identifies no card. A gateway also reports a card's brand and last four digits, which may be kept on the same terms, and neither is stored today. The month is stored as its last day, so `2027-03-31` for a card that expires in 03/27: the card is good through that day, and a comparison with a date needs no other rule. It is what the gateway last reported and can be behind the gateway, which may have been given a newer card since.
+
+An active plan whose card has expired, or expires within 60 days, is a stewardship cue: the donor can be asked for a new card before a charge fails. Once a charge has failed the plan is `past_due` or `failed` and belongs to the stewardship queue, and it leaves the cue.
+
+**Why a charge failed.** `last_failure_reason` begins with the reason the gateway's driver gives, when it gives one, and ends with what happens next: `Insufficient funds. Next attempt on Jan 13, 2027`. The reason is the driver's own few words for the gateway's code. The core keeps it to one line of at most 120 characters, and keeps no reason that holds eight or more digits, so that an account number cannot arrive in one.
 
 ### `gift_batches`
 
@@ -1113,7 +1120,8 @@ A gateway does not promise the order of its events. A failed charge that is repo
 
 - **A one-time payment** is recorded and posted as a gift by `RecordGiftAction`, under the payment's identifier. Each payment is recorded from one event. Where a gateway reports one payment in several events, its driver answers for one of them and has nothing to record for the rest.
 - **A subscription charge** is posted as a gift of its recurring plan, under the identifier the gateway gives that charge. The first creates the plan. A plan whose fund has since been archived gives to the default fund.
-- **A failed charge** marks the plan `past_due` while the gateway will try again, and `failed` once it will not. A gateway that never tries again reports no next attempt, and the plan is `failed` at once. A subscription that changes brings the plan's status, amount, and schedule with it.
+- **A failed charge** marks the plan `past_due` while the gateway will try again, and `failed` once it will not. A gateway that never tries again reports no next attempt, and the plan is `failed` at once. The plan keeps why the charge failed, when the driver says. A subscription that changes brings the plan's status, amount, and schedule with it.
+- **The card on file.** A paid charge and a changed subscription may each carry the month the card on file expires, and the plan keeps the latest. A notification that carries none leaves the plan's as it is. A charge paid by another method than a card clears it.
 - **A refund or a lost dispute** is a reversal by `ReverseGiftAction`, with reason `refund` or `chargeback`. A return says whether its amount is this return alone or the total returned so far. Of a total, only the part the ledger does not yet show is reversed. Either way, never more is reversed than still stands. The reversal carries an identifier of its own, so a return that is reported again changes nothing.
 
 The donor is the constituent who holds the gateway's customer identifier as an external reference, or failing that an active constituent with the payment's email address, or failing that a new individual. The fund and campaign are the ones the notification names. A payment that names no fund, or one that is archived, goes to the organization's default fund, and the event's summary says so. The gateway's other identifiers for a payment are kept as external references on the gift.
@@ -1130,6 +1138,8 @@ What is particular to Stripe, and is no rule for another gateway:
 - **Refunds as a running total.** A refunded charge carries the total refunded so far, so a second partial refund reports the sum of both.
 - **Metadata.** The fund and campaign travel as `fund_id` and `campaign_id`. What a donor said on a giving page travels under DonorOS's own names: `giving_page_id`, `donor_first_name`, `donor_last_name`, `tribute_type`, `tribute_name`, the `address_*` fields, and `fee_covered_cents`.
 - **The payment method.** A hosted checkout or an invoice lists the methods it allowed, not the one the donor used, so the charge is read from Stripe unless every method allowed is recorded the same way. When Stripe has no charge to show, a checkout that cleared days later is taken for a bank debit and any other for a card.
+- **The card on file.** Neither an invoice nor a subscription event carries a card's expiry. When a card charge of a subscription is paid, and when a subscription changes, the subscription is read from Stripe for its default payment method, or its customer's when it names none. A subscription that Stripe cannot show, or that names no card, reports no expiry, and the event is applied all the same.
+- **Why a charge failed.** A failed invoice does not say why. The invoice's payment is read from Stripe for the last error of its payment, and the error's code becomes one of the driver's own phrases, such as "Insufficient funds" or "The card has expired". Stripe's message is never stored. A code the driver does not know is "The payment was declined", and a payment that Stripe cannot show gives no reason.
 
 ## 7. Giving pages
 
