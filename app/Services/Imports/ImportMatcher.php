@@ -22,13 +22,35 @@ use Illuminate\Database\Eloquent\Builder;
  * constituent is the same when the email and the name agree, or the name
  * and the postal code, and an organization when its name does. A gift is
  * the same when the donor, the date, and the amount agree.
+ *
+ * A legacy ID is looked for under the name its run keeps identifiers
+ * under, so that the same number from two systems names two records.
  */
 final class ImportMatcher
 {
     /**
-     * The source that legacy IDs are kept under in `external_references`.
+     * The source that the legacy IDs of an uploaded file are kept under in
+     * `external_references`.
      */
     public const string SOURCE = 'legacy_import';
+
+    /**
+     * The name the identifiers of another system are kept under, from the
+     * key of the source that reads it.
+     */
+    public static function sourceFor(string $key): string
+    {
+        return self::SOURCE.':'.$key;
+    }
+
+    /**
+     * Whether a name is one legacy IDs can be kept under: an uploaded
+     * file's, or a system's.
+     */
+    public static function isSource(string $source): bool
+    {
+        return preg_match('/^'.self::SOURCE.'(:[a-z][a-z0-9_]{0,31})?$/', $source) === 1;
+    }
 
     public function __construct(
         private readonly MatchKeyService $keys,
@@ -36,13 +58,14 @@ final class ImportMatcher
 
     /**
      * @param  array<string, mixed>  $values  A constituent row as `ConstituentRowInterpreter` read it.
+     * @param  string  $source  The name the run keeps identifiers under.
      */
-    public function constituent(array $values): ?ConstituentMatch
+    public function constituent(array $values, string $source): ?ConstituentMatch
     {
         $legacyId = $values['legacy_id'] ?? null;
 
         if (is_string($legacyId)) {
-            $match = $this->byLegacyId(Constituent::query(), $legacyId)->first();
+            $match = $this->byLegacyId(Constituent::query(), $source, $legacyId)->first();
 
             if ($match !== null) {
                 return new ConstituentMatch($match, 'legacy ID', isCertain: true);
@@ -118,9 +141,9 @@ final class ImportMatcher
     /**
      * The household a legacy household ID names, if one has been imported.
      */
-    public function household(string $legacyId): ?Household
+    public function household(string $legacyId, string $source): ?Household
     {
-        return $this->byLegacyId(Household::query(), $legacyId)->first();
+        return $this->byLegacyId(Household::query(), $source, $legacyId)->first();
     }
 
     /**
@@ -129,14 +152,15 @@ final class ImportMatcher
      * constituent, or more than one.
      *
      * @param  array<string, mixed>  $values  A gift row as `GiftRowInterpreter` read it.
+     * @param  string  $source  The name the run keeps identifiers under.
      */
-    public function donor(array $values): Constituent|string
+    public function donor(array $values, string $source): Constituent|string
     {
         $legacyId = $values['constituent_legacy_id'] ?? null;
         $email = $values['email'] ?? null;
 
         if (is_string($legacyId)) {
-            $donor = $this->byLegacyId(Constituent::query(), $legacyId)->first();
+            $donor = $this->byLegacyId(Constituent::query(), $source, $legacyId)->first();
 
             if ($donor !== null) {
                 return $donor;
@@ -171,14 +195,20 @@ final class ImportMatcher
     }
 
     /**
+     * The gift on file a row describes. A row with a legacy ID of its own
+     * is not the gift that carries another ID from the same source: two
+     * gifts of one amount on one day are two gifts when their source
+     * numbers them apart.
+     *
      * @param  array<string, mixed>  $values
+     * @param  string  $source  The name the run keeps identifiers under.
      */
-    public function gift(Constituent $donor, array $values): ?GiftMatch
+    public function gift(Constituent $donor, array $values, string $source): ?GiftMatch
     {
         $legacyId = $values['legacy_gift_id'] ?? null;
 
         if (is_string($legacyId)) {
-            $match = $this->byLegacyId(Gift::query(), $legacyId)->first();
+            $match = $this->byLegacyId(Gift::query(), $source, $legacyId)->first();
 
             if ($match !== null) {
                 return new GiftMatch($match, isCertain: true);
@@ -196,6 +226,8 @@ final class ImportMatcher
             ->when(is_string($checkNumber), fn (Builder $query) => $query->where(fn (Builder $query) => $query
                 ->whereNull('check_number')
                 ->orWhere('check_number', $checkNumber)))
+            ->when(is_string($legacyId), fn (Builder $query) => $query
+                ->whereDoesntHave('externalReferences', fn (Builder $query) => $query->where('source', $source)))
             ->orderBy('id')
             ->first();
 
@@ -208,10 +240,10 @@ final class ImportMatcher
      * @param  Builder<TModel>  $query
      * @return Builder<TModel>
      */
-    private function byLegacyId(Builder $query, string $legacyId): Builder
+    private function byLegacyId(Builder $query, string $source, string $legacyId): Builder
     {
         return $query
-            ->whereHas('externalReferences', fn (Builder $query) => $query->where('source', self::SOURCE)->where('external_id', $legacyId))
+            ->whereHas('externalReferences', fn (Builder $query) => $query->where('source', $source)->where('external_id', $legacyId))
             ->orderBy('id');
     }
 

@@ -207,7 +207,8 @@ it('does what it was told with a row that is already on file', function (Duplica
         DuplicatePolicy::Skip,
         [2 => ['skipped', 'Already on file as Ada Lovelace.'], 3 => ['created', 'Imported as Grace Hopper.']],
         2,
-        ['name' => 'Ada Lovelace', 'prefix' => null, 'phone' => null, 'address' => null, 'legacy_id' => null, 'emails' => 1],
+        // The record is left as it is, and is known by the row's ID from now on.
+        ['name' => 'Ada Lovelace', 'prefix' => null, 'phone' => null, 'address' => null, 'legacy_id' => 'C-1001', 'emails' => 1],
     ],
     'fill in what is blank' => [
         DuplicatePolicy::UpdateBlanks,

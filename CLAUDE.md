@@ -93,7 +93,7 @@ Use the services in `App\Services\Giving` and `App\Services\Receipts`. They foll
 - **Through the actions.** A row becomes a constituent or a gift through the same actions the workspace uses, in a transaction of its own that also saves what became of the row, so a row is imported once. A row a rule refuses is marked with the rule's own words, and the rows after it are still imported.
 - **Reading values.** Read a cell with `ImportValueParser`: amounts to integer cents without floats, and dates in the order the run was told. A value that cannot be read with certainty is an issue for that row, never a guess.
 - **Fields.** `ImportFieldCatalog` lists the fields a column can hold and the headers that suggest each. Add a header variation there.
-- **Matching.** `ImportMatcher` decides whether a row is already on file. A legacy identifier is kept as an external reference with the source `legacy_import`, and a row whose identifier is on file is never imported twice.
+- **Matching.** `ImportMatcher` decides whether a row is already on file. A legacy identifier is kept as an external reference under the run's `reference_source`: `legacy_import` for an uploaded file, and `legacy_import:<key>` for another system, so the same number from two systems names two records. Keep one through `KeepLegacyIdAction`. A row whose identifier is on file is never imported twice, and a row taken for a record on file leaves its identifier with that record.
 - **Kept and not kept.** The run and its rows stay as the history of the import. The uploaded file is not stored.
 
 ## Extensions

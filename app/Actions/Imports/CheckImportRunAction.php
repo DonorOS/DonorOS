@@ -205,17 +205,17 @@ final class CheckImportRunAction
         }
 
         return $run->type === ImportType::Constituents
-            ? $this->checkConstituent($row, $parsed, $seen)
-            : $this->checkGift($row, $parsed, $seen);
+            ? $this->checkConstituent($run, $row, $parsed, $seen)
+            : $this->checkGift($run, $row, $parsed, $seen);
     }
 
     /**
      * @param  array<string, int>  $seen
      * @return array{ImportRowStatus, string|null, array<string, mixed>, int|null, null}
      */
-    private function checkConstituent(ImportRunRow $row, ParsedRow $parsed, array &$seen): array
+    private function checkConstituent(ImportRun $run, ImportRunRow $row, ParsedRow $parsed, array &$seen): array
     {
-        $match = $this->matcher->constituent($parsed->values);
+        $match = $this->matcher->constituent($parsed->values, $run->reference_source);
         $keys = $this->matcher->constituentKeys($parsed->values);
         $earlierRow = null;
 
@@ -243,10 +243,10 @@ final class CheckImportRunAction
      * @param  array<string, int>  $seen
      * @return array{ImportRowStatus, string|null, array<string, mixed>, int|null, int|null}
      */
-    private function checkGift(ImportRunRow $row, ParsedRow $parsed, array &$seen): array
+    private function checkGift(ImportRun $run, ImportRunRow $row, ParsedRow $parsed, array &$seen): array
     {
         $values = $parsed->values;
-        $donor = $this->matcher->donor($values);
+        $donor = $this->matcher->donor($values, $run->reference_source);
 
         if (is_string($donor)) {
             return [ImportRowStatus::Issue, $donor, $values, null, null];
@@ -263,7 +263,7 @@ final class CheckImportRunAction
             }
         }
 
-        $match = $this->matcher->gift($donor, $values);
+        $match = $this->matcher->gift($donor, $values, $run->reference_source);
 
         if ($match === null) {
             return [ImportRowStatus::New, null, $values, $donor->id, null];

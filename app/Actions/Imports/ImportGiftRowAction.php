@@ -29,6 +29,7 @@ final class ImportGiftRowAction
 {
     public function __construct(
         private readonly ImportMatcher $matcher,
+        private readonly KeepLegacyIdAction $legacyId,
         private readonly RecordGiftAction $record,
         private readonly OrganizationSettingsService $settings,
     ) {}
@@ -40,15 +41,19 @@ final class ImportGiftRowAction
     {
         return DB::transaction(function () use ($run, $row): ImportRowOutcome {
             $values = $row->parsed ?? [];
-            $donor = $this->matcher->donor($values);
+            $source = $run->reference_source;
+            $donor = $this->matcher->donor($values, $source);
 
             if (is_string($donor)) {
                 return ImportRowOutcome::failed($donor);
             }
 
-            $match = $this->matcher->gift($donor, $values);
+            $match = $this->matcher->gift($donor, $values, $source);
 
             if ($match !== null && ($run->duplicate_policy !== DuplicatePolicy::CreateNew || $match->isCertain)) {
+                // The gift on file is now known by this ID as well, so the row is never taken for a new gift.
+                $this->legacyId->handle($match->gift, $source, $values['legacy_gift_id']);
+
                 return ImportRowOutcome::skipped("Already on file as gift {$match->gift->id}.", $donor, $match->gift);
             }
 
@@ -75,9 +80,7 @@ final class ImportGiftRowAction
                 acknowledgedElsewhere: (bool) $values['acknowledged'],
             ));
 
-            if (is_string($values['legacy_gift_id'])) {
-                $gift->externalReferences()->create(['source' => ImportMatcher::SOURCE, 'external_id' => $values['legacy_gift_id']]);
-            }
+            $this->legacyId->handle($gift, $source, $values['legacy_gift_id']);
 
             return ImportRowOutcome::created("Recorded as gift {$gift->id} from {$donor->display_name}.", $donor, $gift);
         });

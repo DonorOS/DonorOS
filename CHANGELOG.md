@@ -49,6 +49,7 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 - The sample data of the demo nonprofit gives every monthly gift a card with a month it expires: one that expired last month and one that expires this month, on gifts that are still being paid.
 - The `year-end-stewardship-audit` prompt also reads the data health checks, for the donors a receipt cannot reach and the pairs that would each be sent a statement.
 - Funds and campaigns are saved through actions of their own, by the workspace, by setup, and by an import alike. A fund's name and code, and a campaign's code, are compared without their case, so a second fund named "general fund" is refused. A new campaign takes the organization's currency.
+- A row of an import that matches a record on file leaves its legacy ID with that record, whatever is done with the row. The gifts of a constituent who was already on file now find their donor by the ID in the file.
 - Completing a task, on Home or on a profile, names the task and whom it concerns, and the notice offers Undo while it shows. On Home, the task's row fades out of the stewardship queue as the rows below move up, so it is clear which one went.
 
 ### Fixed
@@ -56,6 +57,7 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 - An extension that throws while it starts, or while the workspace asks it for a page, widget, section, or action, no longer takes every page down with it. It is reported, set aside, and named in Settings with the reason, and the rest of DonorOS carries on.
 - A widget or a profile section from an extension that throws while it is drawn no longer fails the page it is on. A notice stands in its place, and the rest of the page is drawn.
 - A campaign can no longer be made part of one of its own appeals, and a goal of zero is refused with the reason in place of an error from the database.
+- Two gifts of one amount on one day from the same donor are both imported when the file gives each an ID of its own. The second was skipped as already on file.
 - The LYBUNT view no longer fails on PostgreSQL once tens of thousands of donors have lapsed. It, and the `find_lapsed_donors` tool, now filter, count, and page lapsed donors in the database, and load only what they show.
 
 ## [1.1.0] - 2026-12-14

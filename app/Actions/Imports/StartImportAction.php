@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\Imports\CsvFileReader;
 use App\Services\Imports\Data\CsvFile;
 use App\Services\Imports\ImportFieldCatalog;
+use App\Services\Imports\ImportMatcher;
 use App\Services\Imports\ImportValueParser;
 use Illuminate\Support\Facades\DB;
 
@@ -33,18 +34,30 @@ final class StartImportAction
     ) {}
 
     /**
+     * @param  string  $referenceSource  The name the file's legacy IDs are kept under: the one uploaded files share, or another system's, for a file that comes from it.
+     *
      * @throws InvariantViolationException When the file cannot be read as a table with a header.
      */
-    public function handle(ImportType $type, string $filename, string $contents, ?User $startedBy = null): ImportRun
-    {
+    public function handle(
+        ImportType $type,
+        string $filename,
+        string $contents,
+        ?User $startedBy = null,
+        string $referenceSource = ImportMatcher::SOURCE,
+    ): ImportRun {
+        if (! ImportMatcher::isSource($referenceSource)) {
+            throw new InvariantViolationException('Choose where the IDs in this file come from.');
+        }
+
         $file = $this->reader->read($contents);
 
-        return DB::transaction(function () use ($type, $filename, $file, $startedBy): ImportRun {
+        return DB::transaction(function () use ($type, $filename, $file, $startedBy, $referenceSource): ImportRun {
             $earlier = $this->earlierRun($type, $file->headers);
             $mapping = $earlier === null ? $this->catalog->suggest($type, $file->headers) : $earlier->mapping;
 
             $run = ImportRun::create([
                 'type' => $type,
+                'reference_source' => $referenceSource,
                 'original_filename' => mb_substr(basename($filename), 0, 255),
                 'headers' => $file->headers,
                 'mapping' => $mapping,

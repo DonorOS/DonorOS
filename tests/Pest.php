@@ -318,10 +318,11 @@ function defaultFund(string $name = 'General Fund'): Fund
 /**
  * Upload a CSV file and have it checked, with its columns matched as the
  * importer suggests. The check runs at once, as the queue does in tests.
+ * `$referenceSource` is the name the file's legacy IDs are kept under.
  */
-function checkImport(ImportType $type, string $csv, ?ImportOptionsData $options = null, ?User $by = null): ImportRun
+function checkImport(ImportType $type, string $csv, ?ImportOptionsData $options = null, ?User $by = null, string $referenceSource = 'legacy_import'): ImportRun
 {
-    $run = app(StartImportAction::class)->handle($type, 'import.csv', $csv, $by ?? User::factory()->create());
+    $run = app(StartImportAction::class)->handle($type, 'import.csv', $csv, $by ?? User::factory()->create(), $referenceSource);
 
     return app(SaveImportMappingAction::class)
         ->handle($run, $run->mapping, $options ?? ImportOptionsData::fromArray($run->options))

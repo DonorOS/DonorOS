@@ -1,0 +1,106 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Enums\ConstituentType;
+use App\Models\Constituent;
+use App\Models\Household;
+use App\Services\Imports\ImportMatcher;
+
+/*
+ * A legacy ID belongs to the system it came from. The matcher looks for it
+ * under the name its run keeps identifiers under, and nowhere else.
+ */
+
+const NORTHWIND = 'legacy_import:northwind';
+
+/**
+ * A constituent known by a legacy ID under a source's name.
+ */
+function knownAs(string $source, string $legacyId, mixed ...$attributes): Constituent
+{
+    $constituent = Constituent::factory()->create($attributes);
+    $constituent->externalReferences()->create(['source' => $source, 'external_id' => $legacyId]);
+
+    return $constituent;
+}
+
+it('names a system\'s identifiers after the source that reads it', function () {
+    expect(ImportMatcher::sourceFor('northwind'))->toBe('legacy_import:northwind');
+});
+
+it('knows a name legacy IDs can be kept under', function (string $source, bool $isOne) {
+    expect(ImportMatcher::isSource($source))->toBe($isOne);
+})->with([
+    'an uploaded file\'s' => ['legacy_import', true],
+    'a system\'s' => ['legacy_import:northwind', true],
+    'a system\'s, with digits and underscores' => ['legacy_import:crm_2', true],
+    'a gateway\'s' => ['stripe', false],
+    'a key that starts with a digit' => ['legacy_import:2crm', false],
+    'a key in capitals' => ['legacy_import:Northwind', false],
+    'a key that is too long' => ['legacy_import:'.str_repeat('a', 33), false],
+    'no key after the colon' => ['legacy_import:', false],
+    'nothing' => ['', false],
+]);
+
+it('finds a constituent by the ID its own source gave it, and not by another source\'s', function () {
+    $fromFile = knownAs(ImportMatcher::SOURCE, '42', first_name: 'Ada', last_name: 'Lovelace');
+    $fromNorthwind = knownAs(NORTHWIND, '42', first_name: 'Grace', last_name: 'Hopper');
+    $row = ['type' => ConstituentType::Individual->value, 'legacy_id' => '42', 'first_name' => 'Alan', 'last_name' => 'Turing', 'address' => null];
+    $matcher = app(ImportMatcher::class);
+
+    expect($matcher->constituent($row, ImportMatcher::SOURCE)?->constituent->id)->toBe($fromFile->id)
+        ->and($matcher->constituent($row, ImportMatcher::SOURCE)?->isCertain)->toBeTrue()
+        ->and($matcher->constituent($row, NORTHWIND)?->constituent->id)->toBe($fromNorthwind->id)
+        ->and($matcher->constituent($row, 'legacy_import:elsewhere'))->toBeNull();
+});
+
+it('finds a gift\'s donor by the ID its own source gave them', function () {
+    $fromFile = knownAs(ImportMatcher::SOURCE, '42');
+    $fromNorthwind = knownAs(NORTHWIND, '42');
+    $matcher = app(ImportMatcher::class);
+
+    expect($matcher->donor(['constituent_legacy_id' => '42'], ImportMatcher::SOURCE))->id->toBe($fromFile->id)
+        ->and($matcher->donor(['constituent_legacy_id' => '42'], NORTHWIND))->id->toBe($fromNorthwind->id)
+        ->and($matcher->donor(['constituent_legacy_id' => '42'], 'legacy_import:elsewhere'))
+        ->toBe('No constituent has the legacy ID "42". Import constituents first, or correct the ID.');
+});
+
+it('finds a household by the ID its own source gave it', function () {
+    $household = Household::factory()->create();
+    $household->externalReferences()->create(['source' => NORTHWIND, 'external_id' => 'H-7']);
+    $matcher = app(ImportMatcher::class);
+
+    expect($matcher->household('H-7', NORTHWIND)?->id)->toBe($household->id)
+        ->and($matcher->household('H-7', ImportMatcher::SOURCE))->toBeNull();
+});
+
+it('finds a gift by the ID its own source gave it', function () {
+    $donor = Constituent::factory()->create();
+    $fromFile = recordGift($donor, 10_000, giftDate: '2024-03-15');
+    $fromFile->externalReferences()->create(['source' => ImportMatcher::SOURCE, 'external_id' => 'G-1']);
+    $fromNorthwind = recordGift($donor, 25_000, giftDate: '2024-04-01');
+    $fromNorthwind->externalReferences()->create(['source' => NORTHWIND, 'external_id' => 'G-1']);
+    $row = ['legacy_gift_id' => 'G-1', 'gift_date' => '2020-01-01', 'amount_cents' => 1];
+    $matcher = app(ImportMatcher::class);
+
+    expect($matcher->gift($donor, $row, ImportMatcher::SOURCE)?->gift->id)->toBe($fromFile->id)
+        ->and($matcher->gift($donor, $row, NORTHWIND)?->gift->id)->toBe($fromNorthwind->id)
+        ->and($matcher->gift($donor, $row, NORTHWIND)?->isCertain)->toBeTrue()
+        ->and($matcher->gift($donor, $row, 'legacy_import:elsewhere'))->toBeNull();
+});
+
+it('does not take a gift for one its source numbers apart', function (array $row, string $source, bool $matches) {
+    $donor = Constituent::factory()->create();
+    $gift = recordGift($donor, 10_000, giftDate: '2024-03-15');
+    $gift->externalReferences()->create(['source' => NORTHWIND, 'external_id' => 'G-1']);
+
+    $match = app(ImportMatcher::class)->gift($donor, ['gift_date' => '2024-03-15', 'amount_cents' => 10_000, ...$row], $source);
+
+    expect($match?->gift->id)->toBe($matches ? $gift->id : null)
+        ->and($match?->isCertain ?? false)->toBeFalse();
+})->with([
+    'another ID from the same source: a second gift' => [['legacy_gift_id' => 'G-2'], NORTHWIND, false],
+    'an ID from another source: the same gift, as far as anyone can tell' => [['legacy_gift_id' => 'G-2'], ImportMatcher::SOURCE, true],
+    'no ID at all' => [[], NORTHWIND, true],
+]);

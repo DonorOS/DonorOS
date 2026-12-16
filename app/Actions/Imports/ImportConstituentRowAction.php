@@ -31,6 +31,10 @@ use Illuminate\Support\Facades\DB;
  * A row that matches a constituent on file is skipped, used to fill in
  * what that record leaves blank, or imported beside it, as the run was
  * told. Nothing on file is ever replaced.
+ *
+ * A row that is taken for a constituent on file leaves its legacy ID with
+ * that constituent, so that the rows that name it later, such as their
+ * gifts, find them.
  */
 final class ImportConstituentRowAction
 {
@@ -41,6 +45,7 @@ final class ImportConstituentRowAction
         private readonly UpdateConstituentAction $update,
         private readonly SyncPrimaryContactAction $contact,
         private readonly ManageAddressesAction $addresses,
+        private readonly KeepLegacyIdAction $legacyId,
     ) {}
 
     /**
@@ -50,20 +55,28 @@ final class ImportConstituentRowAction
     {
         return DB::transaction(function () use ($run, $row): ImportRowOutcome {
             $values = $row->parsed ?? [];
-            $match = $this->matcher->constituent($values);
+            $source = $run->reference_source;
+            $match = $this->matcher->constituent($values, $source);
 
             if ($match === null) {
-                return $this->create($values);
+                return $this->create($values, $source);
             }
 
             $existing = $match->constituent;
 
-            return match (true) {
-                $run->duplicate_policy === DuplicatePolicy::UpdateBlanks => $this->fillBlanks($existing, $values),
-                $run->duplicate_policy === DuplicatePolicy::Skip => ImportRowOutcome::skipped("Already on file as {$existing->display_name}.", $existing),
-                $match->isCertain => ImportRowOutcome::skipped("Legacy ID \"{$values['legacy_id']}\" is already on file as {$existing->display_name}.", $existing),
-                default => $this->create($values),
-            };
+            if ($run->duplicate_policy === DuplicatePolicy::UpdateBlanks) {
+                return $this->fillBlanks($existing, $values, $source);
+            }
+
+            if ($run->duplicate_policy === DuplicatePolicy::Skip) {
+                $this->legacyId->handle($existing, $source, $values['legacy_id']);
+
+                return ImportRowOutcome::skipped("Already on file as {$existing->display_name}.", $existing);
+            }
+
+            return $match->isCertain
+                ? ImportRowOutcome::skipped("Legacy ID \"{$values['legacy_id']}\" is already on file as {$existing->display_name}.", $existing)
+                : $this->create($values, $source);
         });
     }
 
@@ -72,11 +85,11 @@ final class ImportConstituentRowAction
      *
      * @throws InvariantViolationException
      */
-    private function create(array $values): ImportRowOutcome
+    private function create(array $values, string $source): ImportRowOutcome
     {
         $isIndividual = $values['type'] === ConstituentType::Individual->value;
         $householdKey = $isIndividual && is_string($values['household_key'] ?? null) ? $values['household_key'] : null;
-        $household = $householdKey === null ? null : $this->matcher->household($householdKey);
+        $household = $householdKey === null ? null : $this->matcher->household($householdKey, $source);
 
         $constituent = $this->create->handle($isIndividual
             ? ConstituentData::individual(
@@ -98,8 +111,8 @@ final class ImportConstituentRowAction
                 doNotCall: (bool) $values['do_not_call'],
             ));
 
-        if ($householdKey !== null && $household === null) {
-            $constituent->household?->externalReferences()->create(['source' => ImportMatcher::SOURCE, 'external_id' => $householdKey]);
+        if ($householdKey !== null && $household === null && $constituent->household !== null) {
+            $this->legacyId->handle($constituent->household, $source, $householdKey);
         }
 
         if ($values['email'] !== null || $values['phone'] !== null) {
@@ -110,9 +123,7 @@ final class ImportConstituentRowAction
             $this->keepAddress($constituent, $values['address']);
         }
 
-        if (is_string($values['legacy_id'])) {
-            $constituent->externalReferences()->create(['source' => ImportMatcher::SOURCE, 'external_id' => $values['legacy_id']]);
-        }
+        $this->legacyId->handle($constituent, $source, $values['legacy_id']);
 
         return ImportRowOutcome::created("Imported as {$constituent->display_name}.", $constituent);
     }
@@ -154,7 +165,7 @@ final class ImportConstituentRowAction
      *
      * @throws InvariantViolationException
      */
-    private function fillBlanks(Constituent $existing, array $values): ImportRowOutcome
+    private function fillBlanks(Constituent $existing, array $values, string $source): ImportRowOutcome
     {
         $filled = [];
 
@@ -177,8 +188,7 @@ final class ImportConstituentRowAction
             $filled[] = 'address';
         }
 
-        if (is_string($values['legacy_id']) && $existing->externalReferences()->where('source', ImportMatcher::SOURCE)->doesntExist()) {
-            $existing->externalReferences()->create(['source' => ImportMatcher::SOURCE, 'external_id' => $values['legacy_id']]);
+        if ($this->legacyId->handle($existing, $source, $values['legacy_id'])) {
             $filled[] = 'legacy ID';
         }
 

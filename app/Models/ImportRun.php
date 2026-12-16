@@ -24,6 +24,8 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property ImportType $type
  * @property ImportRunStatus $status
+ * @property string $source How the rows arrived: `csv` for an uploaded file, or the key of a source.
+ * @property string $reference_source The name the rows' legacy identifiers are kept under.
  * @property string $original_filename
  * @property list<string> $headers
  * @property array<int, string> $mapping The field each matched column holds, by the column's position.
@@ -48,7 +50,7 @@ use Illuminate\Support\Carbon;
  * @property-read User|null $createdBy
  * @property-read Collection<int, ImportRunRow> $rows
  */
-#[Fillable(['type', 'original_filename', 'headers', 'mapping', 'options', 'created_by'])]
+#[Fillable(['type', 'source', 'reference_source', 'original_filename', 'headers', 'mapping', 'options', 'created_by'])]
 class ImportRun extends Model
 {
     /** @use HasFactory<ImportRunFactory> */
@@ -59,6 +61,8 @@ class ImportRun extends Model
      */
     protected $attributes = [
         'status' => 'mapping',
+        'source' => 'csv',
+        'reference_source' => 'legacy_import',
         'mapping' => '{}',
         'options' => '{}',
         'duplicate_policy' => 'skip',
