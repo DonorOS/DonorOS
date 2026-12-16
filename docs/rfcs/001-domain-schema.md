@@ -430,7 +430,7 @@ Campaigns and appeals are one table with an optional parent. An appeal is a camp
 - Checks: a campaign is not its own parent; `ends_on` is not before `starts_on`; `goal_cents` is positive when set.
 - Index: `(parent_id)`.
 
-The action that saves a campaign rejects a parent that would create a cycle.
+Funds and campaigns are written through `ManageFundsAction` and `ManageCampaignsAction`, by the workspace, by setup, and by an import alike. A fund's name and code, and a campaign's code, are compared without their case. The action that saves a campaign rejects a parent that would create a cycle.
 
 ### `gifts`
 
@@ -988,7 +988,7 @@ The three subjects are a closed set, so they are real foreign keys. The timeline
 
 - Primary key `(tag_id, taggable_type, taggable_id)`; index `(taggable_type, taggable_id)`. No `id` or `updated_at`.
 
-Tags are polymorphic because the set of taggable records is expected to grow. An enforced morph map stores short aliases, not class names, so a model can be renamed without rewriting data. The map holds `constituent`, `household`, `gift`, and `user`.
+Tags are polymorphic because the set of taggable records is expected to grow. An enforced morph map stores short aliases, not class names, so a model can be renamed without rewriting data. The map holds `constituent`, `household`, `gift`, `gift_batch`, `interaction`, `fund`, `campaign`, and `user`.
 
 ### Custom fields
 
@@ -1023,7 +1023,7 @@ A table of one row per value was set aside: it needs a join per field in every l
 | --- | --- | --- | --- |
 | `referenceable_type` | `varchar(32)` | no | Morph alias of the DonorOS record |
 | `referenceable_id` | `bigint` | no | |
-| `source` | `varchar(64)` | no | The other system, such as `stripe` or the name given to an import |
+| `source` | `varchar(64)` | no | The other system, such as `stripe`, or the name an import keeps identifiers under: `legacy_import`, or `legacy_import:` and a source's key |
 | `external_id` | `varchar(255)` | no | The record's identifier in that system |
 
 - Indexes: unique `(source, referenceable_type, external_id)`; `(referenceable_type, referenceable_id)`.
@@ -1208,32 +1208,64 @@ A user who has forgotten their password asks for a link by email and chooses a n
 
 ## 9. Imports
 
-An import brings a CSV file of constituents or of historical gifts into the records. The file is staged in tables of its own, checked there without touching the records, and then imported on the queue through the same actions the workspace uses. The run and its rows remain as the history of what the file did.
+An import brings records into DonorOS from a CSV file, or from a source: another system that an extension reads for it ([RFC 002](002-extensions.md)). Funds, campaigns, constituents, historical gifts, and notes can be imported. The rows are staged in tables of their own, checked there without touching the records, and then imported on the queue through the same actions the workspace uses. The run and its rows remain as the history of what the import did.
 
-### `import_runs`
+A migration is a set of runs from one source, one for each kind of record, checked together and imported in order.
+
+### `import_migrations`
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
-| `type` | `enum` | no | | `constituents`, `gifts` |
-| `status` | `enum` | no | `mapping` | See below |
-| `original_filename` | `varchar(255)` | no | | The file's name as it was uploaded. The file itself is not kept |
-| `headers` | `jsonb` | no | | The file's column names, in order |
-| `mapping` | `jsonb` | no | `'{}'` | The field each matched column holds, by the column's position. A column left out is ignored |
-| `options` | `jsonb` | no | `'{}'` | What a row takes where it leaves a blank: `date_order`, `default_fund_id`, `default_payment_method`, `mark_acknowledged` |
-| `duplicate_policy` | `enum` | no | `skip` | `skip`, `update_blanks`, `create_new` |
-| `row_count` | `integer` | no | `0` | Rows in the file, not counting the header |
-| `new_count`, `match_count`, `issue_count` | `integer` | no | `0` | What the check found |
-| `processed_count` | `integer` | no | `0` | Rows the check or the import has reached, for the progress shown |
-| `created_count`, `updated_count`, `skipped_count`, `failed_count` | `integer` | no | `0` | What the import did |
-| `failure_reason` | `text` | yes | | Why the check or the import stopped, in words safe to show |
+| `source` | `varchar(32)` | no | | The key of the source the records come from |
+| `status` | `enum` | no | `checking` | See below |
+| `options` | `jsonb` | no | `'{}'` | `types`, the kinds of record chosen, and `mark_acknowledged`, whether its gifts come in as acknowledged before they were imported |
+| `failure_reason` | `text` | yes | | Why it stopped, in words safe to show |
 | `created_by` | `bigint` | yes | | FK `users`, restrict |
-| `checked_at`, `started_at`, `finished_at` | `timestamptz` | yes | | |
+| `started_at`, `finished_at` | `timestamptz` | yes | | When the import began, and when it ended |
 
 - Index: `(created_by)`.
 
 | Status | Meaning |
 | --- | --- |
-| `mapping` | Uploaded. Its columns are being matched to fields |
+| `checking` | Its runs are being read from the source and checked, one after another. Nothing is written to a record |
+| `ready` | Every run is checked. The findings are shown, and nothing has been imported |
+| `importing` | Its runs are being imported in order |
+| `finished` | Every run has finished |
+| `failed` | A run stopped. What was imported is kept, and the migration can be continued |
+| `canceled` | Discarded before anything was imported. Its staged rows are removed |
+
+### `import_runs`
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `type` | `enum` | no | | `funds`, `campaigns`, `constituents`, `gifts`, `notes` |
+| `status` | `enum` | no | `mapping` | See below |
+| `source` | `varchar(32)` | no | `csv` | How the rows arrived: `csv` for an uploaded file, or the key of a source |
+| `reference_source` | `varchar(64)` | no | `legacy_import` | The name its rows' legacy identifiers are kept under in `external_references` |
+| `import_migration_id` | `bigint` | yes | | FK `import_migrations`, restrict. Null for a run on its own |
+| `position` | `smallint` | yes | | The run's place in its migration's order |
+| `original_filename` | `varchar(255)` | no | | The file's name as it was uploaded, or the source and what was read from it. The file itself is not kept |
+| `headers` | `jsonb` | no | | The file's column names, in order. For a source, the fields its rows carry |
+| `mapping` | `jsonb` | no | `'{}'` | The field each matched column holds, by the column's position. A column left out is ignored |
+| `options` | `jsonb` | no | `'{}'` | What a row takes where it leaves a blank: `date_order`, `default_fund_id`, `default_payment_method`, `mark_acknowledged` |
+| `duplicate_policy` | `enum` | no | `skip` | `skip`, `update_blanks`, `create_new` |
+| `source_cursor` | `jsonb` | yes | | Where the source said to carry on from. Null before the first page and after the last |
+| `staged_at` | `timestamptz` | yes | | When the last row from a source was staged |
+| `row_cursor` | `integer` | no | `0` | The last row the check or the import has passed |
+| `row_count` | `integer` | no | `0` | Rows in the file, not counting the header, or rows read from the source so far |
+| `new_count`, `match_count`, `issue_count` | `integer` | no | `0` | What the check found |
+| `processed_count` | `integer` | no | `0` | Rows the check or the import has reached, for the progress shown |
+| `created_count`, `updated_count`, `skipped_count`, `failed_count` | `integer` | no | `0` | What the import did |
+| `failure_reason` | `text` | yes | | Why the reading, the check, or the import stopped, in words safe to show |
+| `created_by` | `bigint` | yes | | FK `users`, restrict |
+| `checked_at`, `started_at`, `finished_at` | `timestamptz` | yes | | |
+
+- Indexes: `(created_by)`; `(import_migration_id, position)`.
+
+| Status | Meaning |
+| --- | --- |
+| `staging` | Its rows are being read from a source, a page at a time. A run that waits its turn in a migration is also here |
+| `mapping` | Uploaded. Its columns are being matched to fields. A run from a source is never here: its rows arrive named by field |
 | `checking` | The check is on the queue. It reads every row and writes to no record |
 | `ready` | Checked. The findings are shown, and nothing has been imported |
 | `importing` | The import is on the queue |
@@ -1243,49 +1275,70 @@ An import brings a CSV file of constituents or of historical gifts into the reco
 
 ### `import_run_rows`
 
-One row for each row of the file. It has no timestamps.
+One row for each row of the file, or each record read from the source. It has no timestamps.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `import_run_id` | `bigint` | no | | FK `import_runs`, cascade |
-| `row_number` | `integer` | no | | The row's number as a spreadsheet shows it. The header is row 1 |
-| `cells` | `jsonb` | no | | The row as it was uploaded |
+| `row_number` | `integer` | no | | The row's number as a spreadsheet shows it, where the header is row 1. Records from a source are numbered from 1 |
+| `source_id` | `varchar(191)` | yes | | The record's legacy identifier, as the check read it |
+| `cells` | `jsonb` | no | | The row as it arrived |
 | `parsed` | `jsonb` | yes | | The row's values as the check read them |
 | `status` | `enum` | no | `pending` | See below |
 | `message` | `text` | yes | | What the check found or the import did, in plain words |
-| `constituent_id` | `bigint` | yes | | FK `constituents`, set null. The match, the record created, or the donor |
-| `gift_id` | `bigint` | yes | | FK `gifts`, set null. The match, or the gift recorded |
+| `constituent_id` | `bigint` | yes | | FK `constituents`, set null. The match, the record created, the donor, or who a note is about |
+| `gift_id` | `bigint` | yes | | FK `gifts`, set null. The match, the gift recorded, or the reversal |
+| `fund_id` | `bigint` | yes | | FK `funds`, set null. The match, or the fund created |
+| `campaign_id` | `bigint` | yes | | FK `campaigns`, set null. The match, or the campaign created |
+| `interaction_id` | `bigint` | yes | | FK `interactions`, set null. The match, or the note logged |
 
-- Indexes: unique `(import_run_id, row_number)`; `(import_run_id, status)`; `(constituent_id)`; `(gift_id)`.
+- Indexes: unique `(import_run_id, row_number)`; `(import_run_id, status)`; `(import_run_id, source_id)`; one on each of the five links.
 
 | Status | Set by | Meaning |
 | --- | --- | --- |
-| `pending` | Upload | Not yet checked |
+| `pending` | Upload or staging | Not yet checked |
 | `new` | Check | Will create a record |
-| `match` | Check | Describes a record already on file, or an earlier row of the same file |
+| `match` | Check | Describes a record already on file, or an earlier row of the same run |
 | `issue` | Check | Has a problem, and is left out of the import |
 | `created`, `updated`, `skipped` | Import | A record was created, a record on file had a blank filled in, or the row was passed over as already on file |
 | `failed` | Import | A rule refused the row. Nothing was saved for it |
 
 The links are `SET NULL` because a duplicate constituent with no history can be merged away. The audit row outlives the record it names.
 
-### How a file is read
+### `import_run_row_keys`
 
-- **The file.** A CSV file of up to 10 MB and 50,000 rows, in UTF-8 with or without a byte order mark, UTF-16, or Windows-1252, with any line ending, and delimited by commas, semicolons, tabs, or pipes. Space around a value is dropped. A row with more values than the file has columns is an issue, not a guess.
-- **Columns.** A field is suggested for each column from its header. The suggestion can be changed, and a column can be ignored. A file with the same headers as an earlier import starts from the matching chosen then.
-- **Amounts.** Read to integer cents with no floating point: `$1,250.00`, `1250`, and `1,250` are the same amount. A negative amount is an issue. A refund is recorded as a reversal after the gift is imported.
-- **Dates.** `2024-03-15`, `3/15/2024`, and `3/15/24` are read. Whether the day or the month comes first is a choice of the run, suggested from the dates in the file. A date that fits only the other order is an issue and is never swapped.
-- **Legacy identifiers.** A constituent's, a household's, and a gift's identifier in the previous system are kept as external references with the source `legacy_import`.
+What makes a row the same as another row of its run: a legacy identifier, an email address with a name, a name with a postal code, a fund's name. The check writes a row's keys as it passes the row and looks a later row's keys up here, so that a file of any length is compared through an index. The keys are removed when the check ends.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `import_run_id` | `bigint` | no | FK `import_runs`, cascade |
+| `key` | `char(64)` | no | The SHA-256 of the key |
+| `row_number` | `integer` | no | The first row the key was seen on |
+
+- Index: unique `(import_run_id, key)`.
+
+### How rows arrive
+
+- **From a file.** A CSV file of up to 10 MB and 50,000 rows, in UTF-8 with or without a byte order mark, UTF-16, or Windows-1252, with any line ending, and delimited by commas, semicolons, tabs, or pipes. Space around a value is dropped. A row with more values than the file has columns is an issue, not a guess. A larger export is split into files, or read from its source.
+- **From a source.** A source hands over a page of records at a time, each already named by field, with where to carry on from. A job stages a page and saves that place in one transaction, and queues the next. A source that cannot be reached, or that asks to be called less often, leaves the run where it stands, to be carried on later. No page is staged twice. A source has no limit on its rows.
+- **Columns.** A field is suggested for each column from its header: by the names it commonly goes by, by the field's label, and by its key. The suggestion can be changed, and a column can be ignored. A file with the same headers as an earlier import starts from the matching chosen then. A file whose headers are the fields' keys needs no matching, which makes those keys the format one system writes for another.
+- **Amounts.** Read to integer cents with no floating point: `$1,250.00`, `1250`, and `1,250` are the same amount.
+- **Dates.** `2024-03-15`, `3/15/2024`, and `3/15/24` are read. Whether the day or the month comes first is a choice of the run, suggested from the dates in the file. A date that fits only the other order is an issue and is never swapped. A source writes its dates as `2024-03-15`.
+- **Legacy identifiers.** A record's identifier in the system it came from is kept as an external reference: of a fund, a campaign, a constituent, a household, a gift, or a note. An uploaded file's are kept under `legacy_import`, and a source's under `legacy_import:` and the source's key, so that the same number from two systems names two records. A file can be uploaded into a source's name, which is how rows that a migration set aside come back once they are corrected.
 
 ### Matching
 
-A legacy identifier names one record and settles the question: a row whose identifier is on file is never imported a second time, whatever was chosen for duplicates. That makes a file safe to upload again.
+A legacy identifier names one record and settles the question: a row whose identifier is on file is never imported a second time, whatever was chosen for duplicates. That makes a file safe to upload again, and a migration safe to run again.
 
-Without one, a constituent row matches a record when the email and the name agree, or the name and the postal code, and an organization when its name does. Names and postal codes are compared as `constituent_match_keys` compares them (section 1). A name alone matches nothing. A gift row matches a posted gift from the same donor on the same date for the same amount. When the row has a check number, the gift on file has that number or none.
+Without one, a constituent row matches a record when the email and the name agree, or the name and the postal code, and an organization when its name does. Names and postal codes are compared through `constituent_match_keys` (section 1), so the search is an index lookup however many constituents are on file. A name alone matches nothing. A gift row matches a posted gift from the same donor on the same date for the same amount that carries no identifier from the row's own source. When the row has a check number, the gift on file has that number or none.
 
-The donor of a gift row is the constituent with its legacy identifier, or failing that the one with its email address. Constituents are therefore imported before their gifts. An email address shared by several constituents is narrowed by the row's first and last name, and a row that still fits more than one is an issue.
+A fund row matches the fund with its legacy identifier, then its code, then its name. A campaign row matches the same way, except that a name several campaigns share is an issue and never a guess, and a campaign that already carries another identifier from the same source is a different campaign. A fund or campaign on file is used as it is, and keeps the row's identifier. A note matches by its identifier alone.
 
-Rows that share a household identifier join one household. A row that names two people is an issue: each person is a row of their own.
+A row that matches a record on file leaves its legacy identifier with that record, whatever is done with the row. Later rows that name the identifier, such as the gifts of a constituent who was already on file, then find the record.
+
+The donor of a gift row is the constituent with its legacy identifier, or failing that the one with its email address. Constituents are therefore imported before their gifts. An email address shared by several constituents is narrowed by the row's first and last name, and a row that still fits more than one is an issue. A gift row names its fund and campaign by legacy identifier, or by name or code.
+
+Rows that share a household identifier join one household. A row that names two people is an issue: each person is a row of their own. One email address and one phone number are imported for a constituent. A row may say that it has more, and the check counts those rows so that staff know what was left behind.
 
 What happens to a match is chosen before the import starts:
 
@@ -1295,17 +1348,40 @@ What happens to a match is chosen before the import starts:
 | `update_blanks` | A blank name part, email, phone, address, or legacy identifier is filled in. An opt-out in the file is added. Nothing on file is replaced or removed | Not offered: a gift on file is never changed |
 | `create_new` | The row is imported as a new record beside the match | The row is recorded as a new gift |
 
+Funds, campaigns, and notes offer no choice: one on file is used as it is.
+
+### Gifts that keep their shape
+
+- **Split gifts.** Rows of one run that share a gift identifier are one gift, with a designation for each row. They agree on the donor, the date, and the payment method. The gift's amount, the value of its benefits, and its tax-deductible amount are the rows' totals. The rows are imported together, and a problem with one holds all of them back.
+- **Refunds.** A row with a negative amount is a refund. It names the gift it refunds by that gift's legacy identifier, and becomes a reversal through `ReverseGiftAction`, dated as the row says. The gift is on file or on an earlier row of the run. A negative amount that names no gift is an issue.
+- **Soft credit.** A row may name one constituent to recognize, by legacy identifier, and an amount. Without an amount the credit is the row's.
+- **Anonymity.** A row may say that the gift is anonymous.
+
+Pledges and recurring plans are not imported. A subscription cannot be moved from one payment processor to another by an import.
+
 ### The check and the import
 
-The check reads every row and writes only to `import_run_rows`. It finds each row new, a match, or an issue, and writes the reason beside the row. Nothing is imported until a person has seen the findings and confirmed.
+The check reads every row and writes only to the import's own tables. It finds each row new, a match, or an issue, and writes the reason beside the row. Nothing is imported until a person has seen the findings and confirmed.
 
-The import takes the rows that are `new` or `match`, in the order of the file, each in a transaction of its own. Constituent rows go through the constituent, contact, and address actions. Gift rows go through `RecordGiftAction` as posted gifts with one designation, so every ledger rule and trigger applies to them. A row a rule refuses is marked `failed` with the rule's own words, and the rows after it are still imported.
+The import takes the rows that are `new` or `match`, in order, each in a transaction of its own. Fund and campaign rows go through `ManageFundsAction` and `ManageCampaignsAction`. Constituent rows go through the constituent, contact, and address actions. Gift rows go through `RecordGiftAction` as posted gifts, and refunds through `ReverseGiftAction`, so every ledger rule and trigger applies to them. Notes go through `LogInteractionAction`. A row a rule refuses is marked `failed` with the rule's own words, and the rows after it are still imported.
 
 A row's record and the row's new status are saved in the same transaction, under a lock on the row. A row is therefore imported once: an import that stopped is continued and not started over, and two workers that take up one run do not both import a row.
 
-Both the check and the import work through the file a slice at a time. A job takes the next rows, saves where the run stands, and queues the next job while rows are left. No job runs long enough for the queue to hand it to a second worker, and a job that is lost shows as a stopped run within the queue's retry interval.
+The check and the import work through the rows a slice at a time. A job takes the next rows after `row_cursor`, saves where the run stands, and queues the next job while rows are left. The work a slice does is the same however many rows came before it: the next rows are read through the index on the row's number, an earlier row is found through `import_run_row_keys` or `source_id`, and the progress shown is a counter. What the check found and what the import did are counted once, when each ends. No job runs long enough for the queue to hand it to a second worker, and a job that is lost shows as a stopped run within the queue's retry interval.
 
-The rows that were not imported can be downloaded as they were uploaded, with an `import_error` column that gives each row's reason. A file that comes back with that column has it written over.
+Each imported gift raises `GiftPosted`, and each refund `GiftReversed`, as every ledger entry does. Before a person confirms, the page says how many events the import will raise and which enabled extensions are listening.
+
+The rows that were not imported can be downloaded as they arrived, with an `import_error` column that gives each row's reason. A file that comes back with that column has it written over.
+
+### Migrations
+
+A migration reads the kinds of record a person chose from one source, in this order: funds, campaigns, constituents, gifts, notes. Each is a run. One run is read and checked at a time, so that a later run's check can see the rows before it.
+
+The check of a migration is one dry run across its runs. A gift whose donor is not yet on file is new when the donor's row, found by its identifier in the constituents' run, passed its check, and an issue when that row has one. Funds, campaigns, the constituent a soft credit names, and who a note is about are found the same way. When the import reaches a row, each record it names is found again among the records on file.
+
+A migration creates every constituent its source holds. A row that looks like someone on file, by name and email or by name and postal code, is imported beside them, and the pair is left to the duplicate review of section 1. Only a legacy identifier is taken as proof that a row is already on file. Two people are never folded into one on a resemblance. Gifts follow the same rule.
+
+The runs are imported in order. A run that stops holds those after it, and continuing the migration continues that run. Running a migration again from the same source creates nothing that the first one created.
 
 ## Eloquent relationship map
 
@@ -1329,10 +1405,12 @@ Models live in `App\Models`, one per table except the two pivots and `number_seq
 | `DuplicateDismissal` | `constituent`, `otherConstituent` | BelongsTo | `Constituent` |
 | | `dismissedBy` | BelongsTo | `User` |
 | `Fund` | `designations` | HasMany | `GiftDesignation` |
+| | `externalReferences` | MorphMany | `ExternalReference` |
 | | `givingPages` | HasMany | `GivingPage` |
 | `Campaign` | `parent` | BelongsTo | `Campaign` |
 | | `children` | HasMany | `Campaign` |
 | | `designations` | HasMany | `GiftDesignation` |
+| | `externalReferences` | MorphMany | `ExternalReference` |
 | `Gift` | `donor` | BelongsTo | `Constituent` |
 | | `designations`, `softCredits`, `interactions` | HasMany | `GiftDesignation`, `SoftCredit`, `Interaction` |
 | | `tribute` | HasOne | `GiftTribute` |
@@ -1360,11 +1438,14 @@ Models live in `App\Models`, one per table except the two pivots and `number_seq
 | `OrganizationSetting` | `defaultFund` | BelongsTo | `Fund` |
 | `GivingPage` | `fund`, `campaign` | BelongsTo | `Fund`, `Campaign` |
 | | `gifts`, `recurringPlans` | HasMany | `Gift`, `RecurringPlan` |
+| `ImportMigration` | `runs` | HasMany | `ImportRun` |
 | `ImportRun` | `rows` | HasMany | `ImportRunRow` |
+| | `migration` | BelongsTo | `ImportMigration` |
 | | `createdBy` | BelongsTo | `User` |
-| `ImportRunRow` | `run`, `constituent`, `gift` | BelongsTo | `ImportRun`, `Constituent`, `Gift` |
+| `ImportRunRow` | `run`, `constituent`, `gift`, `fund`, `campaign`, `interaction` | BelongsTo | `ImportRun`, `Constituent`, `Gift`, `Fund`, `Campaign`, `Interaction` |
 | `Interaction` | `constituent`, `household`, `gift` | BelongsTo | `Constituent`, `Household`, `Gift` |
 | | `assignee`, `author` | BelongsTo | `User` (`assigned_to`, `created_by`) |
+| | `externalReferences` | MorphMany | `ExternalReference` |
 | `Tag` | `constituents`, `households`, `gifts` | MorphedByMany | `Constituent`, `Household`, `Gift` |
 | `Constituent`, `Household`, `Gift` | `tags` | MorphToMany | `Tag` |
 | | `externalReferences` | MorphMany | `ExternalReference` |
@@ -1402,8 +1483,9 @@ Each is a string-backed enum in `App\Enums`, cast on its model.
 | `ReceiptChannel` | `email`, `print`, `missing_address`, `not_permitted` |
 | `WebhookEventStatus` | `received`, `processed`, `skipped`, `failed` |
 | `UserRole` | `admin`, `development`, `finance`, `viewer` |
-| `ImportType` | `constituents`, `gifts` |
-| `ImportRunStatus` | `mapping`, `checking`, `ready`, `importing`, `finished`, `failed`, `canceled` |
+| `ImportType` | `funds`, `campaigns`, `constituents`, `gifts`, `notes` |
+| `ImportRunStatus` | `staging`, `mapping`, `checking`, `ready`, `importing`, `finished`, `failed`, `canceled` |
+| `ImportMigrationStatus` | `checking`, `ready`, `importing`, `finished`, `failed`, `canceled` |
 | `ImportRowStatus` | `pending`, `new`, `match`, `issue`, `created`, `updated`, `skipped`, `failed` |
 | `DuplicatePolicy` | `skip`, `update_blanks`, `create_new` |
 | `ImportDateOrder` | `mdy`, `dmy`. Kept in a run's options |
@@ -1522,7 +1604,7 @@ These belong to version 1 or soon after, and each needs its own design. None req
 - Accounting export, period locking, and an explicit accounting date.
 - The organization's time zone.
 - A second factor at sign-in.
-- Import of two people from one row, and of soft credits, pledges, and recurring plans.
+- Import of two people from one row, of more than one email address or phone number for a constituent, and of pledges and recurring plans.
 - A history of changes to records outside the ledger, such as who changed an address.
 - A stored installment schedule for pledges, and pledges as receivables.
 - Relationships between two people outside a household.
@@ -1607,3 +1689,7 @@ Changes made to the accepted design after it was implemented. The sections above
 | 2026-12-14 | Added `mcp_enabled` and `mcp_read_only` to `organization_settings`, `created_via` to `interactions` and `gift_batches`, and `gift_batch` and `interaction` to the morph map. AI connections and their tables are the subject of [RFC 003](003-mcp-byoai.md). | A person's own AI reads and drafts for them through the same actions as the workspace, and a note or batch it drafted says so. |
 | 2026-12-15 | Added `constituent_match_keys`, and `match_keys_built_at` and `match_keys_cursor` to `organization_settings`. The import's matching reads a name and a postal code by the same rules. | Two records for one person are found by comparing what their names and contact details come to. Kept in a table of their own, the keys are compared through an index, and no existing table changes shape. |
 | 2026-12-15 | Added `duplicate_dismissals`, and the rules by which two constituents are a pair to review. | A pair that a person has found to be two different people should not be shown to them again. |
+| 2026-12-16 | Funds and campaigns are written through actions of their own, and can keep external references: `fund` and `campaign` join the morph map. | An import writes a record only through the action the workspace uses, and a gift from another system names its fund by that system's identifier. |
+| 2026-12-16 | Added `source`, `reference_source`, `source_cursor`, `staged_at`, `row_cursor`, `import_migration_id`, and `position` to `import_runs`, the `staging` status, and the types `funds`, `campaigns`, and `notes`. Added `source_id`, `fund_id`, `campaign_id`, and `interaction_id` to `import_run_rows`. Added `import_migrations` and `import_run_row_keys`. | Records are read from another system as well as from a file, a kind at a time and in order, with one check across all of them. Identifiers from two systems must not collide, and a run of any length must cost each slice the same. |
+| 2026-12-16 | A row that matches a record on file leaves its legacy identifier with the record. Name matching reads `constituent_match_keys`. A gift on file that carries another identifier from the row's source is not a match. | The gifts of a constituent who was already on file could not find their donor. Loading every constituent of one surname for each row did not scale, and two gifts of one amount on one day are two gifts when their source numbers them apart. |
+| 2026-12-16 | Rows that share a gift identifier are one split gift, a negative amount is a refund recorded as a reversal, and a gift row may carry a soft credit and anonymity. | Without them a migrated ledger cannot equal the one it came from. |

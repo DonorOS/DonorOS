@@ -15,7 +15,7 @@ The main choices:
 - An extension is a **Composer package** with a Laravel service provider. It is installed with the application: by Composer, or by placing its directory under `extensions/`.
 - An installed extension does nothing until it is **enabled** in the environment, with `DONOROS_ENABLED_EXTENSIONS`. Enabling one is a change of configuration, not of code.
 - An extension **never writes to a core table**. It keeps its own data in tables named `ext_<slug>_*` and reaches core records only through the core's actions.
-- An extension builds on a small set of **public seams**: domain events, the extension contract and registry, panel hooks, payment gateway drivers, the core abilities, the read services, and the public demo contracts. Everything else in the application is internal and may change. The seams are one list in the code, and a check holds every extension to it.
+- An extension builds on a small set of **public seams**: domain events, the extension contract and registry, panel hooks, payment gateway drivers, import sources, the core abilities, the read services, and the public demo contracts. Everything else in the application is internal and may change. The seams are one list in the code, and a check holds every extension to it.
 - An extension that fails to start **does not stop the core**. It is reported, set aside, and named in Settings.
 
 There is no marketplace and no installation from the browser. Settings lists what is installed and whether it is active, and nothing more.
@@ -233,6 +233,45 @@ Everything after the driver is the core's: the webhook is verified, recorded onc
 A driver answers a request it cannot verify with `App\Exceptions\InvalidWebhookException`, and a gateway that cannot be asked with `App\Exceptions\GatewayUnavailableException`, whose message is safe to show. Both are part of this seam.
 
 That includes the names of its settings. A driver returns the environment variables that connect it from `connectionSettings()`, and Settings and Getting Started show the gateway's own label and variables. A driver that names none is described in general terms. The core names no provider outside its driver.
+
+### Import sources
+
+A source is another system that DonorOS can read records from. It is a class that implements `App\Contracts\Imports\ImportSource`, and an extension registers one by key:
+
+```php
+$this->app->make(ImportSourceManager::class)->extend(
+    'example',
+    fn (Container $app): ImportSource => $app->make(ExampleSource::class),
+);
+```
+
+A key holds up to 32 lowercase letters, digits, and underscores, and starts with a letter. `csv` is refused: it is how an uploaded file is recorded. The key is the source's `key()`, and it names where the identifiers of its records are kept: under `legacy_import:` and the key, in the external references of [RFC 001](001-domain-schema.md).
+
+**A source only reads.** It hands over records and writes nothing: no model, no action, no table of the core. Everything after it is the core's. The rows are staged, checked without touching a record, shown to a person, and imported through the actions the workspace uses, as section 9 of RFC 001 describes. A source therefore cannot reach the ledger.
+
+| Method | What it answers |
+| --- | --- |
+| `key()`, `label()` | The key it is registered under, and the name a person knows the system by |
+| `recordTypes()` | The kinds of record it holds, as `ImportType` cases. A migration imports them in the core's order, whatever order they are given in |
+| `fields($type)` | The fields its rows carry for a kind of record, by key |
+| `isConnected()` | Whether its settings are present. It asks nothing of the other system |
+| `testConnection()` | Whether its credentials work, as a `ConnectionCheck`. It never throws |
+| `connectionSettings()` | The environment variables that connect it, by name, as a `ConnectionSettings`. Both classes are the ones a payment gateway uses |
+| `page($type, $cursor)` | The next records of one kind, as a `SourcePage` |
+
+A `SourcePage` holds rows, each an array of text by field key, the cursor to ask for the next page with, and how many records there are in all when the system says. A null cursor asks for the first page, and a page with no cursor is the last. The cursor is an array of plain values that the source makes and only the source reads. DonorOS stores it with the run, so a source keeps no secret in it.
+
+- **Fields.** A row is named by the keys of the fields an import reads, which are listed in the guide. A key is part of this seam: within a major version it is not renamed or removed. An amount is text such as `1250.00`, never a float. A date is written `2024-03-15`. A value the source does not have is left out or blank.
+- **Order.** A record that names another comes after it: a campaign after the campaign it is part of, and a refund after its gift. A source's records keep the order it gives them in.
+- **Identifiers.** Each record carries its identifier in the other system. A row whose identifier is on file is never imported twice, so a migration is safe to run again.
+- **When it cannot be read.** A source that cannot be reached, or is asked too often, throws `App\Exceptions\ImportSourceUnavailableException` with a message that is safe to show and, when the other system gave one, how long to wait. The run stays where it stands and is carried on from its cursor. Any other exception stops the run with a general message and is reported.
+- **Settings.** A source reads its credentials from the environment through a configuration file of its own, and returns only their names. Settings shows them. A source that is not an official extension takes its settings from `.env.extensions`.
+- **A file of its own.** A source that also implements `App\Contracts\Imports\ProvidesHeaderPresets` names the columns of the files its system exports, so that a file exported by hand is matched to fields without a person choosing each one.
+- **On a public demo** no source is offered: a visitor could point one at any address.
+
+No test reaches a source's system. `Tests\TestCase` refuses any request a test did not fake.
+
+The contract is settled when 1.2.0 is released. Until then it may still change with the first sources that are built on it.
 
 ### Abilities
 
@@ -478,3 +517,4 @@ Changes made to the design after it was implemented. The sections above describe
 | 2026-12-16 | `InstallmentPaid` and `SubscriptionChanged` may carry the month the card on file expires, and `InstallmentFailed` why the charge failed. Each is an optional argument at the end of its notification, and `PaymentGateway` gains no method. | A card that is about to expire is a reason to get in touch before a gift fails, and a second gateway reports an expired card as a failure with a reason of its own. A driver written before the change reports neither and is unaffected. |
 | 2026-12-16 | A gateway cannot be registered as `legacy_import`. Settings shows every connected gateway, and the manager names no driver. | Imported records keep their earlier identifiers under that name, in the table that holds a gateway's. An organization that moves to another gateway still receives recurring gifts from the one it left. |
 | 2026-12-16 | Authorize.net is the second official extension: a payment gateway driver with one table of its own. | A second driver holds the gateway contract to its word, and an organization that already has an Authorize.net merchant account can take gifts through it. |
+| 2026-12-16 | Added import sources to the seams: `ImportSource`, `SourcePage`, `ProvidesHeaderPresets`, `ImportSourceManager::extend()`, `ImportSourceUnavailableException`, `ImportType`, and the keys of the fields an import reads. | An organization moving from another system should not have to export, reshape, and upload every table by hand. A source only reads, so the checks and the actions between it and the records stay the core's. |
