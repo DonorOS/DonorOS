@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Proposed. The seams and the first official extension, Outbound Webhooks, implement it as written. Amended for DonorOS 1.2.0: see [Amendments](#amendments). |
+| Status | Proposed. The seams and the official extensions, Outbound Webhooks and Authorize.net, implement it as written. Amended for DonorOS 1.2.0: see [Amendments](#amendments). |
 | Date | 2026-12-12 |
 | Scope | How work that does not belong in the core is added to DonorOS: the extension contract, discovery and enablement, the rules that protect the ledger, and the public seams an extension builds on |
 
@@ -342,6 +342,117 @@ A demo sends no request and looks up no host. An address is still checked as it 
 
 With `webhooks` absent from `DONOROS_ENABLED_EXTENSIONS`, the extension registers no page, no route, no listener, and no schedule. It is listed in Settings as inactive.
 
+## 6. Authorize.net
+
+The second official extension, in `extensions/authorize_net`, is a payment gateway driver built on the seams above and nothing else. It takes a gift by card on the payment page Authorize.net hosts (Accept Hosted), and a recurring gift through Authorize.net's Automated Recurring Billing. Its slug is `authorize_net`. Gifts and plans are stored under that name, and its webhooks arrive at `/webhooks/authorize_net`.
+
+The driver is written from Authorize.net's published API reference and schema, and its tests run against a stand-in for the API. Until it has been run against an Authorize.net sandbox account, the guides say that it is pending verification.
+
+### Cards only
+
+Authorize.net sends no webhook when a bank debit is returned. A gift paid from a bank account could therefore stand in the ledger after the bank had taken the money back, and nothing would say so. The driver takes cards only:
+
+- The hosted payment page is opened with its bank account fields off.
+- A payment that DonorOS started and that was paid from a bank account all the same, such as a subscription edited by hand at Authorize.net, is not recorded. Its event is marked failed with the reason, for a person to deal with.
+
+### Table
+
+`ext_authorize_net_checkouts`
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `reference` | `varchar(20)` | no | | Twenty random lowercase letters and digits. Sent to Authorize.net as the invoice number, which is how a payment is known to be one DonorOS started. Unique |
+| `amount_cents` | `bigint` | no | | The whole charge, with any fee the donor chose to cover |
+| `currency` | `char(3)` | no | | |
+| `frequency` | `varchar(16)` | yes | | Null for a one-time gift |
+| `fund_id` | `bigint` | yes | | FK `funds`, set null |
+| `campaign_id` | `bigint` | yes | | FK `campaigns`, set null |
+| `description` | `varchar(255)` | no | | What the donor is paying for, as the payment page shows it |
+| `cancel_url` | `varchar(2048)` | no | | Where a donor who turns back is sent |
+| `donor` | `text` | yes | | The donor's email address and what they said on the giving page, encrypted with the application key. Cleared when the payment is recorded |
+| `form_token` | `text` | yes | | The token that opens the hosted payment page, encrypted. Cleared when the payment is recorded |
+| `token_expires_at` | `timestamptz` | yes | | Authorize.net honors a token for fifteen minutes |
+| `transaction_id` | `varchar(32)` | yes | | The payment, once Authorize.net reports it |
+| `customer_profile_id` | `varchar(32)` | yes | | For a recurring gift: the customer profile the subscription charges |
+| `payment_profile_id` | `varchar(32)` | yes | | |
+| `subscription_id` | `varchar(32)` | yes | | For a recurring gift: the subscription. Unique |
+| `subscription_starts_on` | `date` | yes | | The day of the subscription's first charge, which every later charge is counted from |
+| `completed_at` | `timestamptz` | yes | | When the payment was reported |
+
+- Indexes: unique `(reference)`; unique `(subscription_id)`; `(completed_at, created_at)`.
+- A checkout is written only through the extension's actions, which refuse an amount that is not positive.
+- Authorize.net carries no metadata with a payment, so what the donor said on the giving page waits here, encrypted, until the payment is reported. It is cleared in the transaction that records the gift.
+- A checkout that was never paid is pruned after 45 days, which is longer than Authorize.net holds a payment for review. A checkout that was paid is kept: it holds no personal detail, and is how a later charge, refund, or change is known to belong to DonorOS.
+- No card number, expiry date, or security code is stored, and none ever reaches DonorOS.
+
+### A checkout
+
+1. `startCheckout()` asks Authorize.net for a form token (`getHostedPaymentPageRequest`), with the amount as a decimal string made from integer cents, the reference as the invoice number, the donor's name and address to fill the form, and bank account fields off. A refusal is a `GatewayUnavailableException`, and nothing is stored.
+2. The checkout is stored, and the donor is sent to a page of the extension's own, `/authorize-net/checkout/{reference}`. Authorize.net's page is opened by a form post, not by a link, so this page holds the form: one button that posts the token to Authorize.net. It is drawn in the public layout and works without JavaScript. With JavaScript the form is posted once without the button being pressed, so a donor who comes back to the page is not sent on again. The page is never cached and sends no referrer, and it answers 404 once the checkout is paid or its token has run out.
+3. The donor pays on Authorize.net's page and is offered a link back to the giving page's thanks.
+4. Nothing is recorded until Authorize.net's webhook reports the payment.
+
+### Events
+
+A webhook carries `X-ANET-Signature`, the HMAC-SHA512 of the body under the account's Signature Key. The signature is compared in constant time before the body is read. A notification names a transaction or a subscription and little else, and gives an amount as a JSON number. The driver therefore reads the transaction or the subscription back from the API as XML, where every amount is text, and passes it to `MoneyService`. No amount passes through a float.
+
+An event is stored under the notification's identifier and the identifier of what it is about, joined by a colon. Authorize.net's own record of a notification it has delivered leaves out what the notification was about, so when staff work a failed event again the driver reads the kind of event back from Authorize.net and takes the transaction or subscription from the identifier it stored.
+
+A payment is recorded only once Authorize.net has approved it and is capturing or has settled it. One that is held for review is left until Authorize.net approves it, and one that was declined, or that failed, is never recorded.
+
+| Event | What it becomes |
+| --- | --- |
+| `net.authorize.payment.authcapture.created` | An approved card payment whose invoice number is a checkout's: `PaymentSucceeded` for a one-time gift, `InstallmentPaid` for the first or a later charge of a recurring gift. A declined charge of a subscription: `InstallmentFailed`. Anything else: nothing |
+| `net.authorize.payment.fraud.approved` | The same, for a payment that was held for review and then approved |
+| `net.authorize.payment.refund.created` | `PaymentReturned` for the amount of that refund |
+| `net.authorize.payment.void.created` | `PaymentReturned` for the whole payment, recorded as a refund |
+| `net.authorize.customer.subscription.suspended` | `SubscriptionChanged`, stored as `failed` |
+| `net.authorize.customer.subscription.terminated`, `.cancelled` | `SubscriptionChanged`, canceled |
+| `net.authorize.customer.subscription.updated` | The subscription is read back: `SubscriptionChanged` with its amount and schedule, and canceled if it has ended |
+
+A payment, refund, or subscription that DonorOS did not start is left alone: an Authorize.net account often serves more than DonorOS. A payment is DonorOS's own when its invoice number is a checkout's reference, or when it is a charge of a subscription a checkout started.
+
+A suspension, a termination, and a cancellation are each taken at the event's word, and nothing is read back for them: a reading taken later could not say what had happened then. An update never changes whether a plan is charging, unless the subscription has ended. A plan that failed is active again when its next charge is paid.
+
+A refund that was recorded and then voided at Authorize.net cannot be undone in a ledger that only grows. Its event is marked failed with the reason, for a person to record the gift again.
+
+### Recurring gifts
+
+Authorize.net's hosted page takes one payment. A recurring gift is that payment and then a subscription, which the driver creates when the payment is reported:
+
+1. The customer profile kept under the checkout's reference is looked for (`getCustomerProfileRequest`), and made from the transaction when there is none (`createCustomerProfileFromTransactionRequest`).
+2. A subscription is created on that profile (`ARBCreateSubscriptionRequest`) for the checkout's amount, with no end, whose first charge is one interval after the payment. A subscription the profile already has is used instead.
+3. The payment is reported as `InstallmentPaid` under the subscription's identifier, so the core creates the plan as it does for any gateway.
+
+The driver's own writes are undone with the event when the gift cannot be recorded, and what Authorize.net was asked to keep is not. The steps are therefore safe to repeat without anything the checkout remembers: each is looked for at Authorize.net before it is made, and a refusal as a duplicate is answered by looking again. An event that is worked again creates neither a profile nor a subscription twice. The checkout is read under a lock while this is done, so two notifications of one payment cannot both start a subscription.
+
+A profile that was only just made may not be known to recurring billing yet. A subscription that is refused for that reason fails the event with an error, nothing is recorded, and it is started when Authorize.net delivers the payment again, which it does three minutes after an error.
+
+A frequency is kept as the interval Authorize.net counts in: seven days, or one, three, or twelve months. The day of the next charge is counted from the day of the subscription's first, and falls on a month's last day when the month has no such day, as Authorize.net counts.
+
+Later charges arrive as payments that name the subscription. Authorize.net does not try a charge again once it has failed:
+
+- A charge that fails is `InstallmentFailed` with one attempt and no next attempt, so the plan is marked failed and the donor reaches the stewardship queue. The reason is a phrase of the driver's own for Authorize.net's response reason code, and Authorize.net's sentence is never kept. The next scheduled charge, if it is paid, makes the plan active again.
+- A card that is declined on the payment page is not a charge of the subscription, and changes no plan.
+- Authorize.net suspends a subscription whose first charge is declined, and one whose first charge after an edit is declined. It terminates a suspended subscription that is not corrected by its next charge date.
+- A charge of a subscription whose first payment was never recorded is recorded all the same: the checkout takes the subscription the charge names, and the plan begins with that charge.
+
+### What it leaves out
+
+- **The month a card expires.** Authorize.net masks the expiry date wherever it reports a payment. The driver reports none, and does not ask Authorize.net to unmask the date of a card it keeps, so a plan paid through Authorize.net is never listed under Expiring Cards.
+- **Changing or canceling a recurring gift.** Both are done at Authorize.net, and followed from its events.
+- **Disputes.** Authorize.net sends no webhook for a chargeback. One is recorded by hand, as a reversal.
+- **Giving links.** Authorize.net hosts no page of its own that DonorOS could link to. A giving page is used instead.
+- **Refunds from DonorOS.** A refund is made at Authorize.net, and recorded when its webhook arrives.
+
+### On a public demo
+
+A demo reaches no other server. The extension registers no gateway and no route there, and its entry in Settings says so. The demo gateway takes the giving pages, as it does for any installation.
+
+### Disabled
+
+With `authorize_net` absent from `DONOROS_ENABLED_EXTENSIONS`, the extension registers no gateway, no route, no command, and no schedule, and `/webhooks/authorize_net` answers as an unknown gateway does. It is listed in Settings as inactive.
+
 ## Deferred
 
 - A catalog of extensions, and installing one from the workspace.
@@ -366,3 +477,4 @@ Changes made to the design after it was implemented. The sections above describe
 | 2026-12-15 | Added `ConstituentSelect` to the seams. | Nearly every extension asks which donor a record is about. A picker of an extension's own would load every constituent, or search differently from the workspace. |
 | 2026-12-16 | `InstallmentPaid` and `SubscriptionChanged` may carry the month the card on file expires, and `InstallmentFailed` why the charge failed. Each is an optional argument at the end of its notification, and `PaymentGateway` gains no method. | A card that is about to expire is a reason to get in touch before a gift fails, and a second gateway reports an expired card as a failure with a reason of its own. A driver written before the change reports neither and is unaffected. |
 | 2026-12-16 | A gateway cannot be registered as `legacy_import`. Settings shows every connected gateway, and the manager names no driver. | Imported records keep their earlier identifiers under that name, in the table that holds a gateway's. An organization that moves to another gateway still receives recurring gifts from the one it left. |
+| 2026-12-16 | Authorize.net is the second official extension: a payment gateway driver with one table of its own. | A second driver holds the gateway contract to its word, and an organization that already has an Authorize.net merchant account can take gifts through it. |
