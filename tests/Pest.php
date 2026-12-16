@@ -15,6 +15,7 @@ use App\Enums\GatewayMode;
 use App\Enums\ImportType;
 use App\Enums\PaymentMethod;
 use App\Models\Constituent;
+use App\Models\ConstituentMatchKey;
 use App\Models\Fund;
 use App\Models\Gift;
 use App\Models\ImportRun;
@@ -22,6 +23,7 @@ use App\Models\ImportRunRow;
 use App\Models\OrganizationSetting;
 use App\Models\Receipt;
 use App\Models\User;
+use App\Services\Constituents\MatchKeyService;
 use App\Services\Organization\OrganizationSettingsService;
 use App\Services\Payments\PaymentGatewayManager;
 use Database\Seeders\DemoNonprofitSeeder;
@@ -108,6 +110,31 @@ function couple(): array
     $spouse = Constituent::factory()->inHousehold($primary->household)->create();
 
     return [$primary, $spouse];
+}
+
+/**
+ * The match keys on file for a constituent, as `kind: key`, in order.
+ *
+ * @return list<string>
+ */
+function matchKeysOf(Constituent $constituent): array
+{
+    return ConstituentMatchKey::query()
+        ->where('constituent_id', $constituent->id)
+        ->get()
+        ->map(fn (ConstituentMatchKey $key): string => "{$key->kind->value}: {$key->key}")
+        ->sort()
+        ->values()
+        ->all();
+}
+
+/**
+ * Build the match keys of every constituent on file. A factory writes a
+ * record as it is told and calls no action, so its keys are built here.
+ */
+function buildMatchKeys(): void
+{
+    Constituent::query()->orderBy('id')->get()->each(fn (Constituent $constituent) => app(MatchKeyService::class)->refresh($constituent));
 }
 
 /**

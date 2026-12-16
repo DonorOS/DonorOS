@@ -10,6 +10,7 @@ use App\Events\ConstituentUpdated;
 use App\Exceptions\InvariantViolationException;
 use App\Models\Constituent;
 use App\Services\Constituents\ConstituentNameService;
+use App\Services\Constituents\MatchKeyService;
 use App\Services\Events\DomainEventDispatcher;
 use App\Services\Households\HouseholdNamingService;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +27,7 @@ final class UpdateConstituentAction
     public function __construct(
         private readonly ConstituentNameService $names,
         private readonly HouseholdNamingService $householdNaming,
+        private readonly MatchKeyService $matchKeys,
         private readonly DomainEventDispatcher $events,
     ) {}
 
@@ -57,6 +59,8 @@ final class UpdateConstituentAction
                 ConstituentType::Individual => $this->updateIndividual($constituent, $data),
                 ConstituentType::Organization => $this->updateOrganization($constituent, $data),
             };
+
+            $this->matchKeys->refresh($constituent);
 
             $this->events->raise(ConstituentUpdated::from($constituent));
 

@@ -9,6 +9,7 @@ use App\Exceptions\InvariantViolationException;
 use App\Models\Constituent;
 use App\Models\Household;
 use App\Models\Interaction;
+use App\Services\Constituents\MatchKeyService;
 use App\Services\Households\HouseholdNamingService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +25,7 @@ final class ManageHouseholdMembersAction
 {
     public function __construct(
         private readonly HouseholdNamingService $naming,
+        private readonly MatchKeyService $matchKeys,
     ) {}
 
     /**
@@ -50,6 +52,9 @@ final class ManageHouseholdMembersAction
             }
 
             $this->settle($household, $member);
+
+            // The household's addresses are the member's, so the match keys follow the move.
+            $this->matchKeys->refresh($member);
 
             return $member->refresh();
         });
@@ -79,6 +84,8 @@ final class ManageHouseholdMembersAction
             $member->update(['household_id' => $household->id]);
 
             $this->settle($previous, $member);
+
+            $this->matchKeys->refresh($member);
 
             return $household;
         });

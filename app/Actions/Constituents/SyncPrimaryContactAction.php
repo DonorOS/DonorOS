@@ -6,6 +6,7 @@ namespace App\Actions\Constituents;
 
 use App\Exceptions\InvariantViolationException;
 use App\Models\Constituent;
+use App\Services\Constituents\MatchKeyService;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -17,6 +18,10 @@ use Illuminate\Support\Facades\DB;
  */
 final class SyncPrimaryContactAction
 {
+    public function __construct(
+        private readonly MatchKeyService $matchKeys,
+    ) {}
+
     /**
      * @throws InvariantViolationException
      */
@@ -29,7 +34,14 @@ final class SyncPrimaryContactAction
             throw new InvariantViolationException('Enter a valid email address.');
         }
 
+        if ($email === null && $phone === null) {
+            return $constituent->unsetRelation('primaryEmail')->unsetRelation('primaryPhone');
+        }
+
         return DB::transaction(function () use ($constituent, $email, $phone): Constituent {
+            // Locked as every change to a constituent is, so that its match keys are worked out from one state of it.
+            Constituent::query()->whereKey($constituent->getKey())->lockForUpdate()->firstOrFail();
+
             if ($email !== null) {
                 $constituent->emailAddresses()->where('is_primary', true)->where('email', '<>', $email)->update(['is_primary' => false]);
                 $constituent->emailAddresses()->updateOrCreate(['email' => $email], ['is_primary' => true]);
@@ -39,6 +51,8 @@ final class SyncPrimaryContactAction
                 $constituent->phoneNumbers()->where('is_primary', true)->where('number', '<>', $phone)->update(['is_primary' => false]);
                 $constituent->phoneNumbers()->updateOrCreate(['number' => $phone], ['is_primary' => true]);
             }
+
+            $this->matchKeys->refresh($constituent);
 
             return $constituent->unsetRelation('primaryEmail')->unsetRelation('primaryPhone');
         });

@@ -39,6 +39,8 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $getting_started_dismissed_at When the Getting Started list on the Home page was put away.
  * @property bool $mcp_enabled Whether AI connections may reach the organization's records (RFC 003).
  * @property bool $mcp_read_only Whether AI connections may only read.
+ * @property Carbon|null $match_keys_built_at When every constituent on file had its match keys. Null while they are being built.
+ * @property int|null $match_keys_cursor The last constituent whose keys the one-time build has done.
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Fund|null $defaultFund
@@ -143,6 +145,8 @@ class OrganizationSetting extends Model
             'getting_started_dismissed_at' => 'datetime',
             'mcp_enabled' => 'boolean',
             'mcp_read_only' => 'boolean',
+            'match_keys_built_at' => 'datetime',
+            'match_keys_cursor' => 'integer',
         ];
     }
 }

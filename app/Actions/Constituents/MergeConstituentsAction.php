@@ -25,6 +25,7 @@ use App\Models\RecurringPlan;
 use App\Models\SoftCredit;
 use App\Models\User;
 use App\Services\Constituents\ConstituentNameService;
+use App\Services\Constituents\MatchKeyService;
 use App\Services\Events\DomainEventDispatcher;
 use App\Services\Households\HouseholdNamingService;
 use Illuminate\Support\Facades\DB;
@@ -59,6 +60,7 @@ final class MergeConstituentsAction
         private readonly ManageHouseholdMembersAction $householdMembers,
         private readonly ConstituentNameService $names,
         private readonly HouseholdNamingService $householdNaming,
+        private readonly MatchKeyService $matchKeys,
         private readonly DomainEventDispatcher $events,
     ) {}
 
@@ -93,6 +95,10 @@ final class MergeConstituentsAction
             $this->moveRecords($survivor, $duplicate);
             $this->mergeProfile($survivor, $duplicate);
             $this->retire($survivor, $duplicate);
+
+            // The survivor gained contact details, and a duplicate that was archived has lost its own.
+            $this->matchKeys->refresh($survivor);
+            $this->matchKeys->refresh($duplicate);
 
             $survivor->interactions()->create([
                 'type' => InteractionType::Note,

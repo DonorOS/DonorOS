@@ -10,6 +10,7 @@ use App\Models\Address;
 use App\Models\Constituent;
 use App\Models\Gift;
 use App\Models\Household;
+use App\Services\Constituents\MatchKeyService;
 use App\Services\Imports\Data\ConstituentMatch;
 use App\Services\Imports\Data\GiftMatch;
 use Illuminate\Database\Eloquent\Builder;
@@ -30,7 +31,7 @@ final class ImportMatcher
     public const string SOURCE = 'legacy_import';
 
     public function __construct(
-        private readonly ImportValueParser $parser,
+        private readonly MatchKeyService $keys,
     ) {}
 
     /**
@@ -215,11 +216,16 @@ final class ImportMatcher
     }
 
     /**
+     * A row's name as the duplicate finder compares names, so that the two
+     * agree on what the same name is.
+     *
      * @param  array<string, mixed>  $values
      */
     private function nameKey(array $values): string
     {
-        return $this->parser->key((string) ($values['organization_name'] ?? "{$values['first_name']} {$values['last_name']}"));
+        return isset($values['organization_name'])
+            ? $this->keys->nameKey((string) $values['organization_name'])
+            : $this->keys->nameKey((string) ($values['first_name'] ?? ''), (string) ($values['last_name'] ?? ''));
     }
 
     /**
@@ -227,9 +233,7 @@ final class ImportMatcher
      */
     private function postalKey(mixed $postalCode): ?string
     {
-        $key = is_string($postalCode) ? mb_substr($this->parser->key($postalCode), 0, 5) : '';
-
-        return $key === '' ? null : $key;
+        return is_string($postalCode) ? $this->keys->postalKey($postalCode) : null;
     }
 
     private function hasPostalCode(Constituent $constituent, string $postalKey): bool

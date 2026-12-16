@@ -24,7 +24,19 @@ class OrganizationSettingFactory extends Factory
             'name' => fake()->company(),
             'fiscal_year_start_month' => 1,
             'currency' => 'USD',
+            'match_keys_built_at' => now(),
         ];
+    }
+
+    /**
+     * As an installation is before the keys of the constituents it already
+     * had are built.
+     */
+    public function withoutMatchKeys(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'match_keys_built_at' => null,
+        ]);
     }
 
     /**

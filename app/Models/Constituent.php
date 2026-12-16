@@ -243,6 +243,16 @@ class Constituent extends Model
     }
 
     /**
+     * What the name and contact details come to when records are compared.
+     *
+     * @return HasMany<ConstituentMatchKey, $this>
+     */
+    public function matchKeys(): HasMany
+    {
+        return $this->hasMany(ConstituentMatchKey::class);
+    }
+
+    /**
      * The organizations this individual is affiliated with.
      *
      * @return HasMany<Affiliation, $this>

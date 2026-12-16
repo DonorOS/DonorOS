@@ -61,8 +61,9 @@ final class CompleteSetupAction
 
                 $admin = $this->createUser->handle($data->name, $data->email, UserRole::Admin, $data->password);
 
+                // An organization that is only now set up has no constituent whose match keys are still to build.
                 OrganizationSetting::query()->findOrFail(OrganizationSetting::SINGLETON_ID)
-                    ->forceFill(['setup_completed_at' => now()])
+                    ->forceFill(['setup_completed_at' => now(), 'match_keys_built_at' => now()])
                     ->save();
 
                 return $admin;

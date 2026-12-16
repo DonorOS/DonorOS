@@ -23,6 +23,7 @@ use App\Models\Receipt;
 use App\Models\RecurringPlan;
 use App\Models\SoftCredit;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 
 it('allows only one of something that must be unique', function (Closure $first) {
     $second = $first();
@@ -43,6 +44,12 @@ it('allows only one of something that must be unique', function (Closure $first)
         $email = EmailAddress::factory()->create(['email' => 'elena@example.org']);
 
         return fn () => EmailAddress::factory()->create(['constituent_id' => $email->constituent_id, 'email' => 'elena@example.org']);
+    }],
+    'a match key listed twice for a constituent' => [function () {
+        $key = ['constituent_id' => Constituent::factory()->create()->id, 'kind' => 'email', 'key' => 'elena@example.org'];
+        DB::table('constituent_match_keys')->insert($key);
+
+        return fn () => DB::table('constituent_match_keys')->insert($key);
     }],
     'a primary phone number for a constituent' => [function () {
         $phone = PhoneNumber::factory()->primary()->create();
@@ -191,9 +198,13 @@ it('removes a constituent\'s contact points with the constituent', function () {
     PhoneNumber::factory()->create(['constituent_id' => $constituent->id]);
     Address::factory()->ownedBy($constituent)->create();
     Affiliation::factory()->create(['constituent_id' => $constituent->id]);
+    buildMatchKeys();
+
+    expect($constituent->matchKeys()->count())->toBeGreaterThan(0);
 
     $constituent->delete();
 
+    $this->assertDatabaseCount('constituent_match_keys', 0);
     $this->assertDatabaseCount('email_addresses', 0);
     $this->assertDatabaseCount('phone_numbers', 0);
     $this->assertDatabaseCount('addresses', 0);

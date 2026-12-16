@@ -10,6 +10,7 @@ use App\Exceptions\InvariantViolationException;
 use App\Models\Address;
 use App\Models\Constituent;
 use App\Models\Household;
+use App\Services\Constituents\MatchKeyService;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -42,6 +43,10 @@ final class ManageAddressesAction
         'postal_code' => 'The postal code',
     ];
 
+    public function __construct(
+        private readonly MatchKeyService $matchKeys,
+    ) {}
+
     /**
      * Add an address. It becomes the primary address when asked, and when
      * the owner has no primary address yet.
@@ -61,7 +66,11 @@ final class ManageAddressesAction
                 $owner->addresses()->where('is_primary', true)->update(['is_primary' => false]);
             }
 
-            return $owner->addresses()->create([...$attributes, 'is_primary' => $makePrimary || ! $hasPrimary]);
+            $address = $owner->addresses()->create([...$attributes, 'is_primary' => $makePrimary || ! $hasPrimary]);
+
+            $this->refreshMatchKeys($owner);
+
+            return $address;
         });
     }
 
@@ -76,10 +85,12 @@ final class ManageAddressesAction
         $attributes = $this->attributes($data);
 
         return DB::transaction(function () use ($address, $attributes): Address {
-            $this->lock($this->owner($address));
+            $owner = $this->lock($this->owner($address));
 
             $address = Address::query()->whereKey($address->getKey())->lockForUpdate()->firstOrFail();
             $address->update($attributes);
+
+            $this->refreshMatchKeys($owner);
 
             return $address;
         });
@@ -120,6 +131,8 @@ final class ManageAddressesAction
             if ($address->is_primary) {
                 $owner->addresses()->orderBy('id')->first()?->update(['is_primary' => true]);
             }
+
+            $this->refreshMatchKeys($owner);
         });
     }
 
@@ -175,6 +188,16 @@ final class ManageAddressesAction
     private function lock(Household|Constituent $owner): Household|Constituent
     {
         return $owner->newQuery()->whereKey($owner->getKey())->lockForUpdate()->firstOrFail();
+    }
+
+    /**
+     * A household's address is each member's, so each member's keys follow it.
+     */
+    private function refreshMatchKeys(Household|Constituent $owner): void
+    {
+        $owner instanceof Household
+            ? $this->matchKeys->refreshHousehold($owner)
+            : $this->matchKeys->refresh($owner);
     }
 
     private function owner(Address $address): Household|Constituent
