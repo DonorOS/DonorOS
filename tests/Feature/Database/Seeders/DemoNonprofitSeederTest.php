@@ -68,7 +68,7 @@ it('seeds one example of everything Data Health finds, and donors for every cue'
 
     $health = app(DataHealthService::class);
     $duplicates = app(DuplicateConstituentService::class);
-    $likely = collect($duplicates->page(DuplicateConfidence::Likely)->items())
+    $pairs = fn (DuplicateConfidence $confidence): array => collect($duplicates->page($confidence)->items())
         ->map(fn (DuplicatePair $pair): array => [$pair->first->constituent->display_name, $pair->second->constituent->display_name, $pair->reasons])
         ->all();
 
@@ -81,11 +81,13 @@ it('seeds one example of everything Data Health finds, and donors for every cue'
             'incomplete-name' => 1,
             'dormant' => 2,
         ])
-        ->and($likely)->toBe([
+        ->and($pairs(DuplicateConfidence::Likely))->toBe([
             ['Clara Stavros', 'Clara Stavros', ['Same name and email address']],
             ['Josephine Arkwright', 'Josephine Arkwright', ['Same name and street address']],
         ])
-        ->and($duplicates->count(DuplicateConfidence::Possible))->toBe(3)
+        ->and($pairs(DuplicateConfidence::Possible))->toBe([
+            ['Sofia Achebe', 'Simone Achebe', ['Similar name and the same postal code']],
+        ])
         ->and(array_column(app(StewardshipCuesService::class)->cues(), 'count', 'key'))->toBe([
             'first-time-donors' => 2,
             'lapsed-donors' => 27,

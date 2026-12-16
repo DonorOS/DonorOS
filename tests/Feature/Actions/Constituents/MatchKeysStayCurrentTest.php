@@ -65,7 +65,7 @@ it('gives a new constituent the keys of what they came with', function () {
     $marco = person('Marco', 'Morales', household: $elena->household);
     $hardware = app(CreateConstituentAction::class)->handle(ConstituentData::organization('Riverbend Hardware'));
 
-    expect(matchKeysOf($marco))->toBe(['name_postal: marcomorales|97477', 'name_street: marcomorales|12 mill st', 'phonetic: MRLS|m|97477'])
+    expect(matchKeysOf($marco))->toBe(['name_postal: marcomorales|97477', 'name_street: marcomorales|12 mill st', 'phonetic: M642|m|97477'])
         ->and(matchKeysOf($hardware))->toBe([]);
 
     expectMatchKeysToBeCurrent();
@@ -105,10 +105,10 @@ it('follows an address of a constituent\'s own as it is added, changed, and remo
     $elena = person('Elena', 'Morales');
 
     $address = $addresses->add($elena, new AddressData('12 Mill Street', postalCode: '97477'));
-    expect(matchKeysOf($elena))->toBe(['name_postal: elenamorales|97477', 'name_street: elenamorales|12 mill st', 'phonetic: MRLS|e|97477']);
+    expect(matchKeysOf($elena))->toBe(['name_postal: elenamorales|97477', 'name_street: elenamorales|12 mill st', 'phonetic: M642|e|97477']);
 
     $addresses->update($address, new AddressData('40 Oak Avenue', postalCode: '97401'));
-    expect(matchKeysOf($elena))->toBe(['name_postal: elenamorales|97401', 'name_street: elenamorales|40 oak ave', 'phonetic: MRLS|e|97401']);
+    expect(matchKeysOf($elena))->toBe(['name_postal: elenamorales|97401', 'name_street: elenamorales|40 oak ave', 'phonetic: M642|e|97401']);
 
     $addresses->remove($address);
     expect(matchKeysOf($elena))->toBe([]);
@@ -127,7 +127,7 @@ it('follows a household\'s address for every member', function () {
     expectMatchKeysToBeCurrent();
 
     $addresses->update($address, new AddressData('40 Oak Avenue', postalCode: '97401'));
-    expect(matchKeysOf($marco))->toBe(['name_postal: marcomorales|97401', 'name_street: marcomorales|40 oak ave', 'phonetic: MRLS|m|97401']);
+    expect(matchKeysOf($marco))->toBe(['name_postal: marcomorales|97401', 'name_street: marcomorales|40 oak ave', 'phonetic: M642|m|97401']);
     expectMatchKeysToBeCurrent();
 
     $addresses->remove($address);
@@ -142,7 +142,7 @@ it('follows a person into and out of a household', function () {
     app(ManageAddressesAction::class)->add($elena->household, new AddressData('12 Mill Street', postalCode: '97477'));
 
     $members->add($elena->household, $marco);
-    expect(matchKeysOf($marco))->toBe(['name_postal: marcodiaz|97477', 'name_street: marcodiaz|12 mill st', 'phonetic: TS|m|97477']);
+    expect(matchKeysOf($marco))->toBe(['name_postal: marcodiaz|97477', 'name_street: marcodiaz|12 mill st', 'phonetic: D200|m|97477']);
     expectMatchKeysToBeCurrent();
 
     $members->remove($marco->refresh());
@@ -187,7 +187,7 @@ it('follows an import', function () {
     $charles = Constituent::query()->where('first_name', 'Charles')->sole();
 
     expect(matchKeysOf($ada))->toContain('email_name: adalovelace|ada@example.org', 'phone_name: adalovelace|5415550101', 'name_street: adalovelace|12 analytical way')
-        ->and(matchKeysOf($charles))->toBe(['name_postal: charlesbabbage|97477', 'name_street: charlesbabbage|12 analytical way', 'phonetic: BBJ|c|97477']);
+        ->and(matchKeysOf($charles))->toBe(['name_postal: charlesbabbage|97477', 'name_street: charlesbabbage|12 analytical way', 'phonetic: B120|c|97477']);
 
     expectMatchKeysToBeCurrent();
 });

@@ -306,11 +306,13 @@ What a constituent's name and contact details come to once differences of spelli
 | `phone_name` | The name and a phone number |
 | `name_postal` | The name and the first five letters and digits of a postal code |
 | `name_street` | The name and the first line of an address, with street types and directions abbreviated one way and the unit left out |
-| `phonetic` | How the last name sounds, the first initial, and the postal code. Individuals only |
+| `phonetic` | The last name's Soundex code, the first initial, and the postal code. Individuals only |
 
 The name is the first and last name, or the organization's name, in lower case with only its letters and digits. A constituent has a key for each email address, phone number, and address on file. An individual's addresses include the household's.
 
-The table is derived. Every row can be worked out again from the tables above, nothing refers to one, and it has no timestamps. The keys are computed in PHP, so both database engines hold the same values. Each action that changes a name, an email address, a phone number, an address, or who belongs to a household writes the keys of the constituents it touched again, in its own transaction. An installation that had constituents before this table existed builds their keys once, on the queue, a slice at a time: `organization_settings.match_keys_cursor` says where that stands and `match_keys_built_at` when it finished.
+A last name's Soundex code is its first letter and a digit for each of the next three consonant sounds, with consonants that sound alike sharing a digit: "Smyth" and "Smith" are both `S530`. The first letter is kept as it is, so two last names that begin differently never share a code, however alike they end.
+
+The table is derived. Every row can be worked out again from the tables above, nothing refers to one, and it has no timestamps. The keys are computed in PHP, so both database engines hold the same values. `MatchKeyService` works out the Soundex code itself, with no function of the language's, so that a stored key does not change when PHP does. Each action that changes a name, an email address, a phone number, an address, or who belongs to a household writes the keys of the constituents it touched again, in its own transaction. An installation that had constituents before this table existed builds their keys once, on the queue, a slice at a time: `organization_settings.match_keys_cursor` says where that stands and `match_keys_built_at` when it finished.
 
 The import's matching (section 9) compares names and postal codes by the same rules.
 

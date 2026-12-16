@@ -129,6 +129,7 @@ it('does not pair two records', function (Closure $records) {
     }],
     'when one is archived' => [fn () => [personOnFile('Elena', 'Morales', email: 'elena@example.org'), personOnFile('Elena', 'Morales', email: 'elena@example.org', attributes: ['archived_at' => now()])]],
     'in different postal codes with similar names' => [fn () => [personOnFile('Katherine', 'Smyth', postalCode: '97477'), personOnFile('Kathy', 'Smith', postalCode: '97401')]],
+    'in one postal code, whose last names only end alike' => [fn () => [personOnFile('Miriam', 'Farouk', postalCode: '97477'), personOnFile('Mateo', 'Varga', postalCode: '97477')]],
 ]);
 
 it('pairs two people in one household who have the same name and email address', function () {

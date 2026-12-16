@@ -60,6 +60,25 @@ final class MatchKeyService
      */
     private const array UNIT_WORDS = ['apt', 'apartment', 'unit', 'suite', 'ste', 'fl', 'floor', 'rm', 'room', 'bldg', 'building', 'lot'];
 
+    /**
+     * The digit a consonant has in a last name's sound. Consonants that
+     * sound alike share one. A vowel, an H, and a W have none.
+     */
+    private const array SOUNDS = [
+        'b' => '1', 'f' => '1', 'p' => '1', 'v' => '1',
+        'c' => '2', 'g' => '2', 'j' => '2', 'k' => '2', 'q' => '2', 's' => '2', 'x' => '2', 'z' => '2',
+        'd' => '3', 't' => '3',
+        'l' => '4',
+        'm' => '5', 'n' => '5',
+        'r' => '6',
+    ];
+
+    /**
+     * How many characters a last name's sound has: its first letter and
+     * three digits.
+     */
+    private const int SOUND_LENGTH = 4;
+
     public function __construct(
         private readonly OrganizationSettingsService $organization,
     ) {}
@@ -271,11 +290,58 @@ final class MatchKeyService
      */
     public function phoneticKey(?string $firstName, ?string $lastName, ?string $postalCode): ?string
     {
-        $sound = metaphone(Str::ascii((string) $lastName));
+        $sound = $this->sound((string) $lastName);
         $initial = mb_substr($this->compact(Str::ascii((string) $firstName)), 0, 1);
         $postal = $this->postalKey($postalCode);
 
-        return $sound === '' || $initial === '' || $postal === null ? null : "{$sound}|{$initial}|{$postal}";
+        return $sound === null || $initial === '' || $postal === null ? null : "{$sound}|{$initial}|{$postal}";
+    }
+
+    /**
+     * A last name's Soundex code: its first letter, then a digit for each
+     * of the next three consonant sounds, with zeros where the name runs
+     * out. "Smyth" and "Smith" are both S530. The first letter is kept as
+     * it is, so "Farouk" (F620) and "Varga" (V620) stay apart.
+     *
+     * Consonants that sound alike count once when they stand together or
+     * have only an H or a W between them, and twice either side of a vowel.
+     *
+     * It is worked out here and by no function of PHP's or the database's,
+     * because a stored key must come to the same value wherever it is
+     * worked out again.
+     */
+    private function sound(string $lastName): ?string
+    {
+        $letters = (string) preg_replace('/[^a-z]+/', '', strtolower(Str::ascii($lastName)));
+
+        if ($letters === '') {
+            return null;
+        }
+
+        $code = strtoupper($letters[0]);
+        $last = self::SOUNDS[$letters[0]] ?? null;
+
+        foreach (str_split(substr($letters, 1)) as $letter) {
+            if (strlen($code) === self::SOUND_LENGTH) {
+                break;
+            }
+
+            $digit = self::SOUNDS[$letter] ?? null;
+
+            if ($digit === null) {
+                $last = $letter === 'h' || $letter === 'w' ? $last : null;
+
+                continue;
+            }
+
+            if ($digit !== $last) {
+                $code .= $digit;
+            }
+
+            $last = $digit;
+        }
+
+        return str_pad($code, self::SOUND_LENGTH, '0');
     }
 
     /**
