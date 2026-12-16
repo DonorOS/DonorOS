@@ -10,6 +10,7 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 
 - A review of possible duplicates: two records that share a name with an email address, a phone number, or a street address, or a similar name in one postal code, shown side by side with what they share. A person merges the pair into the record they choose to keep, or sets it aside as two different records. Nothing is merged on its own.
 - Data Health, reached from People & Households: six checks of the records on file, each with a count, the list behind it, and a CSV export. They are likely duplicates, this year's donors whom a receipt could reach neither by email nor by mail, constituents marked deceased with a recurring gift, a pledge, or a task still open, constituents with no way to be reached, people with half a name, and records nothing has happened with for three years.
+- A First-Time Donors view under Views & Reports: donors whose first gift came in the last twelve months and is not yet on a receipt, whoever has waited longest first.
 
 #### Extensions
 

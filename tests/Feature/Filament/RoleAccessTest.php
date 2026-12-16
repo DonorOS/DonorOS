@@ -72,6 +72,7 @@ it('opens each page to the roles that may use it', function (Closure $path, arra
     'Funds' => [fn () => '/campaigns/funds', UserRole::cases()],
     'Views & Reports' => [fn () => '/reports', UserRole::cases()],
     'a pinned view' => [fn () => '/reports/lybunt', UserRole::cases()],
+    'the first-time donors view' => [fn () => '/reports/first-time-donors', UserRole::cases()],
     'AI Connections' => [fn () => '/ai', UserRole::cases()],
     'Settings' => [fn () => '/settings', [UserRole::Admin]],
     'Team & Access' => [fn () => '/settings/team', [UserRole::Admin]],

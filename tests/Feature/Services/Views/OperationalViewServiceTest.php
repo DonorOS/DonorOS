@@ -164,3 +164,108 @@ it('lists the pledges that are still being paid', function () {
 
     expect(app(OperationalViewService::class)->openPledges()->get()->modelKeys())->toBe([$open->id]);
 });
+
+/**
+ * The ids the first-time donor view lists, in order.
+ *
+ * @return list<int>
+ */
+function firstTimeDonors(): array
+{
+    return app(OperationalViewService::class)->firstTimeDonorsNotReceipted()->orderBy('constituents.id')->pluck('constituents.id')->all();
+}
+
+it('lists as first-time donors those whose first gift came in the last twelve months and is on no receipt', function () {
+    $new = Constituent::factory()->create();
+    $gaveTwice = Constituent::factory()->create();
+    $receipted = Constituent::factory()->create();
+    $longTime = Constituent::factory()->create();
+    $firstGiftLongAgo = Constituent::factory()->create();
+    $archived = Constituent::factory()->archived()->create();
+    $draftOnly = Constituent::factory()->create();
+    recordGift($new, 5_000, giftDate: '2026-10-01');
+    recordGift($gaveTwice, 2_500, giftDate: '2026-09-01');
+    recordGift($gaveTwice, 2_500, giftDate: '2026-10-01');
+    acknowledge(recordGift($receipted, 5_000, giftDate: '2026-10-01'));
+    acknowledge(recordGift($longTime, 5_000, giftDate: '2023-10-01'));
+    recordGift($longTime, 5_000, giftDate: '2026-10-01');
+    recordGift($firstGiftLongAgo, 5_000, giftDate: '2024-10-01');
+    recordGift($firstGiftLongAgo, 5_000, giftDate: '2026-10-01');
+    recordGift($archived, 5_000, giftDate: '2026-10-01');
+    recordGift($draftOnly, 5_000, giftDate: '2026-10-01', asDraft: true);
+
+    $view = app(OperationalViewService::class)->firstTimeDonorsNotReceipted()->orderBy('constituents.id')->get();
+
+    expect($view->modelKeys())->toBe([$new->id, $gaveTwice->id])
+        ->and(substr((string) $view[1]->getAttribute('first_gift_on'), 0, 10))->toBe('2026-09-01')
+        ->and((int) $view[1]->getAttribute('period_cents'))->toBe(5_000)
+        ->and(substr((string) $view[1]->getAttribute('last_gift_on'), 0, 10))->toBe('2026-10-01')
+        ->and(app(OperationalViewService::class)->firstTimeDonorsNotReceipted()->count())->toBe(2);
+});
+
+it('takes the next gift that stands as the first when the first was reversed in full', function () {
+    $bounced = Constituent::factory()->create();
+    $bouncedThenReceipted = Constituent::factory()->create();
+    $partlyRefunded = Constituent::factory()->create();
+    $onlyGiftReversed = Constituent::factory()->create();
+    app(ReverseGiftAction::class)->handle(recordGift($bounced, 5_000, giftDate: '2023-09-01'), ReversalReason::Refund);
+    recordGift($bounced, 5_000, giftDate: '2026-10-01');
+    app(ReverseGiftAction::class)->handle(recordGift($bouncedThenReceipted, 5_000, giftDate: '2026-09-01'), ReversalReason::Refund);
+    acknowledge(recordGift($bouncedThenReceipted, 5_000, giftDate: '2026-10-01'));
+    app(ReverseGiftAction::class)->handle(recordGift($partlyRefunded, 5_000, giftDate: '2026-09-01'), ReversalReason::Refund, amountCents: 2_000);
+    app(ReverseGiftAction::class)->handle(recordGift($onlyGiftReversed, 5_000, giftDate: '2026-09-01'), ReversalReason::Refund);
+
+    $view = app(OperationalViewService::class)->firstTimeDonorsNotReceipted()->orderBy('constituents.id')->get();
+
+    expect($view->modelKeys())->toBe([$bounced->id, $partlyRefunded->id])
+        ->and(substr((string) $view[0]->getAttribute('first_gift_on'), 0, 10))->toBe('2026-10-01');
+});
+
+it('follows the receipt in force: a voided receipt lists the donor again, and a gift acknowledged elsewhere never does', function () {
+    $voided = Constituent::factory()->create();
+    $acknowledgedElsewhere = Constituent::factory()->create();
+    Receipt::factory()->voided()->create(['constituent_id' => $voided->id])->gifts()->attach(recordGift($voided, 5_000, giftDate: '2026-10-01'));
+    recordGift($acknowledgedElsewhere, 5_000, giftDate: '2026-10-01', acknowledgedElsewhere: true);
+
+    expect(firstTimeDonors())->toBe([$voided->id]);
+
+    acknowledge($voided->gifts()->sole());
+
+    expect(firstTimeDonors())->toBe([]);
+});
+
+it('takes the gift entered first when two were given on one day', function () {
+    $firstReceipted = Constituent::factory()->create();
+    $secondReceipted = Constituent::factory()->create();
+    acknowledge(recordGift($firstReceipted, 5_000, giftDate: '2026-10-01'));
+    recordGift($firstReceipted, 5_000, giftDate: '2026-10-01');
+    recordGift($secondReceipted, 5_000, giftDate: '2026-10-01');
+    acknowledge(recordGift($secondReceipted, 5_000, giftDate: '2026-10-01'));
+
+    expect(firstTimeDonors())->toBe([$secondReceipted->id]);
+});
+
+it('counts a first gift as recent for twelve months to the day', function () {
+    $within = Constituent::factory()->create();
+    $before = Constituent::factory()->create();
+    recordGift($within, 5_000, giftDate: '2025-12-13');
+    recordGift($before, 5_000, giftDate: '2025-12-12');
+
+    expect(firstTimeDonors())->toBe([$within->id]);
+});
+
+it('lists once each donor whose recurring gifts need attention', function () {
+    $twoPlans = Constituent::factory()->create();
+    $onePlan = Constituent::factory()->create();
+    RecurringPlan::factory()->failed()->create(['constituent_id' => $twoPlans->id]);
+    RecurringPlan::factory()->pastDue()->create(['constituent_id' => $twoPlans->id]);
+    RecurringPlan::factory()->pastDue()->create(['constituent_id' => $onePlan->id]);
+    RecurringPlan::factory()->create();
+    RecurringPlan::factory()->canceled()->create();
+    recordGift($onePlan, 2_500, giftDate: '2026-11-01');
+
+    $donors = app(OperationalViewService::class)->donorsOfTroubledRecurringPlans()->orderBy('constituents.id')->get();
+
+    expect($donors->modelKeys())->toBe([$twoPlans->id, $onePlan->id])
+        ->and((int) $donors[1]->getAttribute('period_cents'))->toBe(2_500);
+});

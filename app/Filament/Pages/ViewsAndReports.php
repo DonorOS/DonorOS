@@ -7,6 +7,7 @@ namespace App\Filament\Pages;
 use App\Enums\Ability;
 use App\Filament\Concerns\RequiresAbility;
 use App\Filament\Pages\Reports\ActiveDonors;
+use App\Filament\Pages\Reports\FirstTimeDonors;
 use App\Filament\Pages\Reports\Lybunt;
 use App\Filament\Pages\Reports\MajorDonors;
 use App\Filament\Pages\Reports\OpenPledges;
@@ -33,6 +34,7 @@ final class ViewsAndReports extends Page
     public const array VIEWS = [
         ActiveDonors::class,
         MajorDonors::class,
+        FirstTimeDonors::class,
         Lybunt::class,
         RecurringAttention::class,
         UnacknowledgedGifts::class,

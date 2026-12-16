@@ -86,6 +86,28 @@ final class OperationalViewService
     }
 
     /**
+     * Constituents in use whose first gift that stands came in the last
+     * twelve months and is on no receipt in force. `first_gift_on` is the
+     * date of that gift, and `period_cents` what they gave in those months.
+     *
+     * A first gift that was reversed in full is no first gift: the next one
+     * that stands is. A donor whose first gift was acknowledged before it
+     * was imported is not listed.
+     *
+     * @return Builder<Constituent>
+     */
+    public function firstTimeDonorsNotReceipted(): Builder
+    {
+        $period = $this->lastTwelveMonths();
+
+        return $this->withGivingColumns(Constituent::query()->active(), $period)
+            ->addSelect(['first_gift_on' => $this->firstStandingGift()->select('gifts.gift_date')])
+            ->whereHas('gifts', fn (Builder $gift) => $period
+                ->constrain($gift->unacknowledged(), 'gifts.gift_date')
+                ->where('gifts.id', '=', $this->firstStandingGift()->select('gifts.id')));
+    }
+
+    /**
      * Recurring plans whose last charge failed.
      *
      * @return Builder<RecurringPlan>
@@ -95,6 +117,21 @@ final class OperationalViewService
         return RecurringPlan::query()
             ->whereIn('status', [RecurringPlanStatus::Failed, RecurringPlanStatus::PastDue])
             ->with(['constituent.primaryEmail', 'constituent.primaryPhone', 'fund']);
+    }
+
+    /**
+     * The constituents whose recurring plans those are, each listed once.
+     * `period_cents` is what they gave in the last twelve months.
+     *
+     * @return Builder<Constituent>
+     */
+    public function donorsOfTroubledRecurringPlans(): Builder
+    {
+        $plans = RecurringPlan::query()
+            ->whereIn('status', [RecurringPlanStatus::Failed, RecurringPlanStatus::PastDue])
+            ->select('constituent_id');
+
+        return $this->withGivingColumns(Constituent::query()->whereIn('constituents.id', $plans), $this->lastTwelveMonths());
     }
 
     /**
@@ -136,6 +173,22 @@ final class OperationalViewService
             ->select('donor_id');
 
         return Constituent::query()->active()->whereIn('constituents.id', $lapsed);
+    }
+
+    /**
+     * The earliest gift that stands of the constituent in the query around
+     * it, by gift date and then by the order the gifts were entered.
+     *
+     * @return Builder<Gift>
+     */
+    private function firstStandingGift(): Builder
+    {
+        return Gift::query()
+            ->standing()
+            ->whereColumn('gifts.donor_id', 'constituents.id')
+            ->orderBy('gifts.gift_date')
+            ->orderBy('gifts.id')
+            ->limit(1);
     }
 
     public function lastTwelveMonths(): Period

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Actions\Gifts\Data\DesignationData;
 use App\Enums\PledgeStatus;
 use App\Filament\Pages\Reports\ActiveDonors;
+use App\Filament\Pages\Reports\FirstTimeDonors;
 use App\Filament\Pages\Reports\Lybunt;
 use App\Filament\Pages\Reports\MajorDonors;
 use App\Filament\Pages\Reports\OpenPledges;
@@ -49,6 +50,7 @@ it('lists the pinned views with how many records are in each', function () {
         ->assertSeeInOrder([
             '>2<', 'All Active Donors',
             '>1<', 'Major Donors',
+            '>1<', 'First-Time Donors', 'Donors whose first gift came in the last twelve months and is not yet on a receipt.',
             '>1<', 'LYBUNT', 'Donors who gave last fiscal year but not yet this one.',
             '>2<', 'Failed &amp; Past-Due Recurring',
             '>2<', 'Unacknowledged Gifts',
@@ -77,6 +79,37 @@ it('lists as LYBUNT the donors who gave last year and not this year, with what t
         ->assertTableColumnFormattedStateSet('lifetime_cents', '$200.00', record: $lapsed)
         ->assertTableColumnFormattedStateSet('last_gift_on', 'Jun 1, 2025', record: $lapsed)
         ->assertSeeHtml(ConstituentResource::getUrl('view', ['record' => $lapsed]));
+});
+
+it('lists the first-time donors a receipt has not reached, whoever has waited longest first', function () {
+    $october = Constituent::factory()->create(['first_name' => 'Ada', 'last_name' => 'Lovelace']);
+    $september = Constituent::factory()->create(['first_name' => 'Grace', 'last_name' => 'Hopper']);
+    $receipted = Constituent::factory()->create();
+    recordGift($october, 12_500, giftDate: '2026-10-01');
+    recordGift($september, 5_000, giftDate: '2026-09-01');
+    recordGift($september, 2_500, giftDate: '2026-11-15');
+    acknowledge(recordGift($receipted, 5_000, giftDate: '2026-10-01'));
+
+    openView(FirstTimeDonors::class)
+        ->assertSee('Donors whose first gift came in the last twelve months and is not yet on a receipt.')
+        ->assertCanSeeTableRecords([$september, $october], inOrder: true)
+        ->assertCanNotSeeTableRecords([$receipted])
+        ->assertTableColumnFormattedStateSet('first_gift_on', 'Sep 1, 2026', record: $september)
+        ->assertTableColumnFormattedStateSet('period_cents', '$75.00', record: $september)
+        ->assertTableColumnFormattedStateSet('last_gift_on', 'Nov 15, 2026', record: $september)
+        ->callAction('export')
+        ->assertFileDownloaded('first-time-donors-2026-12-12.csv', implode("\n", [
+            'Donor,Type,Email,Phone,"First gift","Last 12 months",Lifetime,"Last gift"',
+            '"Grace Hopper",Individual,,,2026-09-01,75.00,75.00,2026-11-15',
+            '"Ada Lovelace",Individual,,,2026-10-01,125.00,125.00,2026-10-01',
+            '',
+        ]));
+});
+
+it('says so when every first-time donor has a receipt', function () {
+    acknowledge(recordGift(Constituent::factory()->create(), 5_000, giftDate: '2026-10-01'));
+
+    openView(FirstTimeDonors::class)->assertCountTableRecords(0)->assertSee('Every first-time donor has a receipt');
 });
 
 it('exports LYBUNT as CSV with amounts as plain decimals', function () {
