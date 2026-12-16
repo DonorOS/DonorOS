@@ -65,14 +65,23 @@ final class ImportFieldCatalog
      * column no field claims is left out, and no field is given twice. A
      * header is read as the name a field commonly goes by, and failing that
      * as a field's own key or label, so a file written with the keys needs
-     * no matching.
+     * no matching. The headers a source says its system's own files use
+     * are read before any of these.
      *
      * @param  list<string>  $headers
+     * @param  array<string, list<string>>  $presets  Headers by the key of the field each holds, as `ProvidesHeaderPresets` gives them.
      * @return array<int, string>
      */
-    public function suggest(ImportType $type, array $headers): array
+    public function suggest(ImportType $type, array $headers, array $presets = []): array
     {
         $byAlias = [];
+        $known = $this->keys($type);
+
+        foreach ($presets as $field => $names) {
+            foreach (in_array($field, $known, true) ? $names : [] as $name) {
+                $byAlias[$this->parser->key($name)] ??= $field;
+            }
+        }
 
         foreach ($this->fields($type) as $field) {
             foreach ($field->aliases as $alias) {

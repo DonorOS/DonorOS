@@ -12,7 +12,7 @@ use Illuminate\Foundation\Queue\Queueable;
 use Throwable;
 
 /**
- * Checks an uploaded file row by row, without importing any of it, a slice
+ * Checks a run's rows one by one, without importing any of them, a slice
  * at a time. Each job is short, and queues the next while rows are left.
  */
 final class CheckImportRun implements ShouldQueue
@@ -53,7 +53,9 @@ final class CheckImportRun implements ShouldQueue
 
         app(CheckImportRunAction::class)->fail(
             $this->run,
-            'The check stopped before it finished. Nothing was imported. Check the file again.',
+            $this->run->isFromSource()
+                ? 'The check stopped before it finished. Nothing was imported. Carry on to pick up where it left off.'
+                : 'The check stopped before it finished. Nothing was imported. Check the file again.',
         );
     }
 }

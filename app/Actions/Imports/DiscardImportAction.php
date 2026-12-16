@@ -23,7 +23,7 @@ final class DiscardImportAction
         return DB::transaction(function () use ($run): ImportRun {
             $run = ImportRun::query()->whereKey($run->getKey())->lockForUpdate()->firstOrFail();
 
-            if (! $run->status->isWaiting()) {
+            if (! $run->canBeDiscarded()) {
                 throw new InvariantViolationException(
                     $run->status === ImportRunStatus::Checking
                         ? 'This file is being checked. Wait for the check to finish.'

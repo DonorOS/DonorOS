@@ -7,6 +7,8 @@ namespace App\Actions\Imports;
 use App\Enums\ImportRowStatus;
 use App\Enums\ImportRunStatus;
 use App\Enums\ImportType;
+use App\Exceptions\InvariantViolationException;
+use App\Jobs\CheckImportRun;
 use App\Models\ImportRun;
 use App\Models\ImportRunRow;
 use App\Services\Imports\Checks\CampaignRowCheck;
@@ -50,7 +52,7 @@ final class CheckImportRunAction
     {
         $run = ImportRun::query()->whereKey($run->getKey())->firstOrFail();
 
-        if ($run->status !== ImportRunStatus::Checking) {
+        if ($run->status !== ImportRunStatus::Checking || $run->hasStopped()) {
             return $run;
         }
 
@@ -112,7 +114,8 @@ final class CheckImportRunAction
 
     /**
      * Put a run whose check could not finish back where the check can be
-     * asked for again.
+     * asked for again: an uploaded file at its columns, and a run from a
+     * source where it stands, since it has no columns to match.
      */
     public function fail(ImportRun $run, string $reason): ImportRun
     {
@@ -120,11 +123,39 @@ final class CheckImportRunAction
             $run = ImportRun::query()->whereKey($run->getKey())->lockForUpdate()->firstOrFail();
 
             if ($run->status === ImportRunStatus::Checking) {
-                $run->forceFill(['status' => ImportRunStatus::Mapping, 'failure_reason' => $reason])->save();
+                $run->forceFill([
+                    'failure_reason' => $reason,
+                    ...($run->isFromSource() ? [] : ['status' => ImportRunStatus::Mapping]),
+                ])->save();
             }
 
             return $run;
         });
+    }
+
+    /**
+     * Carry on the check of a run from a source that stopped. The rows it
+     * had reached keep what was found for them.
+     *
+     * @throws InvariantViolationException
+     */
+    public function resume(ImportRun $run): ImportRun
+    {
+        $run = DB::transaction(function () use ($run): ImportRun {
+            $run = ImportRun::query()->whereKey($run->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($run->status !== ImportRunStatus::Checking || ! $run->hasStopped()) {
+                throw new InvariantViolationException('This import is not waiting to be checked.');
+            }
+
+            $run->forceFill(['failure_reason' => null])->save();
+
+            return $run;
+        });
+
+        CheckImportRun::dispatch($run)->afterCommit();
+
+        return $run;
     }
 
     /**

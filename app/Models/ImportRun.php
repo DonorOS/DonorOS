@@ -18,8 +18,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
- * One CSV file on its way into the records: the columns it has, the fields
- * they were matched to, what the check found, and what the import did.
+ * One CSV file, or the records of one kind read from a source, on the way
+ * into the records: the columns it has, the fields they were matched to,
+ * what the check found, and what the import did.
  *
  * @property int $id
  * @property ImportType $type
@@ -31,6 +32,8 @@ use Illuminate\Support\Carbon;
  * @property array<int, string> $mapping The field each matched column holds, by the column's position.
  * @property array<string, mixed> $options
  * @property DuplicatePolicy $duplicate_policy
+ * @property array<string, mixed>|null $source_cursor Where the source said to carry on reading from.
+ * @property Carbon|null $staged_at
  * @property int $row_count
  * @property int $new_count
  * @property int $match_count
@@ -57,11 +60,17 @@ class ImportRun extends Model
     use HasFactory;
 
     /**
+     * How a run from an uploaded file is recorded in `source`. No source
+     * can be registered under it.
+     */
+    public const string CSV = 'csv';
+
+    /**
      * @var array<string, mixed>
      */
     protected $attributes = [
         'status' => 'mapping',
-        'source' => 'csv',
+        'source' => self::CSV,
         'reference_source' => 'legacy_import',
         'mapping' => '{}',
         'options' => '{}',
@@ -103,6 +112,43 @@ class ImportRun extends Model
         return array_flip($this->mapping);
     }
 
+    /**
+     * Whether the rows were read from a source, and not uploaded as a file.
+     */
+    public function isFromSource(): bool
+    {
+        return $this->source !== self::CSV;
+    }
+
+    /**
+     * Whether the reading of a source, or the check of what was read, has
+     * stopped and waits to be carried on.
+     */
+    public function hasStopped(): bool
+    {
+        return $this->failure_reason !== null
+            && ($this->status === ImportRunStatus::Staging || $this->status === ImportRunStatus::Checking);
+    }
+
+    /**
+     * Whether the run can still be discarded: nothing of it has been
+     * imported, and the queue is not in the middle of its check.
+     */
+    public function canBeDiscarded(): bool
+    {
+        return $this->status === ImportRunStatus::Staging || $this->status->isWaiting() || $this->hasStopped();
+    }
+
+    /**
+     * How many records the source said it holds, when it has said.
+     */
+    public function sourceTotal(): ?int
+    {
+        $total = $this->options['source_total'] ?? null;
+
+        return is_int($total) ? $total : null;
+    }
+
     public function dateOrder(): ImportDateOrder
     {
         return ImportDateOrder::tryFrom((string) ($this->options['date_order'] ?? '')) ?? ImportDateOrder::MonthFirst;
@@ -137,6 +183,8 @@ class ImportRun extends Model
             'mapping' => 'array',
             'options' => 'array',
             'duplicate_policy' => DuplicatePolicy::class,
+            'source_cursor' => 'array',
+            'staged_at' => 'datetime',
             'checked_at' => 'datetime',
             'started_at' => 'datetime',
             'finished_at' => 'datetime',

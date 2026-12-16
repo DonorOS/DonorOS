@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests;
 
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Support\Facades\Http;
 use Tests\Fixtures\Environment;
 use Tests\Fixtures\Extensions\BootsWithExtensionsDisabled;
 use Tests\Fixtures\FakeStripe;
@@ -42,6 +43,9 @@ abstract class TestCase extends BaseTestCase
 
         // Pages render without a compiled Vite manifest.
         $this->withoutVite();
+
+        // No test reaches the network. One that expects a request fakes its answer.
+        Http::preventStrayRequests();
 
         // No test reaches Stripe. One that expects a request prepares its answer.
         FakeStripe::install();

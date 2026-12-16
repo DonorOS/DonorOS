@@ -1247,7 +1247,7 @@ A migration is a set of runs from one source, one for each kind of record, check
 | `original_filename` | `varchar(255)` | no | | The file's name as it was uploaded, or the source and what was read from it. The file itself is not kept |
 | `headers` | `jsonb` | no | | The file's column names, in order. For a source, the fields its rows carry |
 | `mapping` | `jsonb` | no | `'{}'` | The field each matched column holds, by the column's position. A column left out is ignored |
-| `options` | `jsonb` | no | `'{}'` | What a row takes where it leaves a blank: `date_order`, `default_fund_id`, `default_payment_method`, `mark_acknowledged` |
+| `options` | `jsonb` | no | `'{}'` | What a row takes where it leaves a blank: `date_order`, `default_fund_id`, `default_payment_method`, `mark_acknowledged`. For a run from a source, also `source_total`: how many records the source said it holds, when it says |
 | `duplicate_policy` | `enum` | no | `skip` | `skip`, `update_blanks`, `create_new` |
 | `source_cursor` | `jsonb` | yes | | Where the source said to carry on from. Null before the first page and after the last |
 | `staged_at` | `timestamptz` | yes | | When the last row from a source was staged |

@@ -8,10 +8,12 @@ use Filament\Support\Contracts\HasColor;
 use Filament\Support\Contracts\HasLabel;
 
 /**
- * Where an import stands, from the upload to the last row.
+ * Where an import stands, from the upload, or the first page read from a
+ * source, to the last row.
  */
 enum ImportRunStatus: string implements HasColor, HasLabel
 {
+    case Staging = 'staging';
     case Mapping = 'mapping';
     case Checking = 'checking';
     case Ready = 'ready';
@@ -23,6 +25,7 @@ enum ImportRunStatus: string implements HasColor, HasLabel
     public function getLabel(): string
     {
         return match ($this) {
+            self::Staging => 'Reading',
             self::Mapping => 'Matching columns',
             self::Checking => 'Checking',
             self::Ready => 'Ready to import',
@@ -37,7 +40,7 @@ enum ImportRunStatus: string implements HasColor, HasLabel
     {
         return match ($this) {
             self::Mapping, self::Ready => 'warning',
-            self::Checking, self::Importing => 'info',
+            self::Staging, self::Checking, self::Importing => 'info',
             self::Finished => 'success',
             self::Failed => 'danger',
             self::Canceled => 'gray',
@@ -49,7 +52,7 @@ enum ImportRunStatus: string implements HasColor, HasLabel
      */
     public function isWorking(): bool
     {
-        return $this === self::Checking || $this === self::Importing;
+        return $this === self::Staging || $this === self::Checking || $this === self::Importing;
     }
 
     /**

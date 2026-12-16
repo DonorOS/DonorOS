@@ -43,6 +43,22 @@ return [
     'App\Contracts\Extensions\PublicDemo' => [
         'isEnabled(): bool',
     ],
+    'App\Contracts\Imports\Data\SourcePage' => [
+        '__construct(array $rows, ?array $next = default, ?int $total = default)',
+    ],
+    'App\Contracts\Imports\ImportSource' => [
+        'key(): string',
+        'label(): string',
+        'recordTypes(): array',
+        'fields(App\Enums\ImportType $type): array',
+        'isConnected(): bool',
+        'testConnection(): App\Contracts\Payments\Data\ConnectionCheck',
+        'connectionSettings(): App\Contracts\Payments\Data\ConnectionSettings',
+        'page(App\Enums\ImportType $type, ?array $cursor): App\Contracts\Imports\Data\SourcePage',
+    ],
+    'App\Contracts\Imports\ProvidesHeaderPresets' => [
+        'headerPresets(App\Enums\ImportType $type): array',
+    ],
     'App\Contracts\Payments\Data\CheckoutRequest' => [
         '__construct(int $amountCents, string $currency, string $description, string $donorEmail, string $successUrl, string $cancelUrl, App\Models\Fund $fund, ?App\Models\Campaign $campaign = default, ?App\Enums\RecurringFrequency $frequency = default, App\Contracts\Payments\Data\GivingDetails $details = default)',
     ],
@@ -145,6 +161,15 @@ return [
         'getDescription(): string',
         'eventClass(): string',
     ],
+    'App\Enums\ImportType' => [
+        'case Funds = \'funds\'',
+        'case Campaigns = \'campaigns\'',
+        'case Constituents = \'constituents\'',
+        'case Gifts = \'gifts\'',
+        'getLabel(): string',
+        'getDescription(): string',
+        'noun(int $count = default): string',
+    ],
     'App\Events\BatchClosed' => [
         '__construct(int $batchId, int $giftCount, int $totalCents, string $currency, ?string $depositDate)',
         'static from(App\Models\GiftBatch $batch, int $giftCount, int $totalCents): self',
@@ -228,6 +253,9 @@ return [
         'payload(): array',
     ],
     'App\Exceptions\GatewayUnavailableException' => [
+    ],
+    'App\Exceptions\ImportSourceUnavailableException' => [
+        '__construct(string $message, ?int $retryAfterSeconds = default, ?Throwable $previous = default)',
     ],
     'App\Exceptions\InvalidWebhookException' => [
     ],
@@ -347,6 +375,14 @@ return [
         'forCampaign(App\Models\Campaign $campaign, ?App\Services\Giving\Data\Period $period = default): Illuminate\Support\Collection',
         'byCampaign(App\Services\Giving\Data\Period $period): Illuminate\Support\Collection',
         'giftCount(App\Services\Giving\Data\Period $period): int',
+    ],
+    'App\Services\Imports\ImportSourceManager' => [
+        'extend(string $key, Closure $driver): void',
+        'keys(): array',
+        'find(string $key): ?App\Contracts\Imports\ImportSource',
+        'available(): array',
+        'referenceSource(App\Contracts\Imports\ImportSource $source): string',
+        'forReferenceSource(string $referenceSource): ?App\Contracts\Imports\ImportSource',
     ],
     'App\Services\Money\MoneyService' => [
         'isValid(?string $amount): bool',

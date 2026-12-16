@@ -3,7 +3,7 @@
 @endphp
 
 <x-filament-panels::page>
-    <div class="flex flex-col gap-6" @if ($run->status->isWorking()) wire:poll.2s @endif data-import-status="{{ $run->status->value }}">
+    <div class="flex flex-col gap-6" @if ($run->status->isWorking() && ! $run->hasStopped()) wire:poll.2s @endif data-import-status="{{ $run->status->value }}">
         @if ($run->status !== ImportRunStatus::Canceled)
             <ol class="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm" aria-label="Steps of an import">
                 @foreach ($steps as $number => $name)
@@ -32,8 +32,20 @@
 
         @if ($run->failure_reason !== null)
             <div class="dos-card border-warning-500 flex flex-col gap-1 border-l-4 p-4 text-sm" role="status" data-import-notice>
-                <p class="text-ink font-medium">{{ $run->status === ImportRunStatus::Failed ? 'The import stopped' : 'The check stopped' }}</p>
+                <p class="text-ink font-medium">
+                    {{ match ($run->status) {
+                        ImportRunStatus::Failed => 'The import stopped',
+                        ImportRunStatus::Staging => 'Reading stopped',
+                        default => 'The check stopped',
+                    } }}
+                </p>
                 <p class="text-ink-soft">{{ $run->failure_reason }}</p>
+                @if ($this->carryOnAction->isVisible())
+                    <div class="mt-2 flex flex-wrap items-center gap-3">
+                        {{ $this->carryOnAction }}
+                        {{ $this->discardAction }}
+                    </div>
+                @endif
             </div>
         @endif
 
@@ -51,11 +63,37 @@
                 </form>
                 @break
 
+            @case(ImportRunStatus::Staging)
+                <section class="dos-card flex max-w-3xl flex-col gap-3 p-5" aria-live="polite" data-import-reading>
+                    <h2 class="font-display text-ink text-lg font-semibold tracking-tight">Reading the records</h2>
+                    @if ($reading['total'] !== null)
+                        <div class="dos-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ $reading['percent'] }}">
+                            <div class="dos-meter-fill" style="width: {{ $reading['percent'] }}%"></div>
+                        </div>
+                    @endif
+                    <p class="text-ink-soft text-sm tabular-nums">
+                        {{ number_format($reading['done']) }}
+                        @if ($reading['total'] !== null) of {{ number_format($reading['total']) }} @endif
+                        {{ $reading['done'] === 1 && $reading['total'] === null ? 'row' : 'rows' }} read
+                    </p>
+                    <p class="text-ink-muted text-sm">
+                        Nothing is saved to your records while they are read. You can leave this page and come back.
+                    </p>
+                    @if (! $run->hasStopped())
+                        <div>{{ $this->discardAction }}</div>
+                    @endif
+                </section>
+                @break
+
             @case(ImportRunStatus::Checking)
             @case(ImportRunStatus::Importing)
                 <section class="dos-card flex max-w-3xl flex-col gap-3 p-5" aria-live="polite">
                     <h2 class="font-display text-ink text-lg font-semibold tracking-tight">
-                        {{ $run->status === ImportRunStatus::Checking ? 'Checking the file' : 'Importing' }}
+                        {{ match (true) {
+                            $run->status === ImportRunStatus::Importing => 'Importing',
+                            $run->isFromSource() => 'Checking the rows',
+                            default => 'Checking the file',
+                        } }}
                     </h2>
                     <div class="dos-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ $progress['percent'] }}">
                         <div class="dos-meter-fill" style="width: {{ $progress['percent'] }}%"></div>
@@ -76,7 +114,13 @@
             @case(ImportRunStatus::Canceled)
                 <section class="dos-card flex max-w-3xl flex-col gap-2 p-5 text-sm">
                     <h2 class="font-display text-ink text-lg font-semibold tracking-tight">This import was discarded</h2>
-                    <p class="text-ink-soft">Nothing from this file was saved to your records. Upload the file again to import it.</p>
+                    <p class="text-ink-soft">
+                        @if ($run->isFromSource())
+                            Nothing that was read was saved to your records. Start again from Imports to read it once more.
+                        @else
+                            Nothing from this file was saved to your records. Upload the file again to import it.
+                        @endif
+                    </p>
                     <div><a href="{{ \App\Filament\Pages\Imports::getUrl() }}" class="dos-link">Back to imports</a></div>
                 </section>
                 @break
@@ -129,8 +173,13 @@
 
                             @if ($run->issue_count > 0)
                                 <p class="text-ink-soft">
-                                    {{ number_format($run->issue_count) }} {{ $run->issue_count === 1 ? 'row needs' : 'rows need' }} attention. Fix the file and upload it again,
-                                    or import the rows that passed and download the rest to fix. A corrected file with the same columns keeps this matching.
+                                    {{ number_format($run->issue_count) }} {{ $run->issue_count === 1 ? 'row needs' : 'rows need' }} attention.
+                                    @if ($run->isFromSource())
+                                        Import the rows that passed, and download the rest to fix.
+                                    @else
+                                        Fix the file and upload it again, or import the rows that passed and download the rest to fix.
+                                        A corrected file with the same columns keeps this matching.
+                                    @endif
                                 </p>
                             @endif
                         @endif

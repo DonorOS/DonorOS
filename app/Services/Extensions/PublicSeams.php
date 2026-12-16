@@ -6,7 +6,9 @@ namespace App\Services\Extensions;
 
 use App\Enums\Ability;
 use App\Enums\DomainEventType;
+use App\Enums\ImportType;
 use App\Exceptions\GatewayUnavailableException;
+use App\Exceptions\ImportSourceUnavailableException;
 use App\Exceptions\InvalidWebhookException;
 use App\Exceptions\InvariantViolationException;
 use App\Filament\Concerns\HasSettingsSubNavigation;
@@ -18,6 +20,7 @@ use App\Filament\Infolists\MoneyEntry;
 use App\Filament\Pages\Extensions;
 use App\Filament\Tables\MoneyColumn;
 use App\Providers\ExtensionServiceProvider;
+use App\Services\Imports\ImportSourceManager;
 use App\Services\Money\MoneyService;
 use App\Services\Organization\OrganizationSettingsService;
 use App\Services\Payments\PaymentGatewayManager;
@@ -53,6 +56,8 @@ final class PublicSeams
         Ability::class,
         DomainEventType::class,
         GatewayUnavailableException::class,
+        ImportSourceUnavailableException::class,
+        ImportType::class,
         InvalidWebhookException::class,
         InvariantViolationException::class,
         HasSettingsSubNavigation::class,
@@ -65,6 +70,7 @@ final class PublicSeams
         MoneyColumn::class,
         ExtensionServiceProvider::class,
         ExtensionRegistry::class,
+        ImportSourceManager::class,
         MoneyService::class,
         OrganizationSettingsService::class,
         PaymentGatewayManager::class,

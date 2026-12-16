@@ -2,18 +2,22 @@
 
 declare(strict_types=1);
 
+use App\Actions\Imports\StartSourceImportAction;
 use App\Actions\Users\ChangeUserRoleAction;
 use App\Actions\Users\DeactivateUserAction;
 use App\Actions\Users\InviteUserAction;
 use App\Actions\Users\ResetPasswordAction;
 use App\Enums\DemoAccount;
+use App\Enums\ImportType;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Exceptions\InvariantViolationException;
 use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
 use App\Filament\Pages\TeamAndAccess;
+use App\Models\ImportRun;
 use App\Models\User;
+use App\Services\Imports\ImportSourceManager;
 use Filament\Notifications\Notification;
 use Illuminate\Console\Scheduling\Event as ScheduledTask;
 use Illuminate\Console\Scheduling\Schedule;
@@ -25,6 +29,7 @@ use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Livewire;
 use Tests\Fixtures\Demo\BootsInDemoMode;
+use Tests\Fixtures\FakeImportSource;
 
 uses(BootsInDemoMode::class);
 
@@ -195,6 +200,15 @@ it('tells a visitor who arrives while the tables are gone that the demo is being
         ->assertStatus(503)
         ->assertHeader('Retry-After', '60')
         ->assertSeeInOrder(['The demo is being reset', 'Its sample data is put back every 6 hours', 'This page tries again on its own.']);
+});
+
+it('offers no source to import from, and refuses to read one', function () {
+    FakeImportSource::install([ImportType::Constituents->value => [['legacy_id' => 'N-1', 'last_name' => 'Lovelace']]]);
+
+    expect(app(ImportSourceManager::class)->available())->toBe([])
+        ->and(fn () => app(StartSourceImportAction::class)->handle(FakeImportSource::KEY, ImportType::Constituents))
+        ->toThrow(InvariantViolationException::class, 'DonorOS cannot read from that source here.')
+        ->and(ImportRun::query()->count())->toBe(0);
 });
 
 it('puts its data back every six hours', function () {

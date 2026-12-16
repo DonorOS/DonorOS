@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Actions\Imports\CheckImportRunAction;
 use App\Actions\Imports\ConfirmImportAction;
 use App\Actions\Imports\Data\ImportOptionsData;
 use App\Actions\Imports\DiscardImportAction;
 use App\Actions\Imports\SaveImportMappingAction;
+use App\Actions\Imports\StageImportRunAction;
 use App\Enums\Ability;
 use App\Enums\DuplicatePolicy;
 use App\Enums\ImportDateOrder;
@@ -118,7 +120,7 @@ final class ViewImport extends Page implements HasTable
         return implode(' · ', array_filter([
             $run->type->getLabel(),
             number_format($run->row_count).' '.($run->row_count === 1 ? 'row' : 'rows'),
-            'Uploaded '.$run->created_at?->format('M j, Y g:i a'),
+            ($run->isFromSource() ? 'Started ' : 'Uploaded ').$run->created_at?->format('M j, Y g:i a'),
             $run->createdBy?->name,
         ]));
     }
@@ -309,7 +311,7 @@ final class ViewImport extends Page implements HasTable
             ->label('Change the matching')
             ->icon(Heroicon::OutlinedArrowUturnLeft)
             ->color('gray')
-            ->visible(fn (): bool => $this->run()->status === ImportRunStatus::Ready)
+            ->visible(fn (): bool => $this->run()->status === ImportRunStatus::Ready && ! $this->run()->isFromSource())
             ->action(function (Action $action, SaveImportMappingAction $save): void {
                 $this->attempt($action, fn (): ImportRun => $save->reopen($this->run()));
 
@@ -331,15 +333,35 @@ final class ViewImport extends Page implements HasTable
             });
     }
 
+    /**
+     * Carry on a run from a source whose reading, or whose check, stopped.
+     */
+    public function carryOnAction(): Action
+    {
+        return Action::make('carryOn')
+            ->label('Carry on')
+            ->icon(Heroicon::OutlinedPlay)
+            ->visible(fn (): bool => $this->run()->hasStopped())
+            ->action(function (Action $action, StageImportRunAction $stage, CheckImportRunAction $check): void {
+                $this->attempt($action, fn (): ImportRun => $this->run()->status === ImportRunStatus::Staging
+                    ? $stage->resume($this->run())
+                    : $check->resume($this->run()));
+
+                $this->current = null;
+            });
+    }
+
     public function discardAction(): Action
     {
         return Action::make('discard')
             ->label('Discard this import')
             ->color('gray')
-            ->visible(fn (): bool => $this->run()->status->isWaiting())
+            ->visible(fn (): bool => $this->run()->canBeDiscarded())
             ->requiresConfirmation()
             ->modalHeading('Discard this import?')
-            ->modalDescription('Nothing from this file has been saved to your records. The upload is removed, and the import stays in the history as discarded.')
+            ->modalDescription(fn (): string => $this->run()->isFromSource()
+                ? 'Nothing that was read has been saved to your records. The rows are removed, and the import stays in the history as discarded.'
+                : 'Nothing from this file has been saved to your records. The upload is removed, and the import stays in the history as discarded.')
             ->modalSubmitActionLabel('Discard')
             ->action(function (Action $action, DiscardImportAction $discard): void {
                 $this->attempt($action, fn (): ImportRun => $discard->handle($this->run()));
@@ -360,13 +382,16 @@ final class ViewImport extends Page implements HasTable
 
         return [
             'run' => $run,
+            // A run from a source has no file to upload and no columns to match.
             'step' => match ($run->status) {
+                ImportRunStatus::Staging => 1,
                 ImportRunStatus::Mapping => 2,
-                ImportRunStatus::Checking, ImportRunStatus::Ready => 3,
-                default => 4,
+                ImportRunStatus::Checking, ImportRunStatus::Ready => $run->isFromSource() ? 2 : 3,
+                default => $run->isFromSource() ? 3 : 4,
             },
-            'steps' => [1 => 'Upload', 2 => 'Match columns', 3 => 'Check', 4 => 'Import'],
+            'steps' => $run->isFromSource() ? [1 => 'Read', 2 => 'Check', 3 => 'Import'] : [1 => 'Upload', 2 => 'Match columns', 3 => 'Check', 4 => 'Import'],
             'progress' => $imports->progress($run),
+            'reading' => $imports->reading($run),
             'noun' => $run->type->noun(2),
             'figures' => $this->figures($run),
             'acknowledgedCount' => $run->status === ImportRunStatus::Ready ? $imports->acknowledgedCount($run) : 0,

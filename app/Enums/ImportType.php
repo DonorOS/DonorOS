@@ -50,23 +50,4 @@ enum ImportType: string implements HasDescription, HasLabel
             self::Gifts => $count === 1 ? 'gift' : 'gifts',
         };
     }
-
-    /**
-     * The field of a row that holds the record's own legacy ID.
-     */
-    public function legacyIdField(): string
-    {
-        return $this === self::Gifts ? 'legacy_gift_id' : 'legacy_id';
-    }
-
-    /**
-     * The kinds given, in the order they are imported.
-     *
-     * @param  array<array-key, self>  $types
-     * @return list<self>
-     */
-    public static function inOrder(array $types): array
-    {
-        return array_values(array_filter(self::cases(), fn (self $type): bool => in_array($type, $types, true)));
-    }
 }

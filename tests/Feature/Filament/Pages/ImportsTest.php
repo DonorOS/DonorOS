@@ -4,16 +4,20 @@ declare(strict_types=1);
 
 use App\Actions\Imports\CheckImportRunAction;
 use App\Actions\Imports\ProcessImportRunAction;
+use App\Actions\Imports\StageImportRunAction;
 use App\Actions\Imports\StartImportAction;
+use App\Actions\Imports\StartSourceImportAction;
 use App\Enums\DuplicatePolicy;
 use App\Enums\ImportDateOrder;
 use App\Enums\ImportRunStatus;
 use App\Enums\ImportType;
 use App\Enums\PaymentMethod;
 use App\Enums\UserRole;
+use App\Exceptions\ImportSourceUnavailableException;
 use App\Filament\Clusters\CampaignsAndFunds\Resources\Funds\FundResource;
 use App\Filament\Pages\Imports;
 use App\Filament\Pages\ViewImport;
+use App\Jobs\StageImportRun;
 use App\Models\Constituent;
 use App\Models\EmailAddress;
 use App\Models\ExternalReference;
@@ -28,6 +32,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
+use Tests\Fixtures\FakeImportSource;
 
 /*
  * Settings → Imports: the history and the upload, and the page that takes
@@ -415,6 +420,74 @@ it('uses a fund on file as it is, and links each row to its fund', function () {
 
     expect($run->refresh()->only(['status', 'created_count', 'skipped_count']))->toBe(['status' => ImportRunStatus::Finished, 'created_count' => 1, 'skipped_count' => 1])
         ->and($building->externalReferences()->value('external_id'))->toBe('F-1');
+});
+
+describe('a run read from a source', function () {
+    beforeEach(function () {
+        $this->northwind = FakeImportSource::install([ImportType::Constituents->value => [
+            ['legacy_id' => 'N-1', 'first_name' => 'Ada', 'last_name' => 'Lovelace'],
+            ['legacy_id' => 'N-2', 'first_name' => 'Grace', 'last_name' => 'Hopper'],
+            ['legacy_id' => 'N-3', 'first_name' => 'Alan', 'last_name' => 'Turing'],
+        ]]);
+    });
+
+    it('shows how far the reading has got, with no file to upload and no columns to match', function () {
+        Queue::fake();
+        $run = app(StartSourceImportAction::class)->handle(FakeImportSource::KEY, ImportType::Constituents, $this->admin);
+        app(StageImportRunAction::class)->handle($run);
+
+        importPage($run, $this->admin)
+            ->assertSee('Northwind Records: Constituents and households')
+            ->assertSeeInOrder(['Read', 'Check', 'Import', 'Reading the records', '2', 'of 3', 'rows read'])
+            ->assertDontSee('Match columns')
+            ->assertSee('Nothing is saved to your records while they are read.')
+            ->assertActionVisible('discard')
+            ->assertActionHidden('carryOn');
+    });
+
+    it('says why reading stopped, and reads to the end when a person carries on', function () {
+        $run = app(StartSourceImportAction::class)->record(FakeImportSource::KEY, ImportType::Constituents, $this->admin);
+        $this->northwind->failNext(new ImportSourceUnavailableException('Northwind Records is not answering. Try again in a few minutes.'));
+        (new StageImportRun($run))->handle(app(StageImportRunAction::class));
+
+        importPage($run, $this->admin)
+            ->assertSeeInOrder(['Reading stopped', 'Northwind Records is not answering. Try again in a few minutes.'])
+            ->assertActionVisible('carryOn')
+            ->callAction('carryOn')
+            ->assertHasNoActionErrors()
+            ->assertDontSee('Reading stopped')
+            ->assertSeeInOrder(['New', '3', 'New constituents to create.']);
+
+        expect($run->refresh()->only(['status', 'row_count', 'new_count']))->toBe(['status' => ImportRunStatus::Ready, 'row_count' => 3, 'new_count' => 3]);
+    });
+
+    it('imports what was read, and offers no way back to columns it never had', function () {
+        $run = app(StartSourceImportAction::class)->handle(FakeImportSource::KEY, ImportType::Constituents, $this->admin);
+
+        importPage($run, $this->admin)
+            ->assertActionHidden('changeMatching')
+            ->callAction('import')
+            ->assertHasNoActionErrors()
+            ->assertSeeInOrder(['Imported', '3', 'Constituents created.']);
+
+        expect(Constituent::query()->count())->toBe(3);
+    });
+
+    it('is discarded while it is being read', function () {
+        Queue::fake();
+        $run = app(StartSourceImportAction::class)->handle(FakeImportSource::KEY, ImportType::Constituents, $this->admin);
+        app(StageImportRunAction::class)->handle($run);
+
+        importPage($run, $this->admin)
+            ->callAction('discard')
+            ->assertNotified(Notification::make()->success()->title('Import discarded'))
+            ->assertRedirect(Imports::getUrl());
+
+        expect($run->refresh()->status)->toBe(ImportRunStatus::Canceled)
+            ->and($run->rows()->count())->toBe(0);
+
+        importPage($run, $this->admin)->assertSee('Nothing that was read was saved to your records.');
+    });
 });
 
 it('is closed to everyone but an admin', function (UserRole $role) {

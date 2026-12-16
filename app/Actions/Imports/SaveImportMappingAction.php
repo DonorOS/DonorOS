@@ -92,6 +92,10 @@ final class SaveImportMappingAction
     {
         $run = ImportRun::query()->whereKey($run->getKey())->lockForUpdate()->firstOrFail();
 
+        if ($run->isFromSource()) {
+            throw new InvariantViolationException('The rows of this import were read from another system, named by field. There are no columns to match.');
+        }
+
         if (! $run->status->isWaiting()) {
             throw new InvariantViolationException(match ($run->status) {
                 ImportRunStatus::Checking => 'This file is being checked. Wait for the check to finish.',

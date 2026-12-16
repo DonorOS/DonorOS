@@ -42,12 +42,14 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 - Funds and campaigns are imported from a CSV file, under Settings → Imports, as constituents and gifts are. A row becomes a fund or a campaign, or is taken for the one on file with the same legacy ID, code, or name. That record is used as it is and keeps the row's ID. A campaign row names the campaign it is part of by its legacy ID, its name, or its code.
 - A gift file names a gift's fund and campaign by their legacy IDs, in columns such as `Fund ID` and `Campaign ID`, so that a gift finds where it went once the funds and campaigns are imported.
 - A column headed with a field's own name, such as `Legacy ID` or `gl_code`, is matched to that field when a file is uploaded.
+- Import sources, a public seam: an extension reads another system's records and hands them to an import a page at a time, named by field. DonorOS stages the rows, checks them, and imports them through the same actions as an uploaded file, so a source cannot reach the ledger. Reading is carried on from where it stopped when the other system is down or asks DonorOS to slow down. [Building an extension](docs/building-extensions.md) describes the contract, which may still change until 1.2.0 is released.
 
 ### Changed
 
 - A payment gateway cannot be registered under the name `legacy_import`, which imported records keep their earlier identifiers under.
 - An empty `DONOROS_PAYMENT_GATEWAY` means Stripe, as an unset one does.
 - An extension's own tests run with the extension enabled, wherever it is installed from. `phpunit.xml` no longer has to name it.
+- A test that makes a request it did not fake now fails, in the core's suite and in an extension's, so that no test reaches the network.
 - Settings, under Extensions, states the version of DonorOS that is running.
 - The sample data of the demo nonprofit holds an example of everything Data Health finds: two pairs of likely duplicates, a couple who share an email address and are not a pair, a person with half a name, one with no way to be reached, and a monthly donor marked deceased whose gift still runs. No two of its records share a phone number by chance.
 - After an upgrade, the worker compares the constituents already on file for duplicates, once, in short jobs. Data Health says so until it has finished.

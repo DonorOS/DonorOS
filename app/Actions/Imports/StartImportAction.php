@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Imports;
 
 use App\Actions\Imports\Data\ImportOptionsData;
+use App\Contracts\Imports\ProvidesHeaderPresets;
 use App\Enums\ImportDateOrder;
 use App\Enums\ImportType;
 use App\Exceptions\InvariantViolationException;
@@ -15,6 +16,7 @@ use App\Services\Imports\CsvFileReader;
 use App\Services\Imports\Data\CsvFile;
 use App\Services\Imports\ImportFieldCatalog;
 use App\Services\Imports\ImportMatcher;
+use App\Services\Imports\ImportSourceManager;
 use App\Services\Imports\ImportValueParser;
 use Illuminate\Support\Facades\DB;
 
@@ -31,6 +33,7 @@ final class StartImportAction
         private readonly CsvFileReader $reader,
         private readonly ImportFieldCatalog $catalog,
         private readonly ImportValueParser $parser,
+        private readonly ImportSourceManager $sources,
     ) {}
 
     /**
@@ -53,7 +56,9 @@ final class StartImportAction
 
         return DB::transaction(function () use ($type, $filename, $file, $startedBy, $referenceSource): ImportRun {
             $earlier = $this->earlierRun($type, $file->headers);
-            $mapping = $earlier === null ? $this->catalog->suggest($type, $file->headers) : $earlier->mapping;
+            $mapping = $earlier === null
+                ? $this->catalog->suggest($type, $file->headers, $this->presets($type, $referenceSource))
+                : $earlier->mapping;
 
             $run = ImportRun::create([
                 'type' => $type,
@@ -81,6 +86,19 @@ final class StartImportAction
     }
 
     /**
+     * The headers the files of a system use, when the file's IDs are kept
+     * under that system's name and its source knows them.
+     *
+     * @return array<string, list<string>>
+     */
+    private function presets(ImportType $type, string $referenceSource): array
+    {
+        $source = $this->sources->forReferenceSource($referenceSource);
+
+        return $source instanceof ProvidesHeaderPresets ? $source->headerPresets($type) : [];
+    }
+
+    /**
      * The last import of a file with these same columns that was checked.
      * A file that is uploaded again, corrected, keeps the choices made for
      * it the first time.
@@ -91,6 +109,7 @@ final class StartImportAction
     {
         return ImportRun::query()
             ->where('type', $type)
+            ->where('source', ImportRun::CSV)
             ->whereNotNull('checked_at')
             ->latest('id')
             ->limit(20)

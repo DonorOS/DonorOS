@@ -68,6 +68,20 @@ final class ImportRunService
     }
 
     /**
+     * How far the reading of a source has got: the rows staged so far, out
+     * of how many the source said it holds, when it has said.
+     *
+     * @return array{done: int, total: int|null, percent: int}
+     */
+    public function reading(ImportRun $run): array
+    {
+        $total = $run->sourceTotal();
+        $done = $total === null ? $run->row_count : min($run->row_count, $total);
+
+        return ['done' => $done, 'total' => $total, 'percent' => $total === null || $total === 0 ? 0 : intdiv($done * 100, $total)];
+    }
+
+    /**
      * What a row is about: the name it gives, or a gift's amount and date.
      */
     public function summary(ImportRun $run, ImportRunRow $row): string
@@ -133,7 +147,9 @@ final class ImportRunService
 
     public function errorFilename(ImportRun $run): string
     {
-        return pathinfo($run->original_filename, PATHINFO_FILENAME).'-rows-to-fix.csv';
+        $name = $run->isFromSource() ? "{$run->source}-{$run->type->value}" : pathinfo($run->original_filename, PATHINFO_FILENAME);
+
+        return "{$name}-rows-to-fix.csv";
     }
 
     private function errorColumn(ImportRun $run): ?int

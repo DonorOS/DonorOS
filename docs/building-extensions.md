@@ -244,6 +244,41 @@ The suite covers the driver. What the core then does with each notification, suc
 
 The suite and its harness are test fixtures and not a public seam. A release may add a test to them, and a test that is added states something the core already relied on.
 
+## Import sources
+
+A source is another system that DonorOS reads records from: the funds, campaigns, constituents, and gifts an organization brings with it. It is an extension that implements `App\Contracts\Imports\ImportSource` and registers itself by key:
+
+```php
+app(ImportSourceManager::class)->extend('my_system', fn (): ImportSource => new MySystemSource(/* ... */));
+```
+
+The key holds up to 32 lowercase letters, digits, and underscores. The identifiers of the system's records are kept under `legacy_import:my_system`, so choose it once. `csv` is taken.
+
+**A source only reads.** It hands records over a page at a time and writes nothing. DonorOS stages the rows, checks them without touching a record, shows a person what they would do, and imports them through the actions the workspace uses. A source needs no table, no action, and no model, and it cannot reach the ledger.
+
+| Method | What it answers |
+| --- | --- |
+| `key()`, `label()` | The key it is registered under, and the name a person knows the system by |
+| `recordTypes()` | The kinds of record it holds, as `App\Enums\ImportType` cases |
+| `fields($type)` | The fields its rows carry for a kind of record, by key |
+| `isConnected()` | Whether its settings are present. It asks nothing of the other system |
+| `testConnection()` | Whether its credentials work, in words a person can act on. It never throws |
+| `connectionSettings()` | The environment variables that connect it, by name |
+| `page($type, $cursor)` | The next records of one kind, as a `SourcePage` |
+
+- **A page.** A `SourcePage` holds the rows, the cursor to ask for the next page with, and how many records there are in all when the system says. A null cursor asks for the first page, and a page with no cursor of its own is the last. The cursor is an array of plain values that you make and only you read. It is stored with the run, so keep no secret in it. Answer within 30 seconds: a page of a few hundred records is enough.
+- **Rows.** A row is an array of text by the key of the field each value belongs to. An amount is text such as `1250.00`, never a float, and a date is written `2024-03-15`. A whole number is taken as its digits, and a value the system does not have is left out. A value of any other kind stops the run, and so does a field an import does not read.
+- **Order.** A record that names another comes after it: a campaign after the campaign it is part of. Records keep the order you give them in.
+- **Identifiers.** Give each record the identifier it has in the other system. A row whose identifier is on file is never imported twice, so reading a source again is safe.
+- **When the system cannot be read.** Throw `App\Exceptions\ImportSourceUnavailableException` with a message that is safe to show, and the seconds to wait when the system gave them. The run stays where it stands. DonorOS asks again on its own when the wait is 15 minutes or less, up to five times in a row, and otherwise a person carries on from the run's page. Any other exception stops the run with a general message and is reported.
+- **Settings.** Read credentials from the environment through a configuration file of your own, as any extension does, and name the variables in `connectionSettings()`.
+- **A file of its own.** A source that also implements `App\Contracts\Imports\ProvidesHeaderPresets` names the columns of the files its system exports. A file exported by hand, and uploaded as coming from that system, then has its columns matched to fields without a person choosing each.
+- **On a public demo** no source is offered.
+
+Fake the other system in your tests with `Http::fake()`. DonorOS's own test case refuses any request that was not faked, so a test that would reach the network fails. `Tests\Fixtures\FakeImportSource` is the source DonorOS's tests register from outside the core.
+
+The contract is settled when DonorOS 1.2.0 is released. Until then it may still change with the first sources built on it.
+
 ## On a public demo
 
 A public demo is open to strangers, so nothing typed there may reach another server. An extension that sends anything out asks `App\Contracts\Extensions\PublicDemo` first, and on a demo records what it would have sent without sending it. One with sample records of its own implements `App\Contracts\Extensions\ProvidesDemoData`.
@@ -318,7 +353,7 @@ These are the public seams. A seam is not renamed or removed within a major vers
 
 | From DonorOS | What it is for |
 | --- | --- |
-| `App\Contracts` | The contracts an extension implements: `DonorOSExtension`, the panel hooks, the payment gateway and its data, the demo contracts, and `DomainEvent` |
+| `App\Contracts` | The contracts an extension implements: `DonorOSExtension`, the panel hooks, the payment gateway and its data, the import source and its data, the demo contracts, and `DomainEvent` |
 | `App\Events` | The domain events |
 | `App\Services\Giving` | The read services for giving, and the values they return |
 | `App\Models` | The core's records, to read |
@@ -326,12 +361,15 @@ These are the public seams. A seam is not renamed or removed within a major vers
 | `App\Enums` | The core's fixed sets of values |
 | `App\Enums\Ability` | What a role may do |
 | `App\Enums\DomainEventType` | The events by name |
+| `App\Enums\ImportType` | The kinds of record an import brings in |
 | `App\Exceptions\InvariantViolationException` | A rule that was broken, with a message safe to show |
 | `App\Exceptions\InvalidWebhookException` | A gateway's webhook that failed its signature |
 | `App\Exceptions\GatewayUnavailableException` | A gateway that could not be asked |
+| `App\Exceptions\ImportSourceUnavailableException` | An import source that could not be read just now |
 | `App\Providers\ExtensionServiceProvider` | The provider an extension extends |
 | `App\Services\Extensions\ExtensionRegistry` | What is installed and what is enabled |
 | `App\Services\Payments\PaymentGatewayManager` | Where a gateway driver is registered |
+| `App\Services\Imports\ImportSourceManager` | Where an import source is registered |
 | `App\Services\Organization\OrganizationSettingsService` | The organization's name, currency, and fiscal year |
 | `App\Services\Money\MoneyService` | Parsing and formatting money |
 | `App\Services\Search\LiteralSearchService` | Searching for text as it was typed |
