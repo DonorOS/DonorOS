@@ -11,7 +11,14 @@ use App\Models\User;
 use App\Services\Extensions\ExtensionDiscovery;
 use App\Services\Extensions\ExtensionProblems;
 use App\Services\Extensions\ExtensionRegistry;
+use Illuminate\Container\Container;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Bootstrap\LoadConfiguration;
 use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Facade;
+use Illuminate\Support\Facades\File;
 use Livewire\Livewire;
 use Tests\Fixtures\Extensions\ExtensionOnDisk;
 use Tests\Fixtures\Extensions\FaultyExtension;
@@ -80,6 +87,50 @@ it('reports a failing extension once a minute, however often it fails', function
     report(new ExtensionFailedException('raffle', new RuntimeException('The raffle drum is empty.')));
 
     Exceptions::assertReportedCount(3);
+});
+
+it('reports an extension that fails as the application starts once a minute, not once a start', function () {
+    $root = ExtensionOnDisk::root();
+    $kept = ExtensionOnDisk::root();
+    ExtensionOnDisk::named('safety_curtain', ['register' => "throw new \\RuntimeException('The curtain is down.');"], $root);
+
+    // Each request and each command starts the application again. What they share is the cache and the log.
+    $bootstrap = base_path('bootstrap/app.php');
+    $start = function () use ($bootstrap, $root, $kept): void {
+        $application = require $bootstrap;
+        $application->afterBootstrapping(LoadConfiguration::class, fn (Application $application) => $application->make('config')->set([
+            'donoros.extensions.path' => $root,
+            'donoros.extensions.enabled' => ['safety_curtain'],
+            'cache.default' => 'file',
+            'cache.stores.file.path' => $kept.'/cache',
+            'logging.default' => 'single',
+            'logging.channels.single.path' => $kept.'/application.log',
+        ]));
+        $application->make(Kernel::class)->bootstrap();
+
+        expect($application->make(ExtensionProblems::class)->failures())->toBe(['safety_curtain' => 'RuntimeException: The curtain is down.']);
+    };
+    $reports = fn (): int => substr_count(File::get($kept.'/application.log'), '.ERROR: The extension [safety_curtain] was set aside');
+
+    try {
+        $start();
+        $start();
+        $start();
+
+        expect($reports())->toBe(1);
+
+        $this->travel(61)->seconds();
+        $start();
+
+        expect($reports())->toBe(2);
+    } finally {
+        Container::setInstance($this->app);
+        Facade::clearResolvedInstances();
+        Facade::setFacadeApplication($this->app);
+        Model::setConnectionResolver($this->app->make('db'));
+        Model::setEventDispatcher($this->app->make('events'));
+        ExtensionOnDisk::remove();
+    }
 });
 
 it('leaves out an extension that cannot say what it is', function () {

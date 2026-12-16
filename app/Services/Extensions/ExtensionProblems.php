@@ -70,7 +70,7 @@ final class ExtensionProblems
 
         $this->failures[$slug] = $this->reason($exception);
 
-        report(new ExtensionFailedException($slug, $exception));
+        $this->report($slug, $exception);
     }
 
     /**
@@ -91,7 +91,7 @@ final class ExtensionProblems
         $this->unloadable[$name] = $reason instanceof Throwable ? $this->reason($reason) : $reason;
 
         if ($reason instanceof Throwable) {
-            report(new ExtensionFailedException($name, $reason));
+            $this->report($name, $reason);
         }
     }
 
@@ -131,6 +131,27 @@ final class ExtensionProblems
     public function unloaded(): array
     {
         return $this->unloadable;
+    }
+
+    /**
+     * Report what an extension threw, once the application has started.
+     * Most fail while providers are registered, before the cache can be
+     * reached, and a report made then could not be held to once a minute.
+     */
+    private function report(string $name, Throwable $exception): void
+    {
+        $failure = new ExtensionFailedException($name, $exception);
+        $application = app();
+
+        if ($application->isBooted()) {
+            report($failure);
+
+            return;
+        }
+
+        $application->booted(static function () use ($failure): void {
+            report($failure);
+        });
     }
 
     /**
