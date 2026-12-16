@@ -1066,7 +1066,7 @@ First-run setup writes this row together with the first admin and the default fu
 
 ## 6. Gateway payments and webhook events
 
-A payment gateway takes the payment and reports it. DonorOS records what is reported and never handles a card or bank account number. The gateway is reached through the `PaymentGateway` contract, which turns each provider's events into the same few notifications: a payment succeeded, an installment was paid, an installment failed, a subscription changed, or a payment was returned. Stripe is the first driver.
+A payment gateway takes the payment and reports it. DonorOS records what is reported and never handles a card or bank account number. The gateway is reached through the `PaymentGateway` contract, which turns each provider's events into the same few notifications: a payment succeeded, an installment was paid, an installment failed, a subscription changed, or a payment was returned. The core's driver is Stripe, and an extension registers another ([RFC 002](002-extensions.md)). The rules of this section hold for every gateway. What is particular to one stays in its driver, and Stripe's is described at the end of the section.
 
 ### `payment_webhook_events`
 
@@ -1074,7 +1074,7 @@ One row for each event a gateway delivers. It is the record that makes delivery 
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
-| `provider` | `varchar(32)` | no | | Such as `stripe` |
+| `provider` | `varchar(32)` | no | | The name the gateway is registered under, such as `stripe` |
 | `external_event_id` | `varchar(255)` | no | | The gateway's identifier for the event |
 | `type` | `varchar(120)` | no | | The gateway's name for the event |
 | `livemode` | `boolean` | no | `false` | Whether the event is from live payments |
@@ -1111,16 +1111,25 @@ A gateway does not promise the order of its events. A failed charge that is repo
 
 ### What each payment becomes
 
-- **A one-time payment** is recorded and posted as a gift by `RecordGiftAction`, under the payment's identifier. Each payment is recorded from one event: a hosted checkout from its session, a subscription charge from its invoice, and any other payment from the payment itself.
-- **A subscription charge** is posted as a gift of its recurring plan, under the invoice's identifier. The first creates the plan. A plan whose fund has since been archived gives to the default fund.
-- **A failed charge** marks the plan `past_due` while the gateway will try again, and `failed` once it will not. A subscription that changes brings the plan's status, amount, and schedule with it.
-- **A refund or a lost dispute** is a reversal by `ReverseGiftAction`, with reason `refund` or `chargeback`. A refund is reported as the total refunded so far, so the part the ledger does not yet show is reversed, and never more than still stands. The reversal carries an identifier of its own.
+- **A one-time payment** is recorded and posted as a gift by `RecordGiftAction`, under the payment's identifier. Each payment is recorded from one event. Where a gateway reports one payment in several events, its driver answers for one of them and has nothing to record for the rest.
+- **A subscription charge** is posted as a gift of its recurring plan, under the identifier the gateway gives that charge. The first creates the plan. A plan whose fund has since been archived gives to the default fund.
+- **A failed charge** marks the plan `past_due` while the gateway will try again, and `failed` once it will not. A gateway that never tries again reports no next attempt, and the plan is `failed` at once. A subscription that changes brings the plan's status, amount, and schedule with it.
+- **A refund or a lost dispute** is a reversal by `ReverseGiftAction`, with reason `refund` or `chargeback`. A return says whether its amount is this return alone or the total returned so far. Of a total, only the part the ledger does not yet show is reversed. Either way, never more is reversed than still stands. The reversal carries an identifier of its own, so a return that is reported again changes nothing.
 
-The donor is the constituent who holds the gateway's customer identifier as an external reference, or failing that an active constituent with the payment's email address, or failing that a new individual. The fund and campaign are the ones the payment names in its metadata as `fund_id` and `campaign_id`. A payment that names no fund, or one that is archived, goes to the organization's default fund, and the event's summary says so. The gateway's other identifiers for a payment are kept as external references on the gift.
+The donor is the constituent who holds the gateway's customer identifier as an external reference, or failing that an active constituent with the payment's email address, or failing that a new individual. The fund and campaign are the ones the notification names. A payment that names no fund, or one that is archived, goes to the organization's default fund, and the event's summary says so. The gateway's other identifiers for a payment are kept as external references on the gift.
 
-A payment that began on a giving page carries what the donor said there, in metadata under DonorOS's own names: `giving_page_id`, `donor_first_name`, `donor_last_name`, `tribute_type`, `tribute_name`, the `address_*` fields, and `fee_covered_cents`. The gift, and a recurring plan with it, keeps the page. A tribute becomes the gift's tribute. A fee the donor chose to cover is part of the amount, and the gift's memo states how much it was. The donor's name is used only when a new constituent is created, and their mailing address is kept only when DonorOS has none for them or their household: nothing a donor types replaces what staff have on file.
+A payment that began on a giving page carries what the donor said there as `GivingDetails`: the page, the donor's name, a tribute, a mailing address, and a fee the donor chose to cover. The driver sends them with the payment in whatever way its gateway keeps a merchant's own values, and reads them back from the event. The gift, and a recurring plan with it, keeps the page. A tribute becomes the gift's tribute. A fee the donor chose to cover is part of the amount, and the gift's memo states how much it was. The donor's name is used only when a new constituent is created, and their mailing address is kept only when DonorOS has none for them or their household: nothing a donor types replaces what staff have on file.
 
-The payment method is the one the charge was made with. A hosted checkout or an invoice lists the methods it allowed, not the one the donor used, so the charge is read from the gateway unless every method allowed is recorded the same way. When the gateway has no charge to show, a checkout that cleared days later is taken for a bank debit and any other for a card, and a subscription charge keeps the method of its plan.
+The payment method is the one the payment was made with, as the driver reports it. A driver that cannot tell says so for a subscription charge, which then keeps the method of its plan.
+
+### Stripe's driver
+
+What is particular to Stripe, and is no rule for another gateway:
+
+- **One event for each payment.** A hosted checkout is recorded from its session, a subscription charge from its invoice, and any other payment from the payment itself. A subscription charge is stored under its invoice's identifier, which stays the same however many times the charge is tried.
+- **Refunds as a running total.** A refunded charge carries the total refunded so far, so a second partial refund reports the sum of both.
+- **Metadata.** The fund and campaign travel as `fund_id` and `campaign_id`. What a donor said on a giving page travels under DonorOS's own names: `giving_page_id`, `donor_first_name`, `donor_last_name`, `tribute_type`, `tribute_name`, the `address_*` fields, and `fee_covered_cents`.
+- **The payment method.** A hosted checkout or an invoice lists the methods it allowed, not the one the donor used, so the charge is read from Stripe unless every method allowed is recorded the same way. When Stripe has no charge to show, a checkout that cleared days later is taken for a bank debit and any other for a card.
 
 ## 7. Giving pages
 

@@ -224,6 +224,10 @@ $this->app->make(PaymentGatewayManager::class)->extend(
 
 The core registers Stripe the same way. The name is the gateway's `provider()`: it is stored with each gift and is the last segment of the gateway's webhook address, `/webhooks/{provider}`. `DONOROS_PAYMENT_GATEWAY` chooses which registered gateway the giving pages hand a donor to, and defaults to `stripe`.
 
+A name holds up to 32 lowercase letters, digits, and underscores, and starts with a letter. `legacy_import` is refused: a record's external references keep an imported record's earlier identifier under it, and a gateway's identifiers under the gateway's name.
+
+More than one gateway can be connected at once. Choosing another for the giving pages does not disconnect the one before it: its webhooks are still received, so recurring gifts that began there and refunds of its gifts are still recorded. Settings shows the gateway in use and every other that is connected.
+
 Everything after the driver is the core's: the webhook is verified, recorded once, and applied through `RecordGiftAction` and `ReverseGiftAction`. A driver holds what is specific to its provider and nothing else.
 
 A driver answers a request it cannot verify with `App\Exceptions\InvalidWebhookException`, and a gateway that cannot be asked with `App\Exceptions\GatewayUnavailableException`, whose message is safe to show. Both are part of this seam.
@@ -360,3 +364,4 @@ Changes made to the design after it was implemented. The sections above describe
 | 2026-12-15 | An extension may declare the DonorOS it was built for. This leaves the deferred list. | An extension written against one version's seams should be refused in plain words by a version that does not have them. |
 | 2026-12-15 | A widget or a profile section that throws while it is drawn is replaced by a notice, and the rest of the page is drawn. | A page of the core should not fail for what an extension added to it. The first design left the page to fail. |
 | 2026-12-15 | Added `ConstituentSelect` to the seams. | Nearly every extension asks which donor a record is about. A picker of an extension's own would load every constituent, or search differently from the workspace. |
+| 2026-12-16 | A gateway cannot be registered as `legacy_import`. Settings shows every connected gateway, and the manager names no driver. | Imported records keep their earlier identifiers under that name, in the table that holds a gateway's. An organization that moves to another gateway still receives recurring gifts from the one it left. |
