@@ -84,7 +84,9 @@ These are not style. A change that breaks one will not be merged.
 
 ## Building an extension
 
-Anything that is not for nearly every nonprofit is an extension: a Composer package beside the core. [RFC 002](docs/rfcs/002-extensions.md) is the design, and `extensions/webhooks` is a complete example to copy from.
+Anything that is not for nearly every nonprofit is an extension: a package in a directory of its own, beside the core. [Building an extension](docs/building-extensions.md) is the guide, [RFC 002](docs/rfcs/002-extensions.md) is the design, and `extensions/webhooks` is a complete example to read.
+
+Start one with `php artisan make:extension <slug>`, which writes a working extension and its tests into `extensions/<slug>`. Check it with `php artisan donoros:extension:check <slug>`.
 
 An extension:
 
@@ -92,10 +94,12 @@ An extension:
 - does nothing until its slug is listed in `DONOROS_ENABLED_EXTENSIONS`
 - keeps its data in tables named `ext_<slug>_*`, and never writes to or alters a core table
 - changes a core record only by calling the action in `App\Actions` that the workspace calls
-- builds on the public seams and nothing else: domain events, the panel hooks, payment gateway drivers, the abilities, and the page concerns RFC 002 lists
+- builds on the public seams and nothing else. The guide lists them, and the check enforces the list
 - tests both that it works when enabled and that it does nothing when it is not
 
-An official extension lives in `extensions/<slug>`, with its tests in `extensions/<slug>/tests`. They run with the suite on both databases. Keep the test that records every statement the extension runs and fails on a write outside its own tables.
+An extension keeps its tests in `extensions/<slug>/tests`. They run with the suite on both databases, with the extension enabled. Keep the test that records every statement the extension runs and fails on a write outside its own tables.
+
+An official extension is also required in the root `composer.json`, and is held to the same check as any other. An extension written for one organization stays out of this repository: it is found by its directory, and needs no change here.
 
 A change to a seam itself starts with an amendment to RFC 002. A seam is not renamed or removed within a major version.
 

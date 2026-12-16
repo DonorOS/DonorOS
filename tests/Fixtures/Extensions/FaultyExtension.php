@@ -7,6 +7,7 @@ namespace Tests\Fixtures\Extensions;
 use App\Contracts\Extensions\ContributesToConstituentProfile;
 use App\Contracts\Extensions\ContributesToHome;
 use App\Contracts\Extensions\DonorOSExtension;
+use App\Contracts\Extensions\ProvidesDemoData;
 use App\Models\Constituent;
 use Filament\Contracts\Plugin;
 use RuntimeException;
@@ -14,13 +15,13 @@ use RuntimeException;
 /**
  * An extension that throws wherever the workspace asks it for something.
  */
-final class FaultyExtension implements ContributesToConstituentProfile, ContributesToHome, DonorOSExtension
+final class FaultyExtension implements ContributesToConstituentProfile, ContributesToHome, DonorOSExtension, ProvidesDemoData
 {
     /**
      * @param  list<string>  $throwsIn  The hooks that throw, by method name.
      */
     public function __construct(
-        private readonly array $throwsIn = ['settingsUrl', 'filamentPlugin', 'homeWidgets', 'profileSections', 'profileActions'],
+        private readonly array $throwsIn = ['settingsUrl', 'filamentPlugin', 'homeWidgets', 'profileSections', 'profileActions', 'seedDemoData'],
     ) {}
 
     public function slug(): string
@@ -76,6 +77,11 @@ final class FaultyExtension implements ContributesToConstituentProfile, Contribu
         $this->throwIn(__FUNCTION__);
 
         return [];
+    }
+
+    public function seedDemoData(): void
+    {
+        $this->throwIn(__FUNCTION__);
     }
 
     private function throwIn(string $hook): void

@@ -1,0 +1,294 @@
+# Building an extension
+
+An extension adds something to DonorOS that not every nonprofit needs: event tickets, a volunteer roster, an export for your accounting system, a link to a service you already use. It lives in a directory of its own, keeps its data in tables of its own, and changes no file that DonorOS ships. An upgrade of DonorOS therefore never conflicts with it.
+
+This guide is for whoever builds one: a developer, a volunteer who writes code, or an AI assistant working for you. [RFC 002](rfcs/002-extensions.md) is the design behind it, and `extensions/webhooks` is a complete extension to read.
+
+## Quick start
+
+You need a working copy of DonorOS. [CONTRIBUTING.md](../CONTRIBUTING.md) covers the setup.
+
+```sh
+php artisan make:extension event_tickets --name="Event Tickets"
+```
+
+This writes `extensions/event_tickets`: a small extension that already works, with a settings page, one table, and its tests. The slug, `event_tickets` here, names the directory and begins the name of every table. It is lowercase letters, digits, and underscores, and at most 24 characters.
+
+Turn it on by adding the slug to `DONOROS_ENABLED_EXTENSIONS` in `.env`, create its table, and open Settings, then Extensions:
+
+```sh
+php artisan migrate
+```
+
+Check your work as you go, and before you call a change complete:
+
+```sh
+php artisan donoros:extension:check event_tickets
+vendor/bin/pest extensions/event_tickets/tests
+```
+
+The first reads the extension's files and reports each rule it finds broken. The second runs its tests with the extension enabled.
+
+## What is in the directory
+
+| Path | What it is |
+| --- | --- |
+| `composer.json` | The package: its namespace, its service provider, and the DonorOS it was built for |
+| `src/<Name>Extension.php` | The slug, name, version, and description that DonorOS lists |
+| `src/<Name>ServiceProvider.php` | Where views, routes, listeners, commands, and schedules are added |
+| `src/<Name>Plugin.php` | The pages and resources added to the workspace |
+| `src/Filament/Pages` | The settings page |
+| `src/Actions`, `src/Models` | A sample action and record, to replace with your own |
+| `database/migrations` | The extension's tables |
+| `resources/views` | Blade views |
+| `tests` | Its tests |
+| `AGENTS.md` | The rules in short, for whoever works here next |
+
+An extension does nothing until it is enabled. Its provider's `registerExtension()` and `bootExtension()` run only then, so a disabled extension adds no route, listener, command, or schedule. Its migrations load either way, so that turning it on later is a change of configuration and nothing else.
+
+## The rules
+
+These protect the ledger and every organization's financial history. They are not negotiable.
+
+1. **Write to no core table.** Never insert, update, or delete a row in a table your extension did not create, through a model or through SQL. Never add a column, an index, a constraint, or a trigger to one.
+2. **Change a core record through its action.** To record a gift, reverse one, or update a constituent, call the action in `App\Actions` that the workspace calls.
+3. **Prefix your tables.** Every table is named `ext_<slug>_*`.
+4. **Do not bind the core.** A foreign key to a core table cascades or sets null.
+5. **Keep money in integer cents**, beside its ISO 4217 currency code. Never a float.
+6. **Hold no card or bank account number, and no secret in the database.**
+7. **Build on the public seams only.** They are listed at [the end of this guide](#everything-an-extension-may-use). Anything else under `App\` is internal and may change in any release.
+
+## Reading
+
+Read core records through the models in `App\Models`. Their columns are the schema in [RFC 001](rfcs/001-domain-schema.md).
+
+A figure that follows a giving rule comes from a read service, so that your totals agree with the workspace's. Revenue is posted hard credit, reversals net out, and soft credit is recognition that is never added to revenue. The services already know this:
+
+| Service | What it answers |
+| --- | --- |
+| `App\Services\Giving\GivingSummaryService` | A constituent's or a household's giving: hard credit, soft credit, tax-deductible total, first and last gift |
+| `App\Services\Giving\RevenueService` | Revenue for a period, in total, by fund, and by campaign |
+| `App\Services\Giving\DonorRetentionService` | Donors kept, gained, and lost between two periods |
+| `App\Services\Giving\LybuntService` | Donors who gave in one period and not the next |
+| `App\Services\Giving\RecurringGivingService` | Monthly sustainers and what they give |
+| `App\Services\Giving\PledgeBalanceService` | What remains of a pledge |
+| `App\Services\Organization\OrganizationSettingsService` | The organization's name, currency, and fiscal year |
+| `App\Services\Money\MoneyService` | Parsing and formatting an amount in integer cents |
+| `App\Services\Search\LiteralSearchService` | A `LIKE` condition that matches text as it was typed |
+
+```php
+$year = app(OrganizationSettingsService::class)->fiscalYear();
+
+// Keyed by currency, in integer cents.
+$revenue = app(RevenueService::class)->total($year);
+```
+
+"This year" in DonorOS means the fiscal year. Take it from `OrganizationSettingsService`, not from the calendar.
+
+## Changing a core record
+
+Call the action the workspace calls. It applies every rule, writes in one transaction, and raises the events other extensions hear.
+
+```php
+use App\Actions\Gifts\Data\DesignationData;
+use App\Actions\Gifts\Data\GiftData;
+use App\Actions\Gifts\RecordGiftAction;
+use App\Enums\PaymentMethod;
+
+$gift = app(RecordGiftAction::class)->handle(new GiftData(
+    donor: $constituent,
+    giftDate: '2026-12-15',
+    amountCents: 5_000,
+    paymentMethod: PaymentMethod::Check,
+    designations: [new DesignationData($fund)],
+));
+```
+
+An action that is refused throws `App\Exceptions\InvariantViolationException`, with a message that is safe to show. A posted gift is never edited or deleted: a correction is a reversal or an adjustment, each through its own action.
+
+The actions are the workspace's own write path, and change as the workspace does. A minor version may add an argument with a default. It does not remove an action without a note in the changelog.
+
+## Reacting to what happens
+
+A core action raises a domain event once its work is committed. Listen in `bootExtension()`:
+
+```php
+Event::listen(GiftPosted::class, ThankTicketBuyer::class);
+```
+
+| Event | Name | Raised when |
+| --- | --- | --- |
+| `GiftPosted` | `gift.posted` | A gift enters the ledger, alone or with its batch |
+| `GiftReversed` | `gift.reversed` | A refund, a returned payment, or a correction is recorded |
+| `GiftAdjusted` | `gift.adjusted` | A posted gift is corrected by a reversal and a replacement |
+| `BatchClosed` | `batch.closed` | A batch is closed for posting |
+| `BatchPosted` | `batch.posted` | A batch and its gifts are posted |
+| `ReceiptIssued` | `receipt.issued` | A receipt or statement is issued |
+| `ReceiptVoided` | `receipt.voided` | A receipt is voided |
+| `ConstituentCreated` | `constituent.created` | A person or organization is added |
+| `ConstituentUpdated` | `constituent.updated` | A constituent's own details are saved |
+| `ConstituentMerged` | `constituent.merged` | A duplicate is merged into the record that is kept |
+| `RecurringPlanCreated` | `recurring_plan.created` | A recurring plan begins with its first payment |
+| `RecurringPlanPaymentFailed` | `recurring_plan.payment_failed` | A payment on a recurring plan fails |
+| `RecurringPlanCanceled` | `recurring_plan.canceled` | A recurring plan is canceled |
+| `McpInvocationRecorded` | `mcp.invocation_recorded` | An AI connection reads or drafts something |
+
+What to expect of them:
+
+- **Nothing is raised for work that was rolled back.** An event means the change is in the database.
+- **Every ledger entry raises exactly one of `GiftPosted` or `GiftReversed`**, however it arrived: by hand, in a batch, from a gateway, or from an import. Those two are a complete feed of the ledger.
+- **An event carries ids and plain values**: amounts in cents, a currency, dates, a status. It carries no model, name, or contact detail. Load what you need by id.
+- **A listener cannot stop the core.** An exception it throws is reported and goes no further. Do anything slower than a quick write on the queue.
+- **An import raises one event for each record.** A listener that sends something out should expect thousands at once.
+- **Follow `ConstituentMerged`** if you keep rows by constituent, and move them to the record that is kept.
+
+## Adding to the workspace
+
+The workspace is one Filament panel. An extension builds its screens from Filament's components, which need no build step.
+
+| To add | Do this |
+| --- | --- |
+| A settings page | Give a page a slug under `settings/extensions/<slug>`, and use `HasSettingsSubNavigation` and `RequiresAbility`. Return its address from `settingsUrl()`. `make:extension` writes one |
+| A destination in the sidebar | Register a page or resource in your plugin, and set its navigation group to `App\Filament\Pages\Extensions::NAVIGATION_GROUP`. It is listed under Extensions, below the core's seven destinations |
+| A widget on Home | Implement `App\Contracts\Extensions\ContributesToHome` on your extension class and return the widgets' class names. Each decides who sees it with `canView()` |
+| A card on a constituent's profile | Implement `App\Contracts\Extensions\ContributesToConstituentProfile` and return a `ProfileSection` for each. The section's Livewire component is mounted with `constituentId` |
+| An action on a constituent's profile | Return it from `profileActions()`. Name it `ext_<slug>_<action>`, and say who may use it with `authorize()` |
+
+Keep pages thin: a page takes input, calls an action, and shows the result. Wrap the call in `ReportsInvariantViolations::attempt()`, so that a refused rule is shown and the form stays open.
+
+**Who may see it.** Gate what you add with the abilities in `App\Enums\Ability`, wherever it can be reached: `RequiresAbility` on a page, `authorize()` on an action, and a policy for a resource. A button that is hidden must also be refused when it is called. An extension does not add roles.
+
+**How it looks.** Use the workspace's tokens (`ink`, `ink-soft`, `ink-muted`, `canvas`, `hairline`) and its `dos-*` utilities, not individual shades, and check each screen in light and in dark mode. Use `tabular-nums` wherever figures are compared.
+
+**Money on a screen.** Take an amount with `App\Filament\Forms\MoneyInput`, which hands your action integer cents. Show one with `App\Filament\Tables\MoneyColumn`, `App\Filament\Infolists\MoneyEntry`, or `MoneyService::format()`.
+
+**A page for the public**, such as a registration form, is a plain Blade view in the `x-public.layout` component. Put its routes in the `throttle:public-pages` group, add `throttle:public-forms` to a form, and make it work without JavaScript.
+
+## Your own tables
+
+Create them in migrations under `database/migrations`, each named `ext_<slug>_*`:
+
+```php
+Schema::create('ext_event_tickets_orders', function (Blueprint $table) {
+    $table->id()->generatedAs();
+    $table->foreignId('constituent_id')->constrained('constituents')->cascadeOnDelete();
+    $table->integer('amount_cents');
+    $table->char('currency', 3);
+    $table->timestampsTz();
+});
+```
+
+Write to them only through actions of your own in `src/Actions`. An action checks its rule first, runs in one transaction, and throws `InvariantViolationException` when the rule is broken.
+
+## Settings and secrets
+
+Read a setting from the environment through a config file of your own, merged in `registerExtension()`:
+
+```php
+$this->mergeConfigFrom(__DIR__.'/../config/event-tickets.php', 'event-tickets');
+```
+
+With Docker Compose, put the variables in a file named `.env.extensions` beside `.env`. The stack passes it to every container when it is there, so no file that DonorOS ships is changed. Never store a key or a password in the database, and never log one.
+
+## Payment gateways
+
+A gateway is an extension that implements `App\Contracts\Payments\PaymentGateway` and registers itself by name:
+
+```php
+app(PaymentGatewayManager::class)->extend('my_gateway', fn (): PaymentGateway => new MyGateway(/* ... */));
+```
+
+The driver holds everything specific to its provider, and turns the provider's events into the notifications in `App\Contracts\Payments\Data`. It never stores a card or bank account number, and never records a gift itself: the core does that when the driver reports a payment. A webhook whose signature fails throws `App\Exceptions\InvalidWebhookException`, and a gateway that cannot be reached throws `App\Exceptions\GatewayUnavailableException`.
+
+## On a public demo
+
+A public demo is open to strangers, so nothing typed there may reach another server. An extension that sends anything out asks `App\Contracts\Extensions\PublicDemo` first, and on a demo records what it would have sent without sending it. One with sample records of its own implements `App\Contracts\Extensions\ProvidesDemoData`.
+
+## Testing
+
+Tests live in `extensions/<slug>/tests` and are written with Pest. They run with DonorOS's own suite, on SQLite and on PostgreSQL 16, with the extension enabled. No file outside the directory is changed to make that so.
+
+- **Keep `tests/GuardrailsTest.php`.** Its first test records every statement the extension runs and fails on a write to a table without its prefix. Add each new thing the extension does inside `expectWritesOnlyTo()`.
+- **Test the disabled state** with `Tests\Fixtures\Extensions\BootsWithExtensionsDisabled`, as `tests/DisabledTest.php` does.
+- **Reach no network.** Fake every outbound request with `Http::fake()`.
+- **Cover every change in behavior**, and each role that may and may not use what you add.
+
+A factory user is an admin. Use the `role()`, `finance()`, and `viewer()` states for anyone else.
+
+## The check
+
+```sh
+php artisan donoros:extension:check <slug>
+```
+
+It reads the files and runs none of them. It reports:
+
+- a class from DonorOS that is not a public seam, in PHP or in a Blade view
+- a table that is created, altered, or dropped without the extension's prefix
+- a foreign key that would stop the core from removing a row
+- a statement that writes to a core table
+- a PHP file without `declare(strict_types=1)`
+- a package file that cannot be loaded, or an extension the application could not start
+- a missing test, or no test that uses `expectWritesOnlyTo()`
+
+Without a slug it checks every extension. `--json` prints the findings for a tool to read. DonorOS's own suite runs the same check over every directory under `extensions/`, so an official extension and yours are held to one standard.
+
+## Installing it
+
+An extension is found in one of two ways, and behaves the same either way.
+
+- **By its directory.** A directory under `extensions/` is found when DonorOS starts. This is the way for an extension you write for yourself. With Docker Compose, `docker compose up -d --build` builds it into the image.
+- **By Composer.** An extension that needs a library of its own is installed with Composer, which installs what it requires.
+
+Say which DonorOS it was built for in its `composer.json`. It then runs on that version and every later one of the same major version, which is as far as the seams are promised to hold:
+
+```json
+"extra": { "donoros": { "requires": "1.2" } }
+```
+
+An extension that throws while it starts, or while the workspace asks it for a page, a widget, a section, or an action, is reported and set aside, and the rest of DonorOS carries on. Settings, under Extensions, names it with the reason. What an extension draws is its own: a widget that throws while it renders fails the page it is on.
+
+## What the guardrails are
+
+Three things hold an extension to the rules: the check, its tests, and on PostgreSQL the ledger's own triggers and constraints, which refuse a change to a posted gift whoever attempts it.
+
+None of these is a sandbox. An extension is code that an organization has chosen to run, with DonorOS's own access to its data. The guardrails make the right way the easy one and make a mistake visible. They do not make an extension from a stranger safe to install. Read one before you turn it on.
+
+## Working with an AI assistant
+
+`make:extension` writes an `AGENTS.md` into the extension's directory. It tells an assistant to stay inside that directory, states the rules above in short, and names the two commands to run before a change is complete. Start the assistant in the extension's directory, or point it at that file, and ask for the feature in your own words.
+
+If the assistant says a change needs an edit outside the directory, it has found a missing seam. Open an issue so that the seam can be added for everyone. Do not edit the core to get past it: the next upgrade would undo the edit or conflict with it.
+
+## Everything an extension may use
+
+These are the public seams. A seam is not renamed or removed within a major version of DonorOS. The same list is kept in code, and the check enforces it.
+
+| From DonorOS | What it is for |
+| --- | --- |
+| `App\Contracts` | The contracts an extension implements: `DonorOSExtension`, the panel hooks, the payment gateway and its data, the demo contracts, and `DomainEvent` |
+| `App\Events` | The domain events |
+| `App\Services\Giving` | The read services for giving, and the values they return |
+| `App\Models` | The core's records, to read |
+| `App\Actions` | The core's actions and their data, to change a core record |
+| `App\Enums` | The core's fixed sets of values |
+| `App\Enums\Ability` | What a role may do |
+| `App\Enums\DomainEventType` | The events by name |
+| `App\Exceptions\InvariantViolationException` | A rule that was broken, with a message safe to show |
+| `App\Exceptions\InvalidWebhookException` | A gateway's webhook that failed its signature |
+| `App\Exceptions\GatewayUnavailableException` | A gateway that could not be asked |
+| `App\Providers\ExtensionServiceProvider` | The provider an extension extends |
+| `App\Services\Extensions\ExtensionRegistry` | What is installed and what is enabled |
+| `App\Services\Payments\PaymentGatewayManager` | Where a gateway driver is registered |
+| `App\Services\Organization\OrganizationSettingsService` | The organization's name, currency, and fiscal year |
+| `App\Services\Money\MoneyService` | Parsing and formatting money |
+| `App\Services\Search\LiteralSearchService` | Searching for text as it was typed |
+| `App\Filament\Concerns\RequiresAbility` | Opens a page only to those with an ability |
+| `App\Filament\Concerns\ReportsInvariantViolations` | Shows a refused rule and keeps the form open |
+| `App\Filament\Concerns\HasSettingsSubNavigation` | Keeps the Settings tabs above a settings page |
+| `App\Filament\Pages\Extensions` | The address of Settings → Extensions, its breadcrumbs, and the sidebar group |
+| `App\Filament\Forms\MoneyInput` | Takes an amount as integer cents |
+| `App\Filament\Tables\MoneyColumn` | Shows an amount in a table |
+| `App\Filament\Infolists\MoneyEntry` | Shows an amount in a record's details |
+
+A change to a seam starts with an amendment to RFC 002. If you need something that is not here, open an issue and say what you are building.

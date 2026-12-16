@@ -151,6 +151,20 @@ it('shows a profile without an extension that throws, and with the others\' sect
     Exceptions::assertReported(fn (ExtensionFailedException $exception): bool => $exception->slug === 'faulty');
 })->with(['profileSections', 'profileActions']);
 
+it('seeds the demo nonprofit without an extension that cannot make its sample data', function () {
+    Exceptions::fake();
+    app(ExtensionRegistry::class)->register(new FaultyExtension(['seedDemoData']));
+    config(['donoros.extensions.enabled' => ['faulty', 'webhooks']]);
+
+    seedDemoNonprofit();
+
+    expect(Constituent::query()->count())->toBeGreaterThan(100)
+        ->and(app(ExtensionProblems::class)->failures())->toBe(['faulty' => 'RuntimeException: The raffle drum is empty.'])
+        ->and(app(ExtensionRegistry::class)->isEnabled('webhooks'))->toBeTrue();
+
+    Exceptions::assertReported(fn (ExtensionFailedException $exception): bool => $exception->slug === 'faulty');
+});
+
 it('names the extension in Settings, with what went wrong', function () {
     Exceptions::fake();
     app(ExtensionRegistry::class)->register(new FaultyExtension);

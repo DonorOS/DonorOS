@@ -386,12 +386,16 @@ class DemoNonprofitSeeder extends Seeder
      * What each enabled extension adds of its own. It is asked once the
      * core's sample data is committed and its events have been raised, so
      * that an extension which listens to them starts with a short history.
+     * One that cannot make its sample data is set aside, and the demo is
+     * seeded without it.
      */
     private function seedExtensions(): void
     {
-        foreach ($this->extensions->implementing(ProvidesDemoData::class) as $extension) {
+        $this->extensions->gather(ProvidesDemoData::class, function (ProvidesDemoData $extension): bool {
             $extension->seedDemoData();
-        }
+
+            return true;
+        });
     }
 
     private function seedFunds(): void

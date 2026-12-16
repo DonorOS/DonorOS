@@ -4,6 +4,28 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+
+#### Extensions
+
+- An extension is found by its directory under `extensions/`, with no entry in the root `composer.json`, so an organization builds a feature of its own without changing a file DonorOS ships.
+- `php artisan make:extension <slug>`, which starts a working extension: its class and provider, a settings page, a sample action, record, and migration, its tests, and an `AGENTS.md` that states the rules for whoever works on it next, an AI assistant included.
+- `php artisan donoros:extension:check`, which reads an extension's files and reports each rule it finds broken: a class that is not a public seam, a table without the extension's prefix, a foreign key that would bind a core table, a write to a core table, and a missing test. The suite runs it over every extension.
+- [Building an extension](docs/building-extensions.md), a guide to the seams, the rules, and the tests.
+- The read services for giving, the money form parts, and the public page layout as public seams, and a record of every seam's public surface that fails the suite when one is renamed or removed.
+- `extra.donoros.requires` in an extension's `composer.json`, for the DonorOS it was built for. One built for another major version, or a later release, is listed in Settings with the reason and is not run.
+- An optional `.env.extensions` file, which the Compose stack passes to every container, for the settings of an extension of your own.
+- An Extensions group in the sidebar, below the core's destinations, for a destination an extension adds.
+
+### Changed
+
+- An extension's own tests run with the extension enabled, wherever it is installed from. `phpunit.xml` no longer has to name it.
+- Settings, under Extensions, states the version of DonorOS that is running.
+
+### Fixed
+
+- An extension that throws while it starts, or while the workspace asks it for a page, widget, section, or action, no longer takes every page down with it. It is reported, set aside, and named in Settings with the reason, and the rest of DonorOS carries on.
+
 ## [1.1.0] - 2026-12-14
 
 ### Added

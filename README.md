@@ -83,9 +83,15 @@ Each request is recorded, with anything a person typed kept only as its kind and
 
 ## Extensions
 
-The core covers what nearly every nonprofit needs. Work that only some need is added as an extension: a Composer package that keeps its data in tables of its own and builds on a small set of public seams. [RFC 002](docs/rfcs/002-extensions.md) describes the model and the rules that protect the ledger.
+The core covers what nearly every nonprofit needs. Work that only some need is added as an extension: a package in a directory of its own that keeps its data in tables of its own and builds on a small set of public seams. It changes no file that DonorOS ships, so an upgrade never conflicts with it. [Building an extension](docs/building-extensions.md) is the guide, and [RFC 002](docs/rfcs/002-extensions.md) describes the model and the rules that protect the ledger.
 
-An extension is installed with DonorOS and does nothing until its slug is listed in `DONOROS_ENABLED_EXTENSIONS`. Settings, under Extensions, shows what is installed and what is turned on. The Docker image carries every official extension, so turning one on is a change to `.env` and a restart.
+```sh
+php artisan make:extension event_tickets
+```
+
+That starts a working extension in `extensions/event_tickets`, with its tests and the rules for whoever builds on it, an AI assistant included. `php artisan donoros:extension:check` holds it to those rules.
+
+An extension does nothing until its slug is listed in `DONOROS_ENABLED_EXTENSIONS`. Settings, under Extensions, shows what is installed and what is turned on. One that fails is set aside, and the rest of DonorOS carries on. The Docker image carries every official extension, so turning one on is a change to `.env` and a restart.
 
 An extension builds on:
 

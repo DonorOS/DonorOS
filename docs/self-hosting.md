@@ -156,7 +156,7 @@ The first admits private and loopback addresses. The second admits `http://` add
 
 ### An extension of your own
 
-An extension that is not part of DonorOS, such as one written for your organization, is a directory under `extensions/` named for its slug. Put it there, add the slug to `DONOROS_ENABLED_EXTENSIONS`, and build again:
+An extension that is not part of DonorOS, such as one written for your organization, is a directory under `extensions/` named for its slug. [Building an extension](building-extensions.md) explains how one is written. Put it there, add the slug to `DONOROS_ENABLED_EXTENSIONS`, and build again:
 
 ```sh
 docker compose up -d --build
