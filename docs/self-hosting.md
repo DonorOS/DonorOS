@@ -327,7 +327,7 @@ To run a particular release in place of the latest code, check out its tag befor
 
 ### Before a large import
 
-An import of a few thousand rows needs no preparation. Before one of tens of thousands, or a migration from another system:
+An import of a few thousand rows needs no preparation. [Migrating to DonorOS](migrating.md) covers what an import brings over and how it is checked. Before one of tens of thousands of rows, or a migration from another system:
 
 1. **Make a backup.** Run `scripts/backup.sh`. An import adds records and removes none, and a posted gift is never deleted. The way back from an import that should not have been run is the backup made before it.
 2. **Decide what your extensions should hear.** An imported constituent or gift is recorded as any other is, so each one raises its event. Outbound Webhooks would send a request for every one of them. The import's page names the extensions that are listening before anything is imported. To keep one quiet, pause what it sends in its own settings, or take its slug out of `DONOROS_ENABLED_EXTENSIONS`, run `docker compose up -d`, and put it back when the import has finished.

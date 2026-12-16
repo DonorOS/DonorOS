@@ -20,7 +20,7 @@ Try it at [demo.donoros.org](https://demo.donoros.org). The demo holds sample da
 - **Batch entry that loses nothing.** Key a day's checks in one screen. Each row is saved as it is completed, and the batch is posted against the totals you expected.
 - **Tax receipts and year-end statements.** IRS-ready PDF receipts for single gifts and annual statements, issued in bulk, emailed or printed as each donor prefers, and kept exactly as they were issued.
 - **Online giving.** Public giving pages for one-time and monthly gifts, paid on Stripe's hosted checkout. Card and bank details never reach your server.
-- **Forgiving CSV import.** Bring constituents and past gifts in from a spreadsheet. Every row is checked before anything is changed, and rows with a problem come back with the reason.
+- **Forgiving import and migration.** Bring funds, campaigns, constituents, past gifts, and notes in from spreadsheets, or from the system you are leaving in one migration. Every row is checked before anything is changed, and rows with a problem come back with the reason.
 - **Campaigns, funds, and reports.** Designations, soft credits, pinned views for everyday questions, and CSV export.
 - **Bring your own AI.** Connect Claude, ChatGPT, or another AI app you already use through the built-in MCP server. It reads and drafts as each person, within their role, and never posts, receipts, or charges. DonorOS adds no charge for AI.
 - **Roles for a nonprofit team.** Admin, Development, Finance, and Viewer, each checked on every page and every action.
@@ -61,13 +61,17 @@ A user who has forgotten their password asks for a link from the sign-in page. D
 
 ## Importing data
 
-Settings, under Imports, brings in a CSV file of constituents or of past gifts. Import constituents first, so that each gift can find its donor by an ID from your previous records or by email address.
+Settings, under Imports, brings in CSV files of funds, campaigns, constituents, past gifts, and notes. Import them in that order, so that each gift can find its fund, its campaign, and its donor by an ID from your previous records.
 
 1. Upload the file. DonorOS suggests a field for each column from its header and shows sample values. Change any suggestion, or ignore a column.
 2. DonorOS checks every row without changing a record, and shows how many are new, how many are already on file, and which rows have a problem and why.
 3. Choose what to do with rows already on file, and start the import. Rows with a problem are left out, and can be downloaded as a CSV file with the reason beside each row, to correct and upload again.
 
-Gifts can be marked as already acknowledged, so that past giving does not ask for receipts. Each import and what it did stays in the history.
+Gifts can be marked as already acknowledged, so that past giving does not ask for receipts. A gift split between funds comes in as one gift, and a refund as a reversal of its gift, so what is imported adds up to what the file held. Each import and what it did stays in the history.
+
+An extension can connect DonorOS to the system you are leaving. A migration then reads every kind of record from it, checks them together as one dry run, and imports them in order once you have seen what it would do.
+
+[Migrating to DonorOS](docs/migrating.md) covers both ways in, what is and is not brought over, and the fields an import reads.
 
 ## AI connections
 
