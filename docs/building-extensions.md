@@ -209,6 +209,8 @@ A gateway is an extension that implements `App\Contracts\Payments\PaymentGateway
 app(PaymentGatewayManager::class)->extend('my_gateway', fn (): PaymentGateway => new MyGateway(/* ... */));
 ```
 
+The name holds up to 32 lowercase letters, digits, and underscores. It is stored with every gift and ends the gateway's webhook address, `/webhooks/my_gateway`, so choose it once. `legacy_import` is taken.
+
 The driver holds everything specific to its provider, and turns the provider's events into the notifications in `App\Contracts\Payments\Data`. It never stores a card or bank account number, and never records a gift itself: the core does that when the driver reports a payment. A webhook whose signature fails throws `App\Exceptions\InvalidWebhookException`, and a gateway that cannot be reached throws `App\Exceptions\GatewayUnavailableException`.
 
 ## On a public demo

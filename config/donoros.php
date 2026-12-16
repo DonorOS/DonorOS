@@ -27,10 +27,11 @@ return [
 
     /*
      * The gateway the giving pages hand a donor to, by the name it is
-     * registered under. Stripe is the one the core provides.
+     * registered under. Stripe is the one the core provides, and the one
+     * used while the setting is unset or empty.
      */
     'payments' => [
-        'gateway' => env('DONOROS_PAYMENT_GATEWAY', 'stripe'),
+        'gateway' => env('DONOROS_PAYMENT_GATEWAY') ?: 'stripe',
     ],
 
     /*

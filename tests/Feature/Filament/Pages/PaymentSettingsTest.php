@@ -101,6 +101,58 @@ it('warns that another gateway has no signing secret without naming a Stripe set
         ->assertDontSee('STRIPE_');
 });
 
+it('shows the gateway that was left, beside the one in use, while it is still connected', function () {
+    connectStripe();
+    chooseNorthwind();
+
+    openPaymentSettings()
+        ->assertSee('A payment gateway takes each payment.')
+        ->assertSeeInOrder([
+            'Northwind Pay',
+            'The giving pages hand donors to this gateway.',
+            url('/webhooks/northwind'),
+            'Stripe',
+            'Still connected. Recurring gifts that began here, and refunds of its gifts, are recorded as they arrive.',
+            url('/webhooks/stripe'),
+        ])
+        ->assertSeeHtml('data-gateway="northwind"')
+        ->assertSeeHtml('data-gateway="stripe"');
+});
+
+it('says nothing of which gateway is in use while there is only one', function () {
+    connectStripe();
+
+    openPaymentSettings()
+        ->assertSee('Stripe takes the payment.')
+        ->assertDontSeeHtml('data-gateway-role')
+        ->assertDontSeeHtml('data-gateway="northwind"');
+});
+
+it('tests the connection of the gateway that was asked about', function () {
+    $stripe = connectStripe()->respond('GET /v1/balance', ['object' => 'balance']);
+    chooseNorthwind();
+
+    openPaymentSettings()
+        ->callAction('testConnection', arguments: ['provider' => 'northwind'])
+        ->assertNotified('The connection works');
+
+    expect($stripe->sent())->toBe([]);
+
+    openPaymentSettings()
+        ->callAction('testConnection', arguments: ['provider' => 'stripe'])
+        ->assertNotified('The connection works');
+
+    expect($stripe->sent())->toBe(['GET /v1/balance']);
+});
+
+it('answers not found when asked to test a gateway that is not registered', function () {
+    connectStripe();
+
+    openPaymentSettings()
+        ->call('mountAction', 'testConnection', ['provider' => 'paywell'])
+        ->assertNotFound();
+});
+
 it('tests the connection and says what Stripe answered', function (Closure $arrange, string $title, array $asked) {
     $stripe = $arrange();
 
@@ -150,6 +202,37 @@ it('lists recent webhook activity, newest first, with what each event came to', 
             'Recorded a $50.00 gift from Ada Lovelace to General Fund.',
             'Succeeded',
         ]);
+});
+
+it('names the gateway of each event once more than one is connected', function () {
+    connectStripe();
+    chooseNorthwind();
+    PaymentWebhookEvent::factory()->processed('Recorded a $25.00 monthly gift.')
+        ->create(['provider' => 'stripe', 'type' => 'invoice.paid', 'received_at' => '2026-12-10 09:00:00']);
+    PaymentWebhookEvent::factory()->processed('Recorded a $75.00 gift.')
+        ->create(['provider' => 'northwind', 'type' => 'payment.completed', 'received_at' => '2026-12-10 10:00:00']);
+
+    openPaymentSettings()
+        ->assertSeeInOrder(['Gateway', 'Event', 'Result'])
+        ->assertSeeInOrder(['Dec 10, 10:00 am', 'Northwind Pay', 'payment.completed', 'Dec 10, 9:00 am', 'Stripe', 'invoice.paid']);
+});
+
+it('names the gateway of an event from one that is no longer shown, as it was stored', function () {
+    connectStripe();
+    PaymentWebhookEvent::factory()->processed('Recorded a $40.00 gift.')->create(['provider' => 'paywell', 'type' => 'payment.completed']);
+
+    openPaymentSettings()
+        ->assertSeeHtml('data-event-gateway')
+        ->assertSeeInOrder(['Gateway', 'paywell', 'payment.completed']);
+});
+
+it('leaves the gateway out of the activity while every event is from the one in use', function () {
+    connectStripe();
+    PaymentWebhookEvent::factory()->processed()->create(['type' => 'invoice.paid']);
+
+    openPaymentSettings()
+        ->assertSee('invoice.paid')
+        ->assertDontSeeHtml('data-event-gateway');
 });
 
 it('shows only the latest events', function () {

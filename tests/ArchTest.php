@@ -46,3 +46,7 @@ arch('domain events are immutable and carry no behavior of their own')
 arch('actions and services do not depend on the interface')
     ->expect(['App\Actions', 'App\Services'])
     ->not->toUse(['Filament', 'Livewire']);
+
+arch('only the Stripe driver uses Stripe\'s library')
+    ->expect('Stripe')
+    ->toOnlyBeUsedIn('App\Services\Payments\StripePaymentGateway');

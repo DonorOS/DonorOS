@@ -8,6 +8,7 @@ use App\Models\Constituent;
 use App\Models\Fund;
 use App\Models\Gift;
 use App\Models\GivingPage;
+use App\Services\Imports\ImportMatcher;
 use App\Services\Payments\PaymentGatewayManager;
 use App\Services\Payments\StripePaymentGateway;
 use Illuminate\Testing\TestResponse;
@@ -86,6 +87,20 @@ it('says which gateway is missing when the one chosen is not registered', functi
 
     expect(fn () => app(PaymentGateway::class))
         ->toThrow(InvalidArgumentException::class, 'No payment gateway is registered as [paywell]. Check DONOROS_PAYMENT_GATEWAY.');
+});
+
+it('says that no gateway is chosen when the setting holds none', function (mixed $setting) {
+    config(['donoros.payments.gateway' => $setting]);
+
+    expect(fn () => app(PaymentGateway::class))
+        ->toThrow(InvalidArgumentException::class, 'No payment gateway is chosen. Set DONOROS_PAYMENT_GATEWAY to the name of one.');
+})->with(['nothing' => [null], 'an empty name' => ['']]);
+
+it('refuses the name that imported records keep their earlier identifiers under', function () {
+    expect(fn () => app(PaymentGatewayManager::class)->extend(ImportMatcher::SOURCE, fn (): PaymentGateway => new FakeGateway(ImportMatcher::SOURCE)))
+        ->toThrow(InvalidArgumentException::class, '[legacy_import] is the name imported records keep their earlier identifiers under.');
+
+    expect(app(PaymentGatewayManager::class)->providers())->not->toContain(ImportMatcher::SOURCE);
 });
 
 it('refuses a name that could not end a webhook address', function (string $name) {

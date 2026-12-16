@@ -19,11 +19,19 @@ use LogicException;
  * A driver is registered with `extend()`. The core registers Stripe that
  * way, and an extension registers its own the same way. The name is the
  * gateway's `provider()`: it is stored with each gift and ends the
- * gateway's webhook address.
+ * gateway's webhook address. This class names no driver: which one the
+ * giving pages use is a setting.
  */
 #[Singleton]
 final class PaymentGatewayManager
 {
+    /**
+     * Names no gateway can take, because a record's external references
+     * already keep something else under them: `legacy_import` is where an
+     * imported record keeps the identifier it had before.
+     */
+    private const array RESERVED = ['legacy_import'];
+
     /**
      * @var array<string, Closure(Container): PaymentGateway>
      */
@@ -47,6 +55,12 @@ final class PaymentGatewayManager
         if (preg_match('/^[a-z][a-z0-9_]{0,31}$/', $provider) !== 1) {
             throw new InvalidArgumentException(
                 "A gateway's name holds up to 32 lowercase letters, digits, and underscores, and starts with a letter. [{$provider}] does not.",
+            );
+        }
+
+        if (in_array($provider, self::RESERVED, true)) {
+            throw new InvalidArgumentException(
+                "[{$provider}] is the name imported records keep their earlier identifiers under. Register the gateway under another.",
             );
         }
 
@@ -88,12 +102,15 @@ final class PaymentGatewayManager
     /**
      * The gateway the giving pages hand a donor to.
      *
-     * @throws InvalidArgumentException When the configured gateway is not registered.
+     * @throws InvalidArgumentException When no gateway is chosen, or the one chosen is not registered.
      */
     public function default(): PaymentGateway
     {
         $provider = $this->config->get('donoros.payments.gateway');
-        $provider = is_string($provider) && $provider !== '' ? $provider : StripePaymentGateway::PROVIDER;
+
+        if (! is_string($provider) || $provider === '') {
+            throw new InvalidArgumentException('No payment gateway is chosen. Set DONOROS_PAYMENT_GATEWAY to the name of one.');
+        }
 
         return $this->find($provider)
             ?? throw new InvalidArgumentException("No payment gateway is registered as [{$provider}]. Check DONOROS_PAYMENT_GATEWAY.");

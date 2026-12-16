@@ -24,6 +24,7 @@ use App\Models\OrganizationSetting;
 use App\Models\PaymentWebhookEvent;
 use App\Services\Organization\OrganizationSettingsService;
 use App\Services\Payments\PaymentActivityService;
+use App\Services\Payments\PaymentGatewayManager;
 use App\Services\Receipts\ReceiptRenderService;
 use BackedEnum;
 use Carbon\CarbonImmutable;
@@ -211,14 +212,20 @@ final class Settings extends Page
     }
 
     /**
-     * Ask the gateway whether its credentials work, and say what it answered.
+     * Ask a gateway whether its credentials work, and say what it answered:
+     * the one named, or the one the giving pages use.
      */
     public function testConnectionAction(): Action
     {
         return Action::make('testConnection')
             ->label('Test connection')
             ->color('gray')
-            ->action(function (PaymentGateway $gateway): void {
+            ->action(function (array $arguments, PaymentGatewayManager $gateways): void {
+                $provider = $arguments['provider'] ?? null;
+                $gateway = is_string($provider) ? $gateways->find($provider) : $gateways->default();
+
+                abort_if($gateway === null, 404);
+
                 $check = $gateway->testConnection();
 
                 Notification::make()
@@ -324,10 +331,15 @@ final class Settings extends Page
     {
         $payments = app(PaymentActivityService::class);
 
+        $gateways = $payments->gateways();
+        $events = $payments->recent();
+
         return [
-            'gateway' => $payments->status(),
-            'events' => $payments->recent(),
+            'gateways' => $gateways,
+            'events' => $events,
             'failedEvents' => $payments->failedCount(),
+            'gatewayLabels' => $payments->labels(),
+            'namesGateways' => $payments->spansGateways($gateways, $events),
         ];
     }
 

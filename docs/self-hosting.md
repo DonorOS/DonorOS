@@ -135,6 +135,12 @@ Settings then shows whether Stripe is connected in test or live mode, the endpoi
 
 If donors may add the processing fee to a gift, set `STRIPE_FEE_BASIS_POINTS` and `STRIPE_FEE_FIXED_CENTS` to your Stripe rate. The defaults, 290 and 30, are 2.9% and 30 cents.
 
+### More than one gateway
+
+An extension can add another gateway. `DONOROS_PAYMENT_GATEWAY` names the one the giving pages hand a donor to, and is `stripe` unless you set it.
+
+A gateway you have moved away from keeps working for as long as its keys stay set and its webhook endpoint stays in place. Recurring gifts that began there are still recorded as they are charged, and so are refunds of its gifts. Settings lists the gateway in use first and every other connected gateway under it, each with its own endpoint, and the activity names the gateway each event came from. Remove a gateway's keys only once nothing recurring is left on it.
+
 ## 5. Extensions
 
 The image carries every official extension. One does nothing until its slug is listed in `DONOROS_ENABLED_EXTENSIONS`, separated from the others by commas. To turn on Outbound Webhooks:

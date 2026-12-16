@@ -28,8 +28,14 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 - An optional `.env.extensions` file, which the Compose stack passes to every container, for the settings of an extension of your own.
 - An Extensions group in the sidebar, below the core's destinations, for a destination an extension adds.
 
+#### Payment gateways
+
+- Settings lists every connected payment gateway, the one the giving pages use first, each with its own webhook endpoint and connection test. The webhook activity names the gateway an event came from once more than one is involved. An organization that moves to another gateway still receives the recurring gifts that began on the one it left.
+
 ### Changed
 
+- A payment gateway cannot be registered under the name `legacy_import`, which imported records keep their earlier identifiers under.
+- An empty `DONOROS_PAYMENT_GATEWAY` means Stripe, as an unset one does.
 - An extension's own tests run with the extension enabled, wherever it is installed from. `phpunit.xml` no longer has to name it.
 - Settings, under Extensions, states the version of DonorOS that is running.
 - The sample data of the demo nonprofit holds an example of everything Data Health finds: two pairs of likely duplicates, a couple who share an email address and are not a pair, a person with half a name, one with no way to be reached, and a monthly donor marked deceased whose gift still runs. No two of its records share a phone number by chance.
