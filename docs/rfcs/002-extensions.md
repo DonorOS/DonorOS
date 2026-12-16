@@ -78,9 +78,11 @@ An extension is code that the core did not write. If one throws while it is regi
 
 An extension that cannot start fails again on every request, so its failure is reported at most once a minute.
 
-What an extension draws is its own. A widget or a profile section that throws while it renders fails the page it is on, as any component would.
+What an extension adds to a page of the core is drawn apart from that page. A widget on Home or a section on a constituent's profile that throws while it is mounted or drawn is reported, at most once a minute as above, and a short notice stands in its place. The extension is not set aside for it: what failed is one part of one page, and may be down to a single record. Each part is drawn on its own, so the rest of the page is shown, the extension's other parts and every other extension's included. This holds when the page is first shown and when the part loads or refreshes by itself afterward. The notice names the extension, and gives the reason only where the application is being debugged.
 
-This protects the workspace from an extension that cannot start. It is not a sandbox: an enabled extension runs with the application's own access. See [What the guardrails are](#what-the-guardrails-are).
+What a person does inside a part is not drawing: an action that throws there fails as it would in any component. So does a page of the extension's own.
+
+This protects the workspace from an extension that cannot start, or cannot draw what it adds. It is not a sandbox: an enabled extension runs with the application's own access. See [What the guardrails are](#what-the-guardrails-are).
 
 ### Enablement
 
@@ -181,6 +183,8 @@ An extension builds its screens from Filament's components, which need no build 
 The page concerns in `App\Filament\Concerns` are part of this seam: `RequiresAbility`, `ReportsInvariantViolations`, and `HasSettingsSubNavigation`. So is `App\Filament\Pages\Extensions`, for the address of Settings → Extensions (`getUrl()`), the breadcrumbs that lead to a page beneath it (`breadcrumbsTo()`), and the name of the sidebar group (`NAVIGATION_GROUP`). An extension reports a broken rule as the core does, by throwing `App\Exceptions\InvariantViolationException` from an action of its own.
 
 Money on an extension's screens is taken and shown with the core's own parts, which are seams: `App\Filament\Forms\MoneyInput`, `App\Filament\Tables\MoneyColumn`, and `App\Filament\Infolists\MoneyEntry`.
+
+A constituent is chosen with `App\Filament\Forms\ConstituentSelect`, the workspace's own picker, which is a seam. It searches by name or email as a person types and offers only constituents in use, so it never loads the whole list. `only()` keeps it to individuals or to organizations, and `excluding()` leaves the named constituents out.
 
 An extension that serves a page to the public, such as a registration form, renders it in the `x-public.layout` component, puts its routes in the `throttle:public-pages` group, and adds `throttle:public-forms` to a form. The page works without JavaScript, as the core's public pages do.
 
@@ -354,3 +358,5 @@ Changes made to the design after it was implemented. The sections above describe
 | 2026-12-15 | Added the read services, the money form parts, and the public page layout to the seams, and said how `App\Actions` may be used. | An extension that worked out giving totals from the models could disagree with the workspace. The actions were required by guardrail 2 and listed nowhere. |
 | 2026-12-15 | An extension that throws while starting is reported and set aside, and the core carries on. | One extension's mistake took every page of the workspace down with it. |
 | 2026-12-15 | An extension may declare the DonorOS it was built for. This leaves the deferred list. | An extension written against one version's seams should be refused in plain words by a version that does not have them. |
+| 2026-12-15 | A widget or a profile section that throws while it is drawn is replaced by a notice, and the rest of the page is drawn. | A page of the core should not fail for what an extension added to it. The first design left the page to fail. |
+| 2026-12-15 | Added `ConstituentSelect` to the seams. | Nearly every extension asks which donor a record is about. A picker of an extension's own would load every constituent, or search differently from the workspace. |
