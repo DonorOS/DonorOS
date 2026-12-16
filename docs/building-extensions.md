@@ -190,6 +190,15 @@ Read a setting from the environment through a config file of your own, merged in
 $this->mergeConfigFrom(__DIR__.'/../config/event-tickets.php', 'event-tickets');
 ```
 
+Begin the name of each variable with `EXT_` and the slug in capitals, as in `EXT_EVENT_TICKETS_API_KEY`. A name of that form cannot be taken for a setting of DonorOS, or collide with another extension's:
+
+```php
+// extensions/event_tickets/config/event-tickets.php
+return [
+    'api_key' => env('EXT_EVENT_TICKETS_API_KEY'),
+];
+```
+
 With Docker Compose, put the variables in a file named `.env.extensions` beside `.env`. The stack passes it to every container when it is there, so no file that DonorOS ships is changed. Never store a key or a password in the database, and never log one.
 
 ## Payment gateways
@@ -239,8 +248,14 @@ Without a slug it checks every extension. `--json` prints the findings for a too
 
 An extension is found in one of two ways, and behaves the same either way.
 
-- **By its directory.** A directory under `extensions/` is found when DonorOS starts. This is the way for an extension you write for yourself. With Docker Compose, `docker compose up -d --build` builds it into the image.
+- **By its directory.** A directory under `extensions/` is found when DonorOS starts. This is the way for an extension you write for yourself.
 - **By Composer.** An extension that needs a library of its own is installed with Composer, which installs what it requires.
+
+With Docker Compose, an extension is part of the image, and a container does not see a file that changed on the server afterward. Build the image again when you add an extension and after every change to one:
+
+```sh
+docker compose up -d --build
+```
 
 Say which DonorOS it was built for in its `composer.json`. It then runs on that version and every later one of the same major version, which is as far as the seams are promised to hold:
 

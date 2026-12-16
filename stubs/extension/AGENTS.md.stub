@@ -27,7 +27,7 @@ Only the public seams: the contracts in `App\Contracts`, the events in `App\Even
 
 - Begin every PHP file with `declare(strict_types=1);`. Make classes `final`.
 - Money is an integer number of cents beside its ISO 4217 currency code, never a float. Take an amount with `App\Filament\Forms\MoneyInput`. Show one with `MoneyColumn`, `MoneyEntry`, or `MoneyService::format()`.
-- Never store, log, or send a card or bank account number. Read a secret from the environment through a config file of the extension's own, never from the database.
+- Never store, log, or send a card or bank account number. Read a secret from the environment through a config file of the extension's own, never from the database. Begin the name of each environment variable with `EXT_` and the slug in capitals.
 - A domain event carries ids and plain values. Load what is needed by id.
 - Pages stay thin: they take input, call an action, and show the result. A settings page has a slug under `settings/extensions/{{ slug }}`, uses `HasSettingsSubNavigation`, and checks an ability with `RequiresAbility`. A page that adds a destination to the sidebar sets its navigation group to `App\Filament\Pages\Extensions::NAVIGATION_GROUP`.
 - Every screen works in light and in dark mode. Use the `ink`, `ink-soft`, `ink-muted`, `canvas`, and `hairline` tokens and the `dos-*` utilities, not individual shades.
