@@ -80,7 +80,7 @@ final class DuplicateConstituentService
             ->groupBy('kind', 'key')
             ->havingRaw('count(*) between 2 and ?', [self::CROWD]);
 
-        $contactOnly = [MatchKeyKind::Email->value, MatchKeyKind::Phone->value];
+        $sharedAtHome = [MatchKeyKind::Email->value, MatchKeyKind::Phone->value, MatchKeyKind::Phonetic->value];
         $likelyKinds = array_map(fn (MatchKeyKind $kind): string => $kind->value, DuplicateConfidence::likelyKinds());
 
         return DB::table('constituent_match_keys as a')
@@ -97,9 +97,9 @@ final class DuplicateConstituentService
                 ->on('second.type', '=', 'first.type'))
             ->whereNull('first.archived_at')
             ->whereNull('second.archived_at')
-            // Members of one household often share an email address or a phone number.
+            // Members of one household often share an email address, a phone number, or a surname and a first initial.
             ->where(fn (QueryBuilder $query) => $query
-                ->whereNotIn('a.kind', $contactOnly)
+                ->whereNotIn('a.kind', $sharedAtHome)
                 ->orWhereNull('first.household_id')
                 ->orWhereNull('second.household_id')
                 ->orWhereColumn('first.household_id', '<>', 'second.household_id'))

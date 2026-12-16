@@ -334,9 +334,9 @@ Two constituents in use are a pair to review when they are of the same type, sha
 | Confidence | The pair shares |
 | --- | --- |
 | Likely | An `email_name`, `phone_name`, or `name_street` key |
-| Possible | A `name_postal` or `phonetic` key, or an `email` or `phone` key between constituents who do not belong to one household |
+| Possible | A `name_postal` key, or a `phonetic`, `email`, or `phone` key between constituents who do not belong to one household |
 
-A pair that shares keys of both kinds is likely. Members of a household often share an email address or a phone number, and are not paired for that alone. A key that more than twenty constituents share, such as an office's main number, says nothing about any two of them and is left out.
+A pair that shares keys of both kinds is likely. Members of a household often share an email address or a phone number, and a parent and a child often share a surname and a first initial. None of these alone makes two of them a pair. A key that more than twenty constituents share, such as an office's main number, says nothing about any two of them and is left out.
 
 Nothing is merged without a person. A pair is shown side by side, and a person either merges it through `MergeConstituentsAction` or records that the two are different, which is a row in `duplicate_dismissals`. Merging removes or archives one of the two, and an archived constituent is never paired.
 

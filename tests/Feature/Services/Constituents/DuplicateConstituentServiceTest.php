@@ -114,6 +114,12 @@ it('does not pair two records', function (Closure $records) {
 
         return [$elena, $marco];
     }],
+    'who share a surname and a first initial within one household' => [function () {
+        $miriam = personOnFile('Miriam', 'Calloway', postalCode: '97477');
+        $mei = personOnFile('Mei', 'Calloway', attributes: ['household_id' => $miriam->household_id, 'household_role' => 'child']);
+
+        return [$miriam, $mei];
+    }],
     'when one is a person and the other an organization' => [function () {
         $person = personOnFile('Riverbend', 'Hardware', email: 'office@riverbend.example');
         $organization = Constituent::factory()->organization()->create(['organization_name' => 'Riverbend Hardware']);

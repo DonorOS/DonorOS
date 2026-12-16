@@ -30,7 +30,7 @@ enum DuplicateConfidence: string implements HasLabel
     {
         return match ($this) {
             self::Likely => 'The same name with the same email address, phone number, or street address.',
-            self::Possible => 'The same or a similar name in one postal code, or an email address or phone number shared between households.',
+            self::Possible => 'The same name in one postal code, or a similar name there, an email address, or a phone number shared between households.',
         };
     }
 
