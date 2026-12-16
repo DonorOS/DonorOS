@@ -198,7 +198,7 @@ final class MatchKeyService
             $postal = $this->postalKey($address->postal_code);
             $street = $this->streetKey($address->line1);
 
-            $keys[] = [MatchKeyKind::NamePostal, $postal === null ? null : "{$name}|{$postal}"];
+            $keys[] = [MatchKeyKind::NamePostal, $postal === null ? null : $this->namePostalKey($name, $postal)];
             $keys[] = [MatchKeyKind::NameStreet, $street === null ? null : "{$name}|{$street}"];
             $keys[] = [MatchKeyKind::Phonetic, $constituent->isIndividual()
                 ? $this->phoneticKey($constituent->first_name, $constituent->last_name, $address->postal_code)
@@ -212,12 +212,21 @@ final class MatchKeyService
                 continue;
             }
 
-            $key = mb_strlen($key) > self::KEY_LENGTH ? 'sha256:'.hash('sha256', $key) : $key;
+            $key = $this->stored($key);
 
             $unique["{$kind->value}\n{$key}"] = ['kind' => $kind, 'key' => $key];
         }
 
         return array_values($unique);
+    }
+
+    /**
+     * The key a name comes to with a postal code, as `NamePostal` keeps
+     * it, from what `nameKey()` and `postalKey()` gave.
+     */
+    public function namePostalKey(string $name, string $postal): string
+    {
+        return $this->stored("{$name}|{$postal}");
     }
 
     /**
@@ -347,6 +356,15 @@ final class MatchKeyService
     /**
      * A value in lower case with only its letters and digits.
      */
+    /**
+     * A key as the table holds it: as it is, or as its hash when it is
+     * longer than the column.
+     */
+    private function stored(string $key): string
+    {
+        return mb_strlen($key) > self::KEY_LENGTH ? 'sha256:'.hash('sha256', $key) : $key;
+    }
+
     private function compact(string $value): string
     {
         return (string) preg_replace('/[^\p{L}\p{N}]+/u', '', mb_strtolower($value));

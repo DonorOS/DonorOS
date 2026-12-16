@@ -298,6 +298,16 @@ it('checks a long file a slice at a time, and still knows the rows before', func
         "Donor ID,Gift ID,Amount,Date\nC-1001,G-1,25,3/1/2024\nC-1001,G-2,50,3/2/2024\nC-1001,G-1,75,3/3/2024\n",
         ['issue', 'Gift ID "G-1" is also on row 2 of this file. Each gift needs an ID of its own.'],
     ],
+    'a fund named twice' => [
+        ImportType::Funds,
+        "Fund Name\nBuilding\nCamp\nBUILDING\n",
+        ['match', 'The same as row 2 of this file.'],
+    ],
+    'a campaign that is part of one on an earlier row' => [
+        ImportType::Campaigns,
+        "Campaign,Part Of\nAnnual Fund,\nGala,\nSpring Appeal,annual fund\n",
+        ['new', null],
+    ],
 ]);
 
 it('imports a long file a slice at a time, each job queueing the next', function () {

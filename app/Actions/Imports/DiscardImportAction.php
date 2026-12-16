@@ -7,6 +7,7 @@ namespace App\Actions\Imports;
 use App\Enums\ImportRunStatus;
 use App\Exceptions\InvariantViolationException;
 use App\Models\ImportRun;
+use App\Services\Imports\ImportRowKeys;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -15,6 +16,10 @@ use Illuminate\Support\Facades\DB;
  */
 final class DiscardImportAction
 {
+    public function __construct(
+        private readonly ImportRowKeys $keys,
+    ) {}
+
     /**
      * @throws InvariantViolationException
      */
@@ -32,6 +37,7 @@ final class DiscardImportAction
             }
 
             $run->rows()->delete();
+            $this->keys->forget($run);
             $run->forceFill(['status' => ImportRunStatus::Canceled, 'finished_at' => now()])->save();
 
             return $run;

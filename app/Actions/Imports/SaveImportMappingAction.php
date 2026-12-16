@@ -10,6 +10,7 @@ use App\Exceptions\InvariantViolationException;
 use App\Jobs\CheckImportRun;
 use App\Models\ImportRun;
 use App\Services\Imports\ImportFieldCatalog;
+use App\Services\Imports\ImportRowKeys;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -20,6 +21,7 @@ final class SaveImportMappingAction
 {
     public function __construct(
         private readonly ImportFieldCatalog $catalog,
+        private readonly ImportRowKeys $keys,
     ) {}
 
     /**
@@ -42,14 +44,17 @@ final class SaveImportMappingAction
             }
 
             $run->rows()->update([
-                'status' => 'pending', 'message' => null, 'parsed' => null,
+                'status' => 'pending', 'message' => null, 'parsed' => null, 'source_id' => null,
                 'constituent_id' => null, 'gift_id' => null, 'fund_id' => null, 'campaign_id' => null,
             ]);
+
+            $this->keys->forget($run);
 
             $run->forceFill([
                 'mapping' => $mapping,
                 'options' => $options->toArray(),
                 'status' => ImportRunStatus::Checking,
+                'row_cursor' => 0,
                 'new_count' => 0,
                 'match_count' => 0,
                 'issue_count' => 0,

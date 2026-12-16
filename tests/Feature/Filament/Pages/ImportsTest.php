@@ -369,6 +369,26 @@ it('says how many gifts come in as already acknowledged', function () {
         ->and(Gift::query()->unacknowledged()->pluck('amount_cents')->all())->toBe([30000]);
 });
 
+it('says which extensions will hear of each record before an import starts', function () {
+    $donor = Constituent::factory()->create();
+    ExternalReference::factory()->create(['referenceable_type' => 'constituent', 'referenceable_id' => $donor->id, 'source' => 'legacy_import', 'external_id' => 'C-1001']);
+
+    // Outbound Webhooks is enabled for the suite, and listens for every event.
+    $gifts = checkImport(ImportType::Gifts, "Donor ID,Amount,Date\nC-1001,25,3/1/2024\nC-1001,50,3/2/2024\nC-9999,75,3/3/2024\n", by: $this->admin);
+
+    importPage($gifts, $this->admin)
+        ->assertSeeHtml('data-import-listeners')
+        ->assertSee('Outbound Webhooks acts on every gift that is recorded')
+        ->assertSee('of up to 2 gifts, one at a time');
+
+    // A fund raises no event, so there is nothing to say.
+    $funds = checkImport(ImportType::Funds, "Fund Name\nBuilding Fund\n", by: $this->admin);
+
+    importPage($funds, $this->admin)
+        ->assertSee('Ready to import')
+        ->assertDontSeeHtml('data-import-listeners');
+});
+
 it('shows an import under way, and lets one that stopped be continued', function () {
     Queue::fake();
     $run = checkImport(ImportType::Constituents, DONORS_CSV, by: $this->admin);

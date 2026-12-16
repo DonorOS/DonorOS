@@ -9,6 +9,7 @@ use App\Models\ImportRunRow;
 use App\Services\Imports\Data\RowFinding;
 use App\Services\Imports\FundAndCampaignMatcher;
 use App\Services\Imports\FundRowInterpreter;
+use App\Services\Imports\ImportRowKeys;
 
 /**
  * Checks one row of a fund import: whether it can be read, and whether it
@@ -19,13 +20,13 @@ final class FundRowCheck
     public function __construct(
         private readonly FundRowInterpreter $interpreter,
         private readonly FundAndCampaignMatcher $matcher,
+        private readonly ImportRowKeys $rows,
     ) {}
 
     /**
      * @param  array<string, string>  $fields  The row's value for each matched field.
-     * @param  array<string, int>  $seen  The row each key was first seen on, added to as rows pass.
      */
-    public function handle(ImportRun $run, ImportRunRow $row, array $fields, array &$seen): RowFinding
+    public function handle(ImportRun $run, ImportRunRow $row, array $fields): RowFinding
     {
         $parsed = $this->interpreter->interpret($fields);
 
@@ -34,12 +35,10 @@ final class FundRowCheck
         }
 
         $match = $this->matcher->fund($parsed->values, $run->reference_source);
-        $earlierRow = null;
+        $keys = $this->keys($parsed->values);
+        $earlierRow = $this->rows->earlierRow($run, $row->row_number, ...$keys);
 
-        foreach ($this->keys($parsed->values) as $key) {
-            $earlierRow ??= $seen[$key] ?? null;
-            $seen[$key] ??= $row->row_number;
-        }
+        $this->rows->remember($run, $row->row_number, ...$keys);
 
         return match (true) {
             $match !== null => RowFinding::onFile("Already on file as {$match->fund->name}, with the same {$match->by}.", $parsed->values, $match->fund),
@@ -55,7 +54,7 @@ final class FundRowCheck
      * @param  array<string, mixed>  $values
      * @return list<string>
      */
-    public function keys(array $values): array
+    private function keys(array $values): array
     {
         return array_values(array_filter([
             is_string($values['legacy_id'] ?? null) ? "id:{$values['legacy_id']}" : null,

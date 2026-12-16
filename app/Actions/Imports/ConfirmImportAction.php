@@ -9,6 +9,7 @@ use App\Enums\ImportRunStatus;
 use App\Exceptions\InvariantViolationException;
 use App\Jobs\ProcessImportRun;
 use App\Models\ImportRun;
+use App\Services\Imports\ImportRowCounts;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -18,6 +19,10 @@ use Illuminate\Support\Facades\DB;
  */
 final class ConfirmImportAction
 {
+    public function __construct(
+        private readonly ImportRowCounts $counts,
+    ) {}
+
     /**
      * @throws InvariantViolationException
      */
@@ -41,6 +46,7 @@ final class ConfirmImportAction
             $run->forceFill([
                 'duplicate_policy' => $policy,
                 'status' => ImportRunStatus::Importing,
+                'row_cursor' => 0,
                 'processed_count' => 0,
                 'started_at' => now(),
             ])->save();
@@ -55,7 +61,8 @@ final class ConfirmImportAction
 
     /**
      * Carry on with an import that stopped part of the way through. The
-     * rows it already imported are passed over.
+     * rows it already imported are passed over, and its counters go back
+     * to the rows before the place it is carried on from.
      *
      * @throws InvariantViolationException
      */
@@ -68,7 +75,12 @@ final class ConfirmImportAction
                 throw new InvariantViolationException('This import has not stopped.');
             }
 
-            $run->forceFill(['status' => ImportRunStatus::Importing, 'failure_reason' => null, 'finished_at' => null])->save();
+            $run->forceFill([
+                ...$this->counts->imported($run, throughRow: $run->row_cursor),
+                'status' => ImportRunStatus::Importing,
+                'failure_reason' => null,
+                'finished_at' => null,
+            ])->save();
 
             return $run;
         });

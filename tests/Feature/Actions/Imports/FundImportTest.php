@@ -39,7 +39,7 @@ it('checks a file and writes to nothing but the import', function () {
     expect($this->run->status)->toBe(ImportRunStatus::Ready)
         ->and($this->run->only(['row_count', 'new_count', 'match_count', 'issue_count']))
         ->toBe(['row_count' => 2, 'new_count' => 2, 'match_count' => 0, 'issue_count' => 0])
-        ->and(array_values(array_unique(array_diff($written, ['users']))))->toEqualCanonicalizing(['import_runs', 'import_run_rows'])
+        ->and(array_values(array_unique(array_diff($written, ['users']))))->toEqualCanonicalizing(['import_runs', 'import_run_rows', 'import_run_row_keys'])
         ->and(Fund::query()->count())->toBe(1);
 });
 

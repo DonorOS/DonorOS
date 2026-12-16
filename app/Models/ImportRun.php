@@ -35,6 +35,7 @@ use Illuminate\Support\Carbon;
  * @property array<string, mixed>|null $source_cursor Where the source said to carry on reading from.
  * @property Carbon|null $staged_at
  * @property int $row_count
+ * @property int $row_cursor The number of the last row the check, and then the import, has passed.
  * @property int $new_count
  * @property int $match_count
  * @property int $issue_count
@@ -76,6 +77,7 @@ class ImportRun extends Model
         'options' => '{}',
         'duplicate_policy' => 'skip',
         'row_count' => 0,
+        'row_cursor' => 0,
         'new_count' => 0,
         'match_count' => 0,
         'issue_count' => 0,
@@ -92,6 +94,18 @@ class ImportRun extends Model
     public function rows(): HasMany
     {
         return $this->hasMany(ImportRunRow::class);
+    }
+
+    /**
+     * The rows the check or the import has yet to pass, in order. They are
+     * read from where the run stands, so a slice costs the same wherever
+     * in the run it is.
+     *
+     * @return HasMany<ImportRunRow, $this>
+     */
+    public function rowsAhead(): HasMany
+    {
+        return $this->rows()->where('row_number', '>', $this->row_cursor)->orderBy('row_number');
     }
 
     /**

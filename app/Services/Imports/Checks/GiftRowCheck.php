@@ -10,6 +10,7 @@ use App\Services\Imports\Data\RowFinding;
 use App\Services\Imports\FundAndCampaignMatcher;
 use App\Services\Imports\GiftRowInterpreter;
 use App\Services\Imports\ImportMatcher;
+use App\Services\Imports\ImportRowKeys;
 use App\Services\Money\MoneyService;
 use App\Services\Organization\OrganizationSettingsService;
 
@@ -23,15 +24,15 @@ final class GiftRowCheck
         private readonly GiftRowInterpreter $interpreter,
         private readonly ImportMatcher $matcher,
         private readonly FundAndCampaignMatcher $designations,
+        private readonly ImportRowKeys $rows,
         private readonly MoneyService $money,
         private readonly OrganizationSettingsService $settings,
     ) {}
 
     /**
      * @param  array<string, string>  $fields  The row's value for each matched field.
-     * @param  array<string, int>  $seen  The row each key was first seen on, added to as rows pass.
      */
-    public function handle(ImportRun $run, ImportRunRow $row, array $fields, array &$seen): RowFinding
+    public function handle(ImportRun $run, ImportRunRow $row, array $fields): RowFinding
     {
         $parsed = $this->interpreter->interpret($fields, $run);
         $values = $parsed->values;
@@ -53,17 +54,17 @@ final class GiftRowCheck
             return RowFinding::issue($missing, $values, $donor);
         }
 
-        foreach ($this->keys($values) as $key) {
-            $earlierRow = $seen[$key] ?? null;
-            $seen[$key] ??= $row->row_number;
+        $keys = $this->keys($values);
+        $earlierRow = $this->rows->earlierRow($run, $row->row_number, ...$keys);
 
-            if ($earlierRow !== null) {
-                return RowFinding::issue(
-                    "Gift ID \"{$values['legacy_gift_id']}\" is also on row {$earlierRow} of this file. Each gift needs an ID of its own.",
-                    $values,
-                    $donor,
-                );
-            }
+        $this->rows->remember($run, $row->row_number, ...$keys);
+
+        if ($earlierRow !== null) {
+            return RowFinding::issue(
+                "Gift ID \"{$values['legacy_gift_id']}\" is also on row {$earlierRow} of this file. Each gift needs an ID of its own.",
+                $values,
+                $donor,
+            );
         }
 
         $match = $this->matcher->gift($donor, $values, $source);
@@ -90,7 +91,7 @@ final class GiftRowCheck
      * @param  array<string, mixed>  $values
      * @return list<string>
      */
-    public function keys(array $values): array
+    private function keys(array $values): array
     {
         return is_string($values['legacy_gift_id'] ?? null) ? ["gift:{$values['legacy_gift_id']}"] : [];
     }

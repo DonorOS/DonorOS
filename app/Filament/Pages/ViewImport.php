@@ -30,6 +30,7 @@ use App\Models\ImportRun;
 use App\Models\ImportRunRow;
 use App\Services\Export\CsvExportService;
 use App\Services\Imports\ImportFieldCatalog;
+use App\Services\Imports\ImportNoticeService;
 use App\Services\Imports\ImportRunService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Radio;
@@ -395,6 +396,7 @@ final class ViewImport extends Page implements HasTable
             'noun' => $run->type->noun(2),
             'figures' => $this->figures($run),
             'acknowledgedCount' => $run->status === ImportRunStatus::Ready ? $imports->acknowledgedCount($run) : 0,
+            'listeners' => $run->status === ImportRunStatus::Ready ? app(ImportNoticeService::class)->forRun($run) : null,
             'hasChoice' => count(DuplicatePolicy::for($run->type)) > 1,
             'hasRows' => in_array($run->status, [ImportRunStatus::Ready, ImportRunStatus::Importing, ImportRunStatus::Finished, ImportRunStatus::Failed], true),
         ];

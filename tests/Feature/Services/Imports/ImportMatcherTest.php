@@ -6,6 +6,7 @@ use App\Enums\ConstituentType;
 use App\Models\Constituent;
 use App\Models\Household;
 use App\Services\Imports\ImportMatcher;
+use Illuminate\Support\Facades\Event;
 
 /*
  * A legacy ID belongs to the system it came from. The matcher looks for it
@@ -104,3 +105,42 @@ it('does not take a gift for one its source numbers apart', function (array $row
     'an ID from another source: the same gift, as far as anyone can tell' => [['legacy_gift_id' => 'G-2'], ImportMatcher::SOURCE, true],
     'no ID at all' => [[], NORTHWIND, true],
 ]);
+
+it('finds a person by name and postal code without reading the others of the surname', function (int $relatives) {
+    organizationReadyForReceipts();
+    $ada = personOnFile('Ada', 'Lovelace', postalCode: '97477-1234');
+
+    foreach (range(1, $relatives) as $number) {
+        personOnFile("Relative{$number}", 'Lovelace', postalCode: '97477');
+    }
+
+    buildMatchKeys();
+
+    $read = 0;
+    Event::listen('eloquent.retrieved: '.Constituent::class, function () use (&$read): void {
+        $read++;
+    });
+
+    $match = app(ImportMatcher::class)->constituent(
+        ['type' => ConstituentType::Individual->value, 'legacy_id' => null, 'first_name' => 'ADA', 'last_name' => 'lovelace', 'email' => null, 'address' => ['postal_code' => '97477']],
+        ImportMatcher::SOURCE,
+    );
+
+    expect($match?->constituent->id)->toBe($ada->id)
+        ->and($match?->by)->toBe('name and postal code')
+        ->and($read)->toBe(1);
+})->with([3, 30]);
+
+it('takes the earliest of two people with one name in one postal code', function () {
+    organizationReadyForReceipts();
+    $first = personOnFile('Ada', 'Lovelace', postalCode: '97477');
+    personOnFile('Ada', 'Lovelace', postalCode: '97477');
+    buildMatchKeys();
+
+    $match = app(ImportMatcher::class)->constituent(
+        ['type' => ConstituentType::Individual->value, 'legacy_id' => null, 'first_name' => 'Ada', 'last_name' => 'Lovelace', 'email' => null, 'address' => ['postal_code' => '97477']],
+        ImportMatcher::SOURCE,
+    );
+
+    expect($match?->constituent->id)->toBe($first->id);
+});

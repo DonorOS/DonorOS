@@ -51,6 +51,15 @@ final class ImportFieldCatalog
     }
 
     /**
+     * The field that holds a record's own identifier in the system it
+     * comes from.
+     */
+    public function legacyIdField(ImportType $type): string
+    {
+        return $type === ImportType::Gifts ? 'legacy_gift_id' : 'legacy_id';
+    }
+
+    /**
      * The fields to choose from, by key.
      *
      * @return array<string, string>

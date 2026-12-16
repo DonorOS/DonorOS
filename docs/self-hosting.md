@@ -325,6 +325,18 @@ If `docker compose ps -a` shows that `migrate` did not exit with code 0, the new
 
 To run a particular release in place of the latest code, check out its tag before building, such as `git checkout v1.0.0`.
 
+### Before a large import
+
+An import of a few thousand rows needs no preparation. Before one of tens of thousands, or a migration from another system:
+
+1. **Make a backup.** Run `scripts/backup.sh`. An import adds records and removes none, and a posted gift is never deleted. The way back from an import that should not have been run is the backup made before it.
+2. **Decide what your extensions should hear.** An imported constituent or gift is recorded as any other is, so each one raises its event. Outbound Webhooks would send a request for every one of them. The import's page names the extensions that are listening before anything is imported. To keep one quiet, pause what it sends in its own settings, or take its slug out of `DONOROS_ENABLED_EXTENSIONS`, run `docker compose up -d`, and put it back when the import has finished.
+3. **Leave the worker running.** The check and the import are done by `worker` in short jobs, each of which queues the next. Closing the browser changes nothing. If the worker is restarted part of the way through, the run shows as stopped within a few minutes, and carrying it on picks up at the row it had reached. No row is imported twice.
+4. **Give it time.** Each row is saved under the same rules as a record entered by hand, in a transaction of its own. A row late in a long import takes as long as the first, so the time an import takes grows in step with its rows.
+5. **Look at Data Health afterwards.** An import creates the records it is given. Two that look like one person are listed under likely duplicates, for a person to merge or to set aside.
+
+An uploaded file holds up to 10 MB and 50,000 rows. Split a larger export into several files, in any order within one kind of record.
+
 ## 8. Recovery and troubleshooting
 
 ### No admin can sign in

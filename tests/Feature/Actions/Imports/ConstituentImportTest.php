@@ -12,7 +12,9 @@ use App\Models\Constituent;
 use App\Models\EmailAddress;
 use App\Models\ExternalReference;
 use App\Models\Household;
+use App\Models\OrganizationSetting;
 use App\Models\PhoneNumber;
+use App\Services\Organization\OrganizationSettingsService;
 
 /*
  * A file of constituents, from the upload to the records it makes. The
@@ -158,13 +160,45 @@ it('finds the constituent a row describes', function (Closure $onFile, string $r
     ],
     'by name and postal code' => [
         function () {
-            $ada = Constituent::factory()->create(['first_name' => 'Ada', 'last_name' => 'Lovelace']);
-            Address::factory()->primary()->create(['household_id' => $ada->household_id, 'postal_code' => '97477-1234']);
+            $ada = personOnFile('Ada', 'Lovelace', postalCode: '97477-1234');
+            buildMatchKeys();
 
             return $ada;
         },
         ',Ada,Lovelace,,,12 Analytical Way,97477',
         'Already on file as Ada Lovelace, with the same name and postal code.',
+    ],
+    'by name and postal code, however the name is set down' => [
+        function () {
+            $ada = personOnFile('Mary-Anne', "O'Neil", postalCode: '97477');
+            buildMatchKeys();
+
+            return $ada;
+        },
+        ',maryanne,ONEIL,,,12 Analytical Way,97477-1234',
+        "Already on file as Mary-Anne O'Neil, with the same name and postal code.",
+    ],
+    'by name and postal code, before every record has its match keys' => [
+        function () {
+            $ada = personOnFile('Ada', 'Lovelace', postalCode: '97477-1234');
+            OrganizationSetting::query()->update(['match_keys_built_at' => null]);
+            app(OrganizationSettingsService::class)->forget();
+
+            return $ada;
+        },
+        ',Ada,Lovelace,,,12 Analytical Way,97477',
+        'Already on file as Ada Lovelace, with the same name and postal code.',
+    ],
+    'not an organization of a person\'s name in the same postal code' => [
+        function () {
+            $organization = Constituent::factory()->organization()->create(['organization_name' => 'Ada Lovelace']);
+            Address::factory()->ownedBy($organization)->primary()->create(['postal_code' => '97477']);
+            buildMatchKeys();
+
+            return $organization;
+        },
+        ',Ada,Lovelace,,,12 Analytical Way,97477',
+        null,
     ],
     'not by a name alone' => [
         fn () => Constituent::factory()->create(['first_name' => 'Ada', 'last_name' => 'Lovelace']),

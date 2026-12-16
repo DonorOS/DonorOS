@@ -171,6 +171,19 @@
                                 </p>
                             @endif
 
+                            @if ($listeners !== null)
+                                @php($several = count($listeners->extensions) > 1)
+                                <div class="border-warning-500 flex flex-col gap-1 border-l-4 py-1 pl-4" role="note" data-import-listeners>
+                                    <p class="text-ink font-medium">{{ \Illuminate\Support\Arr::join($listeners->extensions, ', ', ' and ') }} {{ $several ? 'act' : 'acts' }} on every {{ $run->type->noun() }} that is recorded</p>
+                                    <p class="text-ink-soft">
+                                        An imported {{ $run->type->noun() }} is recorded as any other is, so this import tells {{ $several ? 'them' : 'it' }}
+                                        of up to {{ number_format($listeners->records) }} {{ $run->type->noun($listeners->records) }}, one at a time.
+                                        If {{ $several ? 'they' : 'it' }} should not act on records from the past,
+                                        turn {{ $several ? 'them' : 'it' }} off before you import, and on again afterwards.
+                                    </p>
+                                </div>
+                            @endif
+
                             @if ($run->issue_count > 0)
                                 <p class="text-ink-soft">
                                     {{ number_format($run->issue_count) }} {{ $run->issue_count === 1 ? 'row needs' : 'rows need' }} attention.

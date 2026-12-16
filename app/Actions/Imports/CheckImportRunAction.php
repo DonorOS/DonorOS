@@ -16,6 +16,9 @@ use App\Services\Imports\Checks\ConstituentRowCheck;
 use App\Services\Imports\Checks\FundRowCheck;
 use App\Services\Imports\Checks\GiftRowCheck;
 use App\Services\Imports\Data\RowFinding;
+use App\Services\Imports\ImportFieldCatalog;
+use App\Services\Imports\ImportRowCounts;
+use App\Services\Imports\ImportRowKeys;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -24,6 +27,11 @@ use Illuminate\Support\Facades\DB;
  * problem, which is written beside the row in plain words. The only tables
  * written are the import's own: no constituent, household, address, or
  * gift is touched.
+ *
+ * What is found for a row is saved with the keys the rows after it will
+ * look for, in one transaction and under a lock on the row. A row is
+ * therefore checked once, whether a job was lost and the check carried on
+ * or two workers took the run up at the same moment.
  */
 final class CheckImportRunAction
 {
@@ -37,16 +45,33 @@ final class CheckImportRunAction
 
     private const int PROGRESS_EVERY = 100;
 
+    /**
+     * The counter of the run that each finding adds to.
+     */
+    private const array COUNTERS = [
+        ImportRowStatus::New->value => 'new_count',
+        ImportRowStatus::Match->value => 'match_count',
+        ImportRowStatus::Issue->value => 'issue_count',
+    ];
+
     public function __construct(
         private readonly FundRowCheck $funds,
         private readonly CampaignRowCheck $campaigns,
         private readonly ConstituentRowCheck $constituents,
         private readonly GiftRowCheck $gifts,
+        private readonly ImportFieldCatalog $catalog,
+        private readonly ImportRowKeys $keys,
+        private readonly ImportRowCounts $counts,
     ) {}
 
     /**
      * Check the next rows of the run. It is ready when none are left, and
      * is still being checked when there are more to read.
+     *
+     * The rows are taken from where the run stands, and a row finds an
+     * earlier one through the keys kept for the run, so a slice does the
+     * same work wherever in the run it is. While the check goes on, the
+     * run's counters say what was found for the rows up to there.
      */
     public function handle(ImportRun $run, int $rows = self::SLICE_ROWS): ImportRun
     {
@@ -59,31 +84,25 @@ final class CheckImportRunAction
         $deadline = hrtime(true) + self::SLICE_SECONDS * 1_000_000_000;
         $columns = $run->columns();
         $width = count($run->headers);
-        $seen = $this->seen($run);
-        $before = $run->processed_count;
+        $legacyIdField = $this->catalog->legacyIdField($run->type);
+        $found = array_map(intval(...), $run->only(array_values(self::COUNTERS)));
         $checked = 0;
+        $lastRow = null;
 
-        $slice = $run->rows()
-            ->where('status', ImportRowStatus::Pending)
-            ->orderBy('row_number')
-            ->limit(max(1, $rows))
-            ->get();
+        foreach ($run->rowsAhead()->limit(max(1, $rows))->get() as $row) {
+            $status = $row->status === ImportRowStatus::Pending
+                ? $this->check($run, $row, $columns, $width, $legacyIdField)
+                : $row->status;
+            $counter = self::COUNTERS[$status->value] ?? null;
 
-        foreach ($slice as $row) {
-            $finding = $this->check($run, $row, $columns, $width, $seen);
+            if ($counter !== null) {
+                $found[$counter]++;
+            }
 
-            $row->forceFill([
-                'status' => $finding->status,
-                'message' => $finding->message,
-                'parsed' => $finding->values,
-                'constituent_id' => $finding->constituentId,
-                'gift_id' => $finding->giftId,
-                'fund_id' => $finding->fundId,
-                'campaign_id' => $finding->campaignId,
-            ])->save();
+            $lastRow = $row->row_number;
 
             if (++$checked % self::PROGRESS_EVERY === 0) {
-                $run->forceFill(['processed_count' => $before + $checked])->save();
+                $this->passed($run, $lastRow, $found);
             }
 
             if (hrtime(true) >= $deadline) {
@@ -91,22 +110,31 @@ final class CheckImportRunAction
             }
         }
 
-        return DB::transaction(function () use ($run): ImportRun {
+        return DB::transaction(function () use ($run, $lastRow, $found): ImportRun {
             $run = ImportRun::query()->whereKey($run->getKey())->lockForUpdate()->firstOrFail();
 
             if ($run->status !== ImportRunStatus::Checking) {
                 return $run;
             }
 
-            $counts = $this->counts($run);
+            if ($lastRow !== null && $lastRow > $run->row_cursor) {
+                $run->forceFill(['row_cursor' => $lastRow, ...$found, 'processed_count' => array_sum($found)]);
+            }
 
-            $run->forceFill([
-                ...$counts,
-                'processed_count' => $counts['new_count'] + $counts['match_count'] + $counts['issue_count'],
-                ...($run->rows()->where('status', ImportRowStatus::Pending)->doesntExist()
-                    ? ['status' => ImportRunStatus::Ready, 'checked_at' => now()]
-                    : []),
-            ])->save();
+            if ($run->rowsAhead()->doesntExist()) {
+                $found = $this->counts->found($run);
+
+                $this->keys->forget($run);
+
+                $run->forceFill([
+                    ...$found,
+                    'processed_count' => array_sum($found),
+                    'status' => ImportRunStatus::Ready,
+                    'checked_at' => now(),
+                ]);
+            }
+
+            $run->save();
 
             return $run;
         });
@@ -127,6 +155,11 @@ final class CheckImportRunAction
                     'failure_reason' => $reason,
                     ...($run->isFromSource() ? [] : ['status' => ImportRunStatus::Mapping]),
                 ])->save();
+
+                // A file's check begins again from its first row, and a source's is carried on.
+                if (! $run->isFromSource()) {
+                    $this->keys->forget($run);
+                }
             }
 
             return $run;
@@ -159,54 +192,59 @@ final class CheckImportRunAction
     }
 
     /**
-     * What the check has found so far, counted from the run's rows.
+     * Save how far the check has got and what it has found, unless another
+     * worker has taken the run further.
      *
-     * @return array{new_count: int, match_count: int, issue_count: int}
+     * @param  array<string, int>  $found
      */
-    private function counts(ImportRun $run): array
+    private function passed(ImportRun $run, int $rowNumber, array $found): void
     {
-        $byStatus = $run->rows()->toBase()
-            ->selectRaw('status, count(*) as total')
-            ->groupBy('status')
-            ->pluck('total', 'status');
-
-        return [
-            'new_count' => (int) ($byStatus[ImportRowStatus::New->value] ?? 0),
-            'match_count' => (int) ($byStatus[ImportRowStatus::Match->value] ?? 0),
-            'issue_count' => (int) ($byStatus[ImportRowStatus::Issue->value] ?? 0),
-        ];
+        ImportRun::query()
+            ->whereKey($run->getKey())
+            ->where('status', ImportRunStatus::Checking)
+            ->where('row_cursor', '<', $rowNumber)
+            ->update(['row_cursor' => $rowNumber, ...$found, 'processed_count' => array_sum($found)]);
     }
 
     /**
-     * The row each key was first seen on, among the rows already checked,
-     * so that a later slice still knows the rows before it.
+     * Check a row, and save what was found with the keys kept for the rows
+     * after it. A row that has been checked since the slice was read is
+     * passed over. Either way, what was found for the row comes back.
      *
-     * @return array<string, int>
+     * @param  array<string, int>  $columns
      */
-    private function seen(ImportRun $run): array
+    private function check(ImportRun $run, ImportRunRow $row, array $columns, int $width, string $legacyIdField): ImportRowStatus
     {
-        $seen = [];
+        return DB::transaction(function () use ($run, $row, $columns, $width, $legacyIdField): ImportRowStatus {
+            $read = $row->status;
+            $row = ImportRunRow::query()->whereKey($row->getKey())->lockForUpdate()->first();
 
-        $earlier = $run->rows()
-            ->whereIn('status', [ImportRowStatus::New, ImportRowStatus::Match])
-            ->lazyById(1_000, 'row_number');
-
-        $check = $this->checkFor($run->type);
-
-        foreach ($earlier as $row) {
-            foreach ($check->keys($row->parsed ?? []) as $key) {
-                $seen[$key] ??= $row->row_number;
+            if ($row === null || $row->status !== ImportRowStatus::Pending) {
+                return $row->status ?? $read;
             }
-        }
 
-        return $seen;
+            $finding = $this->finding($run, $row, $columns, $width);
+            $legacyId = $finding->values[$legacyIdField] ?? null;
+
+            $row->forceFill([
+                'status' => $finding->status,
+                'message' => $finding->message,
+                'parsed' => $finding->values,
+                'source_id' => is_string($legacyId) ? ImportRunRow::sourceId($legacyId) : null,
+                'constituent_id' => $finding->constituentId,
+                'gift_id' => $finding->giftId,
+                'fund_id' => $finding->fundId,
+                'campaign_id' => $finding->campaignId,
+            ])->save();
+
+            return $finding->status;
+        });
     }
 
     /**
      * @param  array<string, int>  $columns
-     * @param  array<string, int>  $seen  The row each key was first seen on, added to as rows pass.
      */
-    private function check(ImportRun $run, ImportRunRow $row, array $columns, int $width, array &$seen): RowFinding
+    private function finding(ImportRun $run, ImportRunRow $row, array $columns, int $width): RowFinding
     {
         $cells = $row->cells;
 
@@ -216,7 +254,7 @@ final class CheckImportRunAction
 
         $fields = array_map(fn (int $column): string => $cells[$column] ?? '', $columns);
 
-        return $this->checkFor($run->type)->handle($run, $row, $fields, $seen);
+        return $this->checkFor($run->type)->handle($run, $row, $fields);
     }
 
     /**

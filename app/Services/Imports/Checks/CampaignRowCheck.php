@@ -12,6 +12,7 @@ use App\Services\Imports\CampaignRowInterpreter;
 use App\Services\Imports\Data\CampaignMatch;
 use App\Services\Imports\Data\RowFinding;
 use App\Services\Imports\FundAndCampaignMatcher;
+use App\Services\Imports\ImportRowKeys;
 
 /**
  * Checks one row of a campaign import: whether it can be read, whether the
@@ -23,13 +24,13 @@ final class CampaignRowCheck
     public function __construct(
         private readonly CampaignRowInterpreter $interpreter,
         private readonly FundAndCampaignMatcher $matcher,
+        private readonly ImportRowKeys $rows,
     ) {}
 
     /**
      * @param  array<string, string>  $fields  The row's value for each matched field.
-     * @param  array<string, int>  $seen  The row each key was first seen on, added to as rows pass.
      */
-    public function handle(ImportRun $run, ImportRunRow $row, array $fields, array &$seen): RowFinding
+    public function handle(ImportRun $run, ImportRunRow $row, array $fields): RowFinding
     {
         $parsed = $this->interpreter->interpret($fields, $run);
         $values = $parsed->values;
@@ -44,14 +45,9 @@ final class CampaignRowCheck
             return RowFinding::issue($match, $values);
         }
 
-        $missingParent = $this->missingParent($values, $run->reference_source, $seen);
-
-        // The campaign it is part of is looked for before this row is remembered, so that none is found to be part of itself.
-        $earlierRow = null;
-
-        foreach ($this->identity($values) as $key) {
-            $earlierRow ??= $seen[$key] ?? null;
-        }
+        // The campaign it is part of is looked for among the rows before this one, so that none is found to be part of itself.
+        $missingParent = $this->missingParent($run, $row, $values);
+        $earlierRow = $this->rows->earlierRow($run, $row->row_number, ...$this->identity($values));
 
         $finding = match (true) {
             $match instanceof CampaignMatch => RowFinding::onFile("Already on file as {$match->campaign->name}, with the same {$match->by}.", $values, $match->campaign),
@@ -62,9 +58,7 @@ final class CampaignRowCheck
 
         // A row that is left out is no campaign for a later row to be part of.
         if ($finding->status !== ImportRowStatus::Issue) {
-            foreach ($this->keys($values) as $key) {
-                $seen[$key] ??= $row->row_number;
-            }
+            $this->rows->remember($run, $row->row_number, ...$this->keys($values));
         }
 
         return $finding;
@@ -77,7 +71,7 @@ final class CampaignRowCheck
      * @param  array<string, mixed>  $values
      * @return list<string>
      */
-    public function keys(array $values): array
+    private function keys(array $values): array
     {
         return [
             ...$this->identity($values),
@@ -110,15 +104,16 @@ final class CampaignRowCheck
      * names one and it cannot: it is neither on file nor on an earlier row.
      *
      * @param  array<string, mixed>  $values
-     * @param  array<string, int>  $seen
      */
-    private function missingParent(array $values, string $source, array $seen): ?string
+    private function missingParent(ImportRun $run, ImportRunRow $row, array $values): ?string
     {
         $legacyId = $values['parent_legacy_id'] ?? null;
         $name = $values['parent'] ?? null;
+        $source = $run->reference_source;
 
         if (is_string($legacyId)) {
-            return $this->matcher->campaignByLegacyId($legacyId, $source) !== null || isset($seen["id:{$legacyId}"])
+            return $this->matcher->campaignByLegacyId($legacyId, $source) !== null
+                || $this->rows->earlierRow($run, $row->row_number, "id:{$legacyId}") !== null
                 ? null
                 : "No campaign has the legacy ID \"{$legacyId}\". Put the campaign this one is part of on an earlier row, or correct the ID.";
         }
@@ -131,7 +126,7 @@ final class CampaignRowCheck
         $key = mb_strtolower(trim((string) preg_replace('/\s+/', ' ', $name)));
 
         return match (true) {
-            $parent instanceof Campaign, isset($seen["code:{$key}"]), isset($seen["named:{$key}"]) => null,
+            $parent instanceof Campaign, $this->rows->earlierRow($run, $row->row_number, "code:{$key}", "named:{$key}") !== null => null,
             is_string($parent) => $parent,
             default => "No campaign is named \"{$name}\". Put the campaign this one is part of on an earlier row, or correct the name.",
         };

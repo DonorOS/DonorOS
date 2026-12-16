@@ -9,6 +9,7 @@ use App\Models\ImportRunRow;
 use App\Services\Imports\ConstituentRowInterpreter;
 use App\Services\Imports\Data\RowFinding;
 use App\Services\Imports\ImportMatcher;
+use App\Services\Imports\ImportRowKeys;
 
 /**
  * Checks one row of a constituent import: whether it can be read, and
@@ -19,13 +20,13 @@ final class ConstituentRowCheck
     public function __construct(
         private readonly ConstituentRowInterpreter $interpreter,
         private readonly ImportMatcher $matcher,
+        private readonly ImportRowKeys $rows,
     ) {}
 
     /**
      * @param  array<string, string>  $fields  The row's value for each matched field.
-     * @param  array<string, int>  $seen  The row each key was first seen on, added to as rows pass.
      */
-    public function handle(ImportRun $run, ImportRunRow $row, array $fields, array &$seen): RowFinding
+    public function handle(ImportRun $run, ImportRunRow $row, array $fields): RowFinding
     {
         $parsed = $this->interpreter->interpret($fields);
 
@@ -34,12 +35,10 @@ final class ConstituentRowCheck
         }
 
         $match = $this->matcher->constituent($parsed->values, $run->reference_source);
-        $earlierRow = null;
+        $keys = $this->matcher->constituentKeys($parsed->values);
+        $earlierRow = $this->rows->earlierRow($run, $row->row_number, ...$keys);
 
-        foreach ($this->keys($parsed->values) as $key) {
-            $earlierRow ??= $seen[$key] ?? null;
-            $seen[$key] ??= $row->row_number;
-        }
+        $this->rows->remember($run, $row->row_number, ...$keys);
 
         return match (true) {
             $match !== null => RowFinding::onFile(
@@ -50,16 +49,5 @@ final class ConstituentRowCheck
             $earlierRow !== null => RowFinding::onFile("The same as row {$earlierRow} of this file.", $parsed->values),
             default => RowFinding::fresh($parsed->values),
         };
-    }
-
-    /**
-     * What makes a row the same as another row of its run.
-     *
-     * @param  array<string, mixed>  $values
-     * @return list<string>
-     */
-    public function keys(array $values): array
-    {
-        return $this->matcher->constituentKeys($values);
     }
 }

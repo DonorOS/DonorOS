@@ -6,8 +6,10 @@ namespace App\Services\Imports;
 
 use App\Enums\ConstituentType;
 use App\Enums\GiftEntryType;
+use App\Enums\MatchKeyKind;
 use App\Models\Address;
 use App\Models\Constituent;
+use App\Models\ConstituentMatchKey;
 use App\Models\Gift;
 use App\Models\Household;
 use App\Services\Constituents\MatchKeyService;
@@ -99,11 +101,36 @@ final class ImportMatcher
 
         $postalCode = $this->postalKey($values['address']['postal_code'] ?? null);
 
-        if ($postalCode === null) {
+        if ($postalCode === null || $name === '') {
             return null;
         }
 
-        $match = Constituent::query()
+        $match = $this->keys->isBuilt()
+            ? Constituent::query()
+                ->where('type', ConstituentType::Individual)
+                ->whereIn('id', ConstituentMatchKey::query()
+                    ->select('constituent_id')
+                    ->where('kind', MatchKeyKind::NamePostal)
+                    ->where('key', $this->keys->namePostalKey($name, $postalCode)))
+                ->orderBy('id')
+                ->first()
+            : $this->individualBeforeKeys($values, $name, $postalCode);
+
+        return $match === null ? null : new ConstituentMatch($match, 'name and postal code');
+    }
+
+    /**
+     * The person with a name and a postal code, read from the records
+     * themselves. An installation that had constituents before match keys
+     * existed builds them once, on the queue. Until it has, the keys do
+     * not yet hold everyone, and this reads every constituent of the
+     * surname.
+     *
+     * @param  array<string, mixed>  $values
+     */
+    private function individualBeforeKeys(array $values, string $name, string $postalCode): ?Constituent
+    {
+        return Constituent::query()
             ->where('type', ConstituentType::Individual)
             ->when(
                 is_string($values['last_name'] ?? null),
@@ -114,8 +141,6 @@ final class ImportMatcher
             ->get()
             ->first(fn (Constituent $constituent): bool => $this->nameKey($constituent->only(['first_name', 'last_name'])) === $name
                 && $this->hasPostalCode($constituent, $postalCode));
-
-        return $match === null ? null : new ConstituentMatch($match, 'name and postal code');
     }
 
     /**

@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property array<string, mixed>|null $parsed
  * @property ImportRowStatus $status
  * @property string|null $message
+ * @property string|null $source_id The legacy identifier the check read from the row, as `sourceId()` keeps one.
  * @property int|null $constituent_id
  * @property int|null $gift_id
  * @property int|null $fund_id
@@ -46,6 +47,21 @@ class ImportRunRow extends Model
     protected $attributes = [
         'status' => 'pending',
     ];
+
+    /**
+     * The most characters of a legacy identifier that are kept as they
+     * are. A longer one is kept as its hash.
+     */
+    private const int SOURCE_ID_LENGTH = 191;
+
+    /**
+     * A legacy identifier as a row keeps it, and as a row that names it is
+     * looked for.
+     */
+    public static function sourceId(string $legacyId): string
+    {
+        return mb_strlen($legacyId) > self::SOURCE_ID_LENGTH ? 'sha256:'.hash('sha256', $legacyId) : $legacyId;
+    }
 
     /**
      * @return BelongsTo<ImportRun, $this>
