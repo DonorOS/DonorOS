@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Actions\Imports\Migrations\StartImportMigrationAction;
 use App\Actions\Imports\StartSourceImportAction;
 use App\Actions\Users\ChangeUserRoleAction;
 use App\Actions\Users\DeactivateUserAction;
@@ -15,6 +16,7 @@ use App\Exceptions\InvariantViolationException;
 use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
 use App\Filament\Pages\TeamAndAccess;
+use App\Models\ImportMigration;
 use App\Models\ImportRun;
 use App\Models\User;
 use App\Services\Imports\ImportSourceManager;
@@ -208,7 +210,10 @@ it('offers no source to import from, and refuses to read one', function () {
     expect(app(ImportSourceManager::class)->available())->toBe([])
         ->and(fn () => app(StartSourceImportAction::class)->handle(FakeImportSource::KEY, ImportType::Constituents))
         ->toThrow(InvariantViolationException::class, 'DonorOS cannot read from that source here.')
-        ->and(ImportRun::query()->count())->toBe(0);
+        ->and(fn () => app(StartImportMigrationAction::class)->handle(FakeImportSource::KEY, [ImportType::Constituents]))
+        ->toThrow(InvariantViolationException::class, 'DonorOS cannot read from that source here.')
+        ->and(ImportRun::query()->count())->toBe(0)
+        ->and(ImportMigration::query()->count())->toBe(0);
 });
 
 it('puts its data back every six hours', function () {

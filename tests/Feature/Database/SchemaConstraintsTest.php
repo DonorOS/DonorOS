@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\GiftEntryType;
 use App\Enums\HouseholdRole;
+use App\Enums\ImportMigrationStatus;
 use App\Enums\ImportRunStatus;
 use App\Enums\ImportType;
 use App\Enums\ReversalReason;
@@ -20,6 +21,7 @@ use App\Models\Gift;
 use App\Models\GiftDesignation;
 use App\Models\GiftTribute;
 use App\Models\Household;
+use App\Models\ImportMigration;
 use App\Models\ImportRun;
 use App\Models\ImportRunRow;
 use App\Models\PhoneNumber;
@@ -139,11 +141,13 @@ it('allows only one of something that must be unique', function (Closure $first)
 it('refuses an import of a kind, at a stage, or with a choice that is not one', function (string $table, string $column, string $value) {
     $run = ImportRun::factory()->create();
     ImportRunRow::factory()->create(['import_run_id' => $run->id]);
+    ImportMigration::factory()->create();
 
     expectDatabaseToRefuse(fn () => DB::table($table)->update([$column => $value]));
 })->with([
     'a kind of import' => ['import_runs', 'type', 'pledges'],
     'a stage of an import' => ['import_runs', 'status', 'paused'],
+    'a stage of a migration' => ['import_migrations', 'status', 'paused'],
     'a choice about records on file' => ['import_runs', 'duplicate_policy', 'overwrite'],
     'what became of a row' => ['import_run_rows', 'status', 'merged'],
 ]);
@@ -163,6 +167,43 @@ it('accepts every kind and stage an import can have', function () {
     DB::table('import_runs')->where('id', $run->id)->update(['type' => 'notes', 'status' => 'staging']);
 
     expect(DB::table('import_runs')->where('id', $run->id)->value('status'))->toBe('staging');
+});
+
+it('accepts every stage a migration can have', function () {
+    $migration = ImportMigration::factory()->create();
+
+    foreach (ImportMigrationStatus::cases() as $status) {
+        DB::table('import_migrations')->where('id', $migration->id)->update(['status' => $status->value]);
+    }
+
+    expect(DB::table('import_migrations')->where('id', $migration->id)->value('status'))->toBe('canceled');
+});
+
+it('keeps to one migration from a source that has not finished or been discarded', function () {
+    $first = ImportMigration::factory()->create(['source' => 'northwind']);
+
+    expectDatabaseToRefuse(fn () => ImportMigration::factory()->create(['source' => 'northwind']));
+
+    DB::table('import_migrations')->where('id', $first->id)->update(['status' => 'failed']);
+    expectDatabaseToRefuse(fn () => ImportMigration::factory()->create(['source' => 'northwind']));
+
+    DB::table('import_migrations')->where('id', $first->id)->update(['status' => 'finished']);
+    $second = ImportMigration::factory()->create(['source' => 'northwind']);
+
+    DB::table('import_migrations')->where('id', $second->id)->update(['status' => 'canceled']);
+    ImportMigration::factory()->create(['source' => 'northwind']);
+
+    expect(DB::table('import_migrations')->where('source', 'northwind')->count())->toBe(3);
+});
+
+it('keeps a migration for as long as it has a run', function () {
+    $migration = ImportMigration::factory()->create();
+    $run = ImportRun::factory()->create();
+    DB::table('import_runs')->where('id', $run->id)->update(['import_migration_id' => $migration->id, 'position' => 1]);
+
+    expectDatabaseToRefuse(fn () => DB::table('import_migrations')->where('id', $migration->id)->delete());
+
+    expect(DB::table('import_migrations')->count())->toBe(1);
 });
 
 it('keeps an import row when the fund or campaign it names is deleted', function () {

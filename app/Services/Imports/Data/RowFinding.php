@@ -41,6 +41,18 @@ final readonly class RowFinding
     }
 
     /**
+     * A row of a migration that will create a record beside one on file
+     * that it looks like. The note says which, for a person to compare the
+     * two afterwards.
+     *
+     * @param  array<string, mixed>  $values
+     */
+    public static function lookAlike(string $note, array $values, Campaign|Constituent|Fund|Gift|null ...$records): self
+    {
+        return self::about(ImportRowStatus::New, $note, $values, $records);
+    }
+
+    /**
      * A row that describes a record on file, or an earlier row of its run.
      *
      * @param  array<string, mixed>  $values

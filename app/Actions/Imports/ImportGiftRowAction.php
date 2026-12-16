@@ -44,10 +44,14 @@ final class ImportGiftRowAction
         return DB::transaction(function () use ($run, $row): ImportRowOutcome {
             $values = $row->parsed ?? [];
             $source = $run->reference_source;
-            $donor = $this->matcher->donor($values, $source);
+            $inMigration = $run->belongsToMigration();
+            $donor = $this->matcher->donor($values, $source, byIdAlone: $inMigration);
 
             if (is_string($donor)) {
-                return ImportRowOutcome::failed($donor);
+                // In a migration the donor passed the check as a row of the constituents, and that row was then refused.
+                return ImportRowOutcome::failed($inMigration && is_string($values['constituent_legacy_id'] ?? null)
+                    ? "The donor, \"{$values['constituent_legacy_id']}\", was not imported, so this gift was not either."
+                    : $donor);
             }
 
             $match = $this->matcher->gift($donor, $values, $source);
@@ -74,7 +78,9 @@ final class ImportGiftRowAction
             };
 
             if ($fund === null || ($campaign === null && (is_string($campaignLegacyId) || $campaignId !== null))) {
-                return ImportRowOutcome::failed('The fund or campaign this row names is no longer on file. Check the file again.');
+                return ImportRowOutcome::failed($inMigration
+                    ? 'The fund or campaign this gift names was not imported, so this gift was not either.'
+                    : 'The fund or campaign this row names is no longer on file. Check the file again.');
             }
 
             $gift = $this->record->handle(new GiftData(

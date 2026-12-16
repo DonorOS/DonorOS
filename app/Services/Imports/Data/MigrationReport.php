@@ -1,0 +1,32 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Imports\Data;
+
+/**
+ * What a migration would do, or has done, across its runs.
+ */
+final readonly class MigrationReport
+{
+    /**
+     * @param  list<MigrationRunReport>  $runs  In the order they are read and imported.
+     * @param  int  $importable  The rows that passed the check.
+     * @param  int  $issues  The rows with a problem, which are left out.
+     * @param  int  $lookAlikes  The new constituents that look like one on file.
+     * @param  int  $imported  The records the import created, so far.
+     * @param  int  $skipped  The rows it passed over as already on file, so far.
+     * @param  int  $notImported  The rows left out: those with a problem at the check, and those a rule refused at the import.
+     * @param  ImportNotice|null  $listeners  The extensions that will hear of each record, if any will.
+     */
+    public function __construct(
+        public array $runs,
+        public int $importable,
+        public int $issues,
+        public int $lookAlikes,
+        public int $imported,
+        public int $skipped,
+        public int $notImported,
+        public ?ImportNotice $listeners,
+    ) {}
+}

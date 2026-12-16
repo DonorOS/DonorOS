@@ -18,6 +18,7 @@ use App\Models\Constituent;
 use App\Models\Fund;
 use App\Models\Gift;
 use App\Models\GiftBatch;
+use App\Models\ImportMigration;
 use App\Models\ImportRun;
 use App\Models\Interaction;
 use App\Models\ReceiptRun;
@@ -79,6 +80,7 @@ it('opens each page to the roles that may use it', function (Closure $path, arra
     'Team & Access' => [fn () => '/settings/team', [UserRole::Admin]],
     'Imports' => [fn () => '/settings/imports', [UserRole::Admin]],
     'an import' => [fn () => '/settings/imports/'.ImportRun::factory()->create()->id, [UserRole::Admin]],
+    'a migration' => [fn () => '/settings/imports/migrations/'.ImportMigration::factory()->create()->id, [UserRole::Admin]],
     'Extensions' => [fn () => '/settings/extensions', [UserRole::Admin]],
 ]);
 

@@ -34,6 +34,8 @@ use Illuminate\Support\Carbon;
  * @property DuplicatePolicy $duplicate_policy
  * @property array<string, mixed>|null $source_cursor Where the source said to carry on reading from.
  * @property Carbon|null $staged_at
+ * @property int|null $import_migration_id The migration the run is part of, if it is part of one.
+ * @property int|null $position Its place among the migration's runs, from 1.
  * @property int $row_count
  * @property int $row_cursor The number of the last row the check, and then the import, has passed.
  * @property int $new_count
@@ -52,6 +54,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read User|null $createdBy
+ * @property-read ImportMigration|null $migration
  * @property-read Collection<int, ImportRunRow> $rows
  */
 #[Fillable(['type', 'source', 'reference_source', 'original_filename', 'headers', 'mapping', 'options', 'created_by'])]
@@ -117,6 +120,23 @@ class ImportRun extends Model
     }
 
     /**
+     * @return BelongsTo<ImportMigration, $this>
+     */
+    public function migration(): BelongsTo
+    {
+        return $this->belongsTo(ImportMigration::class, 'import_migration_id');
+    }
+
+    /**
+     * Whether the run is one of a migration's. Such a run is started,
+     * carried on, and discarded with its migration, and never alone.
+     */
+    public function belongsToMigration(): bool
+    {
+        return $this->import_migration_id !== null;
+    }
+
+    /**
      * The position of the column each field was matched to, by field.
      *
      * @return array<string, int>
@@ -146,11 +166,13 @@ class ImportRun extends Model
 
     /**
      * Whether the run can still be discarded: nothing of it has been
-     * imported, and the queue is not in the middle of its check.
+     * imported, and the queue is not in the middle of its check. A run of
+     * a migration is discarded with the migration.
      */
     public function canBeDiscarded(): bool
     {
-        return $this->status === ImportRunStatus::Staging || $this->status->isWaiting() || $this->hasStopped();
+        return ! $this->belongsToMigration()
+            && ($this->status === ImportRunStatus::Staging || $this->status->isWaiting() || $this->hasStopped());
     }
 
     /**

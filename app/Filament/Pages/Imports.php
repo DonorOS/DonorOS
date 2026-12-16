@@ -4,21 +4,33 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Actions\Imports\Migrations\StartImportMigrationAction;
 use App\Actions\Imports\StartImportAction;
+use App\Contracts\Imports\ImportSource;
 use App\Enums\Ability;
 use App\Enums\ImportType;
 use App\Exceptions\InvariantViolationException;
 use App\Filament\Concerns\HasSettingsSubNavigation;
 use App\Filament\Concerns\ReportsInvariantViolations;
 use App\Filament\Concerns\RequiresAbility;
+use App\Models\ImportMigration;
 use App\Models\ImportRun;
 use App\Models\User;
 use App\Services\Imports\CsvFileReader;
+use App\Services\Imports\ImportMatcher;
+use App\Services\Imports\ImportMigrationReportService;
+use App\Services\Imports\ImportSourceManager;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Radio;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -29,8 +41,9 @@ use Illuminate\Database\Eloquent\Builder;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 /**
- * Every import, newest first, and the way to start one. A file is uploaded
- * here and then matched, checked, and imported on its own page.
+ * Every import, newest first, and the ways to start one. A file is uploaded
+ * here and then matched, checked, and imported on its own page. Where an
+ * extension reads from another system, a migration from it starts here too.
  */
 final class Imports extends Page implements HasTable
 {
@@ -54,7 +67,9 @@ final class Imports extends Page implements HasTable
 
     public function getSubheading(): string
     {
-        return 'Bring in funds, campaigns, constituents, and past gifts from a spreadsheet. You see what a file would do before anything is saved.';
+        return $this->sources() === []
+            ? 'Bring in funds, campaigns, constituents, and past gifts from a spreadsheet. You see what a file would do before anything is saved.'
+            : 'Bring in funds, campaigns, constituents, and past gifts from a spreadsheet or from another system. You see what an import would do before anything is saved.';
     }
 
     /**
@@ -76,7 +91,7 @@ final class Imports extends Page implements HasTable
                 TextColumn::make('original_filename')
                     ->label('File')
                     ->weight('medium')
-                    ->description(fn (ImportRun $record): string => $record->type->getLabel())
+                    ->description(fn (ImportRun $record): string => $record->type->getLabel().($record->belongsToMigration() ? ' · Part of a migration' : ''))
                     ->searchable(),
                 TextColumn::make('status')
                     ->badge(),
@@ -136,13 +151,146 @@ final class Imports extends Page implements HasTable
                         ->storeFiles(false)
                         ->maxSize(intdiv(CsvFileReader::MAX_BYTES, 1024))
                         ->required(),
+                    Select::make('reference_source')
+                        ->label('Where the IDs in the file come from')
+                        ->helperText('Choose a system when the file holds its records, such as rows a migration left for you to correct. An ID in the file then names the record that system gave it to.')
+                        ->options(fn (): array => [
+                            ImportMatcher::SOURCE => 'This file alone',
+                            ...collect($this->sources())->mapWithKeys(fn (ImportSource $source): array => [ImportMatcher::sourceFor($source->key()) => $source->label()])->all(),
+                        ])
+                        ->default(ImportMatcher::SOURCE)
+                        ->selectablePlaceholder(false)
+                        ->visible(fn (): bool => $this->sources() !== [])
+                        ->required(),
                 ])
                 ->action(function (array $data, Action $action, StartImportAction $start): void {
                     $run = $this->attempt($action, fn (): ImportRun => $this->stage($data, $start));
 
                     $this->redirect(ViewImport::getUrl(['run' => $run]));
                 }),
+            Action::make('migrate')
+                ->label('Migrate from another system')
+                ->icon(Heroicon::OutlinedArrowsRightLeft)
+                ->color('gray')
+                ->visible(fn (): bool => $this->connectedSources() !== [])
+                ->modalWidth(Width::Large)
+                ->modalHeading('Migrate from another system')
+                ->modalDescription('Starting saves nothing to your records. DonorOS reads the records and checks them, and you see what the migration would do before you import.')
+                ->modalSubmitActionLabel('Read and check')
+                ->schema([
+                    Select::make('source')
+                        ->label('System')
+                        ->options(fn (): array => collect($this->connectedSources())->mapWithKeys(fn (ImportSource $source): array => [$source->key() => $source->label()])->all())
+                        ->default(fn (): ?string => ($this->connectedSources()[0] ?? null)?->key())
+                        ->selectablePlaceholder(false)
+                        ->live()
+                        ->afterStateUpdated(fn (Set $set, ?string $state) => $set('types', $this->typesOf($state)))
+                        ->required(),
+                    CheckboxList::make('types')
+                        ->label('What to bring over')
+                        ->helperText('They are read and imported in this order. A gift needs its donor, its fund, and its campaign: leave a kind out only when its records are on file already.')
+                        ->options(fn (Get $get): array => collect($this->typesOf($get('source')))->mapWithKeys(fn (string $type): array => [$type => ImportType::from($type)->getLabel()])->all())
+                        ->default(fn (): array => $this->typesOf(($this->connectedSources()[0] ?? null)?->key()))
+                        ->required(),
+                    Toggle::make('mark_acknowledged')
+                        ->label('These gifts were acknowledged before they were imported')
+                        ->helperText('They ask for no receipt and stay out of the unacknowledged list. A gift that says for itself decides for itself.')
+                        ->default(true),
+                ])
+                ->action(function (array $data, Action $action, StartImportMigrationAction $start): void {
+                    $user = Filament::auth()->user();
+
+                    $migration = $this->attempt($action, fn (): ImportMigration => $start->handle(
+                        (string) ($data['source'] ?? ''),
+                        array_values(array_filter(array_map(fn (mixed $type): ?ImportType => ImportType::tryFrom((string) $type), (array) ($data['types'] ?? [])))),
+                        (bool) ($data['mark_acknowledged'] ?? true),
+                        $user instanceof User ? $user : null,
+                    ));
+
+                    $this->redirect(ViewImportMigration::getUrl(['migration' => $migration]));
+                }),
         ];
+    }
+
+    /**
+     * Ask a source whether it can be read, and say what it answers.
+     */
+    public function testSourceAction(): Action
+    {
+        return Action::make('testSource')
+            ->label('Test connection')
+            ->color('gray')
+            ->action(function (array $arguments): void {
+                $source = collect($this->sources())->first(fn (ImportSource $source): bool => $source->key() === ($arguments['source'] ?? null));
+
+                abort_if($source === null, 404);
+
+                $check = $source->testConnection();
+
+                Notification::make()
+                    ->title($check->ok ? 'The connection works' : 'Not connected')
+                    ->body($check->message)
+                    ->color($check->ok ? 'success' : 'warning')
+                    ->icon($check->ok ? Heroicon::OutlinedCheckCircle : Heroicon::OutlinedExclamationTriangle)
+                    ->send();
+            });
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getViewData(): array
+    {
+        $reports = app(ImportMigrationReportService::class);
+
+        return [
+            'sources' => array_map(fn (ImportSource $source): array => [
+                'key' => $source->key(),
+                'label' => $source->label(),
+                'isConnected' => $source->isConnected(),
+                'variables' => $source->connectionSettings()->variables,
+                'kinds' => array_map(fn (ImportType $type): string => $type->noun(2), $source->recordTypes()),
+            ], $this->sources()),
+            'migrations' => $reports->recent()->map(fn (ImportMigration $migration): array => [
+                'url' => ViewImportMigration::getUrl(['migration' => $migration]),
+                'source' => $reports->sourceLabel($migration),
+                'status' => $migration->hasStopped() ? 'Stopped' : $migration->status->getLabel(),
+                'color' => $migration->hasStopped() ? 'danger' : $migration->status->getColor(),
+                'kinds' => implode(', ', array_map(fn (ImportType $type): string => $type->getLabel(), $migration->types())),
+                'started' => implode(' · ', array_filter([$migration->created_at?->format('M j, Y g:i a'), $migration->createdBy?->name])),
+            ])->all(),
+        ];
+    }
+
+    /**
+     * The systems an import can be read from, as the extensions that are
+     * enabled register them. A demo offers none.
+     *
+     * @return list<ImportSource>
+     */
+    private function sources(): array
+    {
+        return app(ImportSourceManager::class)->available();
+    }
+
+    /**
+     * @return list<ImportSource>
+     */
+    private function connectedSources(): array
+    {
+        return array_values(array_filter($this->sources(), fn (ImportSource $source): bool => $source->isConnected()));
+    }
+
+    /**
+     * The kinds of record a source holds, in the order they are imported.
+     *
+     * @return list<string>
+     */
+    private function typesOf(?string $key): array
+    {
+        $source = collect($this->connectedSources())->first(fn (ImportSource $source): bool => $source->key() === $key);
+
+        return $source === null ? [] : array_map(fn (ImportType $type): string => $type->value, $source->recordTypes());
     }
 
     /**
@@ -165,7 +313,13 @@ final class Imports extends Page implements HasTable
         $type = $data['type'] instanceof ImportType ? $data['type'] : ImportType::from((string) $data['type']);
 
         try {
-            return $start->handle($type, $file->getClientOriginalName(), (string) $file->get(), $user instanceof User ? $user : null);
+            return $start->handle(
+                $type,
+                $file->getClientOriginalName(),
+                (string) $file->get(),
+                $user instanceof User ? $user : null,
+                (string) ($data['reference_source'] ?? ImportMatcher::SOURCE),
+            );
         } finally {
             $file->delete();
         }

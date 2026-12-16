@@ -3,12 +3,14 @@
 declare(strict_types=1);
 
 use App\Actions\Imports\CheckImportRunAction;
+use App\Actions\Imports\Migrations\StartImportMigrationAction;
 use App\Actions\Imports\ProcessImportRunAction;
 use App\Actions\Imports\StageImportRunAction;
 use App\Actions\Imports\StartImportAction;
 use App\Actions\Imports\StartSourceImportAction;
 use App\Enums\DuplicatePolicy;
 use App\Enums\ImportDateOrder;
+use App\Enums\ImportMigrationStatus;
 use App\Enums\ImportRunStatus;
 use App\Enums\ImportType;
 use App\Enums\PaymentMethod;
@@ -17,12 +19,14 @@ use App\Exceptions\ImportSourceUnavailableException;
 use App\Filament\Clusters\CampaignsAndFunds\Resources\Funds\FundResource;
 use App\Filament\Pages\Imports;
 use App\Filament\Pages\ViewImport;
+use App\Filament\Pages\ViewImportMigration;
 use App\Jobs\StageImportRun;
 use App\Models\Constituent;
 use App\Models\EmailAddress;
 use App\Models\ExternalReference;
 use App\Models\Fund;
 use App\Models\Gift;
+use App\Models\ImportMigration;
 use App\Models\ImportRun;
 use App\Models\ImportRunRow;
 use App\Models\User;
@@ -508,6 +512,130 @@ describe('a run read from a source', function () {
 
         importPage($run, $this->admin)->assertSee('Nothing that was read was saved to your records.');
     });
+});
+
+describe('another system', function () {
+    beforeEach(function () {
+        $this->northwind = FakeImportSource::install([
+            ImportType::Constituents->value => [['legacy_id' => 'N-1', 'first_name' => 'Ada', 'last_name' => 'Lovelace']],
+            ImportType::Gifts->value => [['legacy_gift_id' => 'G-1', 'constituent_legacy_id' => 'N-1', 'amount' => '25.00', 'gift_date' => '2024-03-15']],
+        ]);
+    });
+
+    it('offers a migration from a system that is connected, and says what it reads', function () {
+        Livewire::actingAs($this->admin)->test(Imports::class)
+            ->assertSee('from a spreadsheet or from another system')
+            ->assertActionVisible('migrate')
+            ->assertSeeInOrder(['Other systems', 'Northwind Records', 'Connected', 'DonorOS reads its constituents and gifts, and changes nothing there.'])
+            ->assertDontSee('To connect,');
+    });
+
+    it('says how to connect a system that is not, and offers no migration from it', function () {
+        $this->northwind->connected = false;
+
+        Livewire::actingAs($this->admin)->test(Imports::class)
+            ->assertActionHidden('migrate')
+            ->assertSeeInOrder(['Northwind Records', 'Not connected', 'To connect,', 'NORTHWIND_RECORDS_URL', 'NORTHWIND_RECORDS_KEY', 'in the environment.'])
+            ->callAction('testSource', arguments: ['source' => FakeImportSource::KEY])
+            ->assertNotified('Not connected');
+    });
+
+    it('asks a system whether it can be read', function () {
+        Livewire::actingAs($this->admin)->test(Imports::class)
+            ->callAction('testSource', arguments: ['source' => FakeImportSource::KEY])
+            ->assertNotified('The connection works');
+    });
+
+    it('starts a migration of the kinds chosen, and opens it', function () {
+        $page = Livewire::actingAs($this->admin)->test(Imports::class)
+            ->mountAction('migrate')
+            ->assertActionDataSet(['source' => 'northwind', 'types' => ['constituents', 'gifts'], 'mark_acknowledged' => true])
+            ->setActionData(['types' => ['constituents'], 'mark_acknowledged' => false])
+            ->callMountedAction()
+            ->assertHasNoActionErrors();
+
+        $migration = ImportMigration::query()->sole();
+
+        $page->assertRedirect(ViewImportMigration::getUrl(['migration' => $migration]));
+
+        expect($migration->only(['source', 'status', 'options', 'created_by']))->toBe([
+            'source' => 'northwind',
+            'status' => ImportMigrationStatus::Ready,
+            'options' => ['types' => ['constituents'], 'mark_acknowledged' => false],
+            'created_by' => $this->admin->id,
+        ])
+            ->and(Constituent::query()->count())->toBe(0);
+    });
+
+    it('says why a migration cannot be started, and keeps the choices open', function () {
+        app(StartImportMigrationAction::class)->handle(FakeImportSource::KEY, [ImportType::Constituents]);
+
+        Livewire::actingAs($this->admin)->test(Imports::class)
+            ->callAction('migrate', data: ['source' => 'northwind', 'types' => ['gifts']])
+            ->assertNotified(importRefusal('A migration from this source is already under way. Finish it or discard it before starting another.'))
+            ->assertActionMounted('migrate')
+            ->assertNoRedirect();
+
+        expect(ImportMigration::query()->count())->toBe(1);
+    });
+
+    it('asks for at least one kind of record', function () {
+        Livewire::actingAs($this->admin)->test(Imports::class)
+            ->callAction('migrate', data: ['source' => 'northwind', 'types' => []])
+            ->assertHasActionErrors(['types' => 'required']);
+
+        expect(ImportMigration::query()->count())->toBe(0);
+    });
+
+    it('lists the migrations with where each stands, and marks the imports that belong to one', function () {
+        $migration = app(StartImportMigrationAction::class)->handle(FakeImportSource::KEY, [ImportType::Constituents, ImportType::Gifts], startedBy: $this->admin);
+
+        Livewire::actingAs($this->admin)->test(Imports::class)
+            ->assertSeeInOrder(['Migrations', 'Migration from Northwind Records', 'Constituents and households, Historical gifts', 'Dec 12, 2026 10:00 am · Ada Admin', 'Ready to import'])
+            ->assertSeeHtml(ViewImportMigration::getUrl(['migration' => $migration]))
+            ->assertSee('Historical gifts · Part of a migration');
+    });
+
+    it('takes a file whose IDs are those of a system, so that they name the records it gave them to', function () {
+        Livewire::actingAs($this->admin)->test(Imports::class)
+            ->mountAction('newImport')
+            ->assertActionDataSet(['reference_source' => 'legacy_import'])
+            ->setActionData([
+                'type' => ImportType::Gifts->value,
+                'file' => UploadedFile::fake()->createWithContent('gifts to fix.csv', "Gift ID,Donor ID,Amount,Date\nG-9,N-1,10.00,3/15/2024\n"),
+                'reference_source' => 'legacy_import:northwind',
+            ])
+            ->callMountedAction()
+            ->assertHasNoActionErrors();
+
+        expect(ImportRun::query()->sole()->only(['source', 'reference_source']))->toBe(['source' => 'csv', 'reference_source' => 'legacy_import:northwind']);
+    });
+
+    it('refuses a file whose IDs are said to come from a system DonorOS does not read', function () {
+        Livewire::actingAs($this->admin)->test(Imports::class)
+            ->callAction('newImport', data: [
+                'type' => ImportType::Constituents->value,
+                'file' => UploadedFile::fake()->createWithContent('donors.csv', DONORS_CSV),
+                'reference_source' => 'legacy_import:elsewhere',
+            ])
+            ->assertHasActionErrors(['reference_source']);
+
+        expect(ImportRun::query()->count())->toBe(0);
+    });
+});
+
+it('asks where a file\'s IDs come from only where there is a system to choose', function () {
+    Livewire::actingAs($this->admin)->test(Imports::class)
+        ->assertActionHidden('migrate')
+        ->assertDontSee('Other systems')
+        ->assertDontSee('Migrations')
+        ->mountAction('newImport')
+        ->assertDontSee('Where the IDs in the file come from')
+        ->setActionData(['type' => ImportType::Constituents->value, 'file' => UploadedFile::fake()->createWithContent('donors.csv', DONORS_CSV)])
+        ->callMountedAction()
+        ->assertHasNoActionErrors();
+
+    expect(ImportRun::query()->sole()->reference_source)->toBe('legacy_import');
 });
 
 it('is closed to everyone but an admin', function (UserRole $role) {

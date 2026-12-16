@@ -5,20 +5,26 @@ declare(strict_types=1);
 use App\Actions\Imports\CheckImportRunAction;
 use App\Actions\Imports\ConfirmImportAction;
 use App\Actions\Imports\Data\ImportOptionsData;
+use App\Actions\Imports\Migrations\StartImportMigrationAction;
 use App\Actions\Imports\ProcessImportRunAction;
 use App\Actions\Imports\SaveImportMappingAction;
+use App\Actions\Imports\StageImportRunAction;
 use App\Actions\Imports\StartImportAction;
 use App\Enums\DuplicatePolicy;
 use App\Enums\ImportRunStatus;
 use App\Enums\ImportType;
 use App\Jobs\ProcessImportRun;
 use App\Models\Constituent;
+use App\Models\Fund;
 use App\Models\ImportRun;
 use App\Models\ImportRunRow;
 use App\Models\ImportRunRowKey;
+use App\Models\OrganizationSetting;
+use App\Services\Organization\OrganizationSettingsService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
+use Tests\Fixtures\FakeImportSource;
 
 /*
  * A run of any length. A slice of its check or of its import does the same
@@ -289,4 +295,32 @@ it('counts a stopped import from its rows, and carries on from where it stood', 
 
     expect($run->only(['status', 'created_count', 'processed_count']))->toBe(['status' => ImportRunStatus::Finished, 'created_count' => 5, 'processed_count' => 5])
         ->and(Constituent::query()->count())->toBe(5);
+});
+
+it('finds the donor of each gift of a migration among the rows before it by an index', function () {
+    Queue::fake();
+    OrganizationSetting::query()->sole()->forceFill(['default_fund_id' => Fund::factory()->create()->id])->save();
+    app(OrganizationSettingsService::class)->forget();
+    $people = array_map(fn (int $number): array => ['legacy_id' => "C-{$number}", 'first_name' => "Person{$number}", 'last_name' => 'Lovelace'], range(1, 12));
+    $gifts = array_map(fn (int $number): array => ['legacy_gift_id' => "G-{$number}", 'constituent_legacy_id' => "C-{$number}", 'amount' => '10.00', 'gift_date' => '2024-03-15'], range(1, 12));
+    FakeImportSource::install(['constituents' => $people, 'gifts' => $gifts], pageSize: 50);
+
+    $migration = app(StartImportMigrationAction::class)->handle(FakeImportSource::KEY, [ImportType::Constituents, ImportType::Gifts]);
+    [$donors, $run] = $migration->runs->all();
+
+    app(StageImportRunAction::class)->handle($donors);
+    app(CheckImportRunAction::class)->handle($donors);
+    app(StageImportRunAction::class)->handle($run);
+
+    $work = workOfThreeSlices(fn () => app(CheckImportRunAction::class)->handle($run, 3));
+
+    // Each of a slice's three rows is read with the slice and under its lock, and with each the one row that holds its donor.
+    expect(array_column($work, 'rows'))->toBe([9, 9, 9])
+        ->and($work[3]['queries'])->toBe($work[2]['queries'])
+        ->and($run->refresh()->only(['status', 'row_cursor', 'new_count', 'issue_count']))->toBe([
+            'status' => ImportRunStatus::Checking,
+            'row_cursor' => 9,
+            'new_count' => 9,
+            'issue_count' => 0,
+        ]);
 });

@@ -30,6 +30,16 @@
             </ol>
         @endif
 
+        @if ($migrationUrl !== null)
+            <div class="dos-card flex flex-wrap items-center justify-between gap-x-6 gap-y-2 p-4 text-sm" role="note" data-import-migration>
+                <p class="text-ink-soft max-w-2xl">
+                    <span class="text-ink font-medium">Part of a migration.</span>
+                    These rows are checked and imported in their turn with the rest of it, and it is started, carried on, or discarded as a whole.
+                </p>
+                <x-filament::button tag="a" color="gray" :href="$migrationUrl">Go to the migration</x-filament::button>
+            </div>
+        @endif
+
         @if ($run->failure_reason !== null)
             <div class="dos-card border-warning-500 flex flex-col gap-1 border-l-4 p-4 text-sm" role="status" data-import-notice>
                 <p class="text-ink font-medium">
@@ -79,7 +89,7 @@
                     <p class="text-ink-muted text-sm">
                         Nothing is saved to your records while they are read. You can leave this page and come back.
                     </p>
-                    @if (! $run->hasStopped())
+                    @if (! $run->hasStopped() && $this->discardAction->isVisible())
                         <div>{{ $this->discardAction }}</div>
                     @endif
                 </section>
@@ -138,7 +148,18 @@
 
                 @if ($run->status === ImportRunStatus::Ready)
                     <section class="dos-card flex max-w-3xl flex-col gap-4 p-5 text-sm">
-                        @if ($run->importableCount() === 0)
+                        @if ($migrationUrl !== null)
+                            <h2 class="font-display text-ink text-lg font-semibold tracking-tight">Checked, and waiting for the migration</h2>
+                            <p class="text-ink-soft" data-import-waits-for-migration>
+                                @if ($run->issue_count > 0)
+                                    {{ number_format($run->issue_count) }} {{ $run->issue_count === 1 ? 'row needs' : 'rows need' }} attention and will be left out.
+                                    Download them with their reasons to correct them where they came from.
+                                @else
+                                    Every row passed the check.
+                                @endif
+                                A row that looks like a record on file comes in as a record of its own, and is marked below.
+                            </p>
+                        @elseif ($run->importableCount() === 0)
                             <h2 class="font-display text-ink text-lg font-semibold tracking-tight">No row can be imported yet</h2>
                             <p class="text-ink-soft">
                                 Every row has a problem. Download the rows with their reasons, fix them, and upload the file again,

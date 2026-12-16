@@ -21,14 +21,20 @@ final class DiscardImportAction
     ) {}
 
     /**
+     * @param  bool  $forMigration  Whether the run's migration is being discarded. Its runs go with it wherever they stand, a check under way included: the job finds the run discarded and stops.
+     *
      * @throws InvariantViolationException
      */
-    public function handle(ImportRun $run): ImportRun
+    public function handle(ImportRun $run, bool $forMigration = false): ImportRun
     {
-        return DB::transaction(function () use ($run): ImportRun {
+        return DB::transaction(function () use ($run, $forMigration): ImportRun {
             $run = ImportRun::query()->whereKey($run->getKey())->lockForUpdate()->firstOrFail();
 
-            if (! $run->canBeDiscarded()) {
+            if ($run->belongsToMigration() !== $forMigration) {
+                throw new InvariantViolationException(ConfirmImportAction::WITH_ITS_MIGRATION);
+            }
+
+            if ($forMigration ? $run->started_at !== null : ! $run->canBeDiscarded()) {
                 throw new InvariantViolationException(
                     $run->status === ImportRunStatus::Checking
                         ? 'This file is being checked. Wait for the check to finish.'

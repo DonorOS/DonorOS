@@ -58,6 +58,33 @@ final class ImportNoticeService
     }
 
     /**
+     * What to say before the checked runs of a migration are imported: the
+     * records of every run an extension will hear of, and each extension
+     * once.
+     *
+     * @param  iterable<ImportRun>  $runs
+     */
+    public function forRuns(iterable $runs): ?ImportNotice
+    {
+        $records = 0;
+        $extensions = [];
+
+        foreach ($runs as $run) {
+            $notice = $this->forRun($run);
+
+            if ($notice !== null) {
+                $records += $notice->records;
+                $extensions = [...$extensions, ...$notice->extensions];
+            }
+        }
+
+        $extensions = array_values(array_unique($extensions));
+        sort($extensions);
+
+        return $extensions === [] ? null : new ImportNotice($records, $extensions);
+    }
+
+    /**
      * The enabled extensions that listen for what an import of this kind
      * raises, by name.
      *

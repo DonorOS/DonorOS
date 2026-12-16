@@ -178,8 +178,9 @@ final class ImportMatcher
      *
      * @param  array<string, mixed>  $values  A gift row as `GiftRowInterpreter` read it.
      * @param  string  $source  The name the run keeps identifiers under.
+     * @param  bool  $byIdAlone  Whether a legacy ID that names no one on file is the end of it. A migration takes only the ID, so that a gift never goes to someone who merely shares the donor's email address.
      */
-    public function donor(array $values, string $source): Constituent|string
+    public function donor(array $values, string $source, bool $byIdAlone = false): Constituent|string
     {
         $legacyId = $values['constituent_legacy_id'] ?? null;
         $email = $values['email'] ?? null;
@@ -191,7 +192,7 @@ final class ImportMatcher
                 return $donor;
             }
 
-            if (! is_string($email)) {
+            if (! is_string($email) || $byIdAlone) {
                 return "No constituent has the legacy ID \"{$legacyId}\". Import constituents first, or correct the ID.";
             }
         }

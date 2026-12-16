@@ -39,7 +39,7 @@ class AppServiceProvider extends ServiceProvider
      *
      * @var list<string>
      */
-    private const array RECORD_KEYS = ['record', 'batch', 'receipt', 'run', 'user', 'export', 'import'];
+    private const array RECORD_KEYS = ['record', 'batch', 'receipt', 'run', 'user', 'export', 'import', 'migration'];
 
     /**
      * Register any application services.

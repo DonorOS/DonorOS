@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Jobs;
 
 use App\Actions\Imports\CheckImportRunAction;
+use App\Actions\Imports\Migrations\AdvanceImportMigrationAction;
 use App\Enums\ImportRunStatus;
 use App\Models\ImportRun;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -43,6 +44,11 @@ final class CheckImportRun implements ShouldQueue
         if ($run->status === ImportRunStatus::Checking) {
             self::dispatch($run, $this->rows);
         }
+
+        // A run of a migration that is checked hands on to the next.
+        if ($run->status === ImportRunStatus::Ready) {
+            app(AdvanceImportMigrationAction::class)->forRun($run);
+        }
     }
 
     public function failed(?Throwable $exception): void
@@ -57,5 +63,8 @@ final class CheckImportRun implements ShouldQueue
                 ? 'The check stopped before it finished. Nothing was imported. Carry on to pick up where it left off.'
                 : 'The check stopped before it finished. Nothing was imported. Check the file again.',
         );
+
+        // A job that was lost after its last row may have left a migration waiting.
+        app(AdvanceImportMigrationAction::class)->forRun($this->run);
     }
 }

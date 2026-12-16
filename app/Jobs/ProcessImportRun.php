@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Actions\Imports\Migrations\AdvanceImportMigrationAction;
 use App\Actions\Imports\ProcessImportRunAction;
 use App\Enums\ImportRunStatus;
 use App\Models\ImportRun;
@@ -43,6 +44,11 @@ final class ProcessImportRun implements ShouldQueue
         if ($run->status === ImportRunStatus::Importing) {
             self::dispatch($run, $this->rows);
         }
+
+        // A run of a migration that has finished hands on to the next.
+        if ($run->status === ImportRunStatus::Finished) {
+            app(AdvanceImportMigrationAction::class)->forRun($run);
+        }
     }
 
     public function failed(?Throwable $exception): void
@@ -55,5 +61,8 @@ final class ProcessImportRun implements ShouldQueue
             $this->run,
             'The import stopped before it finished. The rows already imported are kept. Continue the import to bring in the rest.',
         );
+
+        // A migration stops with the run it had reached, or moves on if the job was lost after its last row.
+        app(AdvanceImportMigrationAction::class)->forRun($this->run);
     }
 }

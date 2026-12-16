@@ -277,7 +277,7 @@ final class ViewImport extends Page implements HasTable
         return Action::make('import')
             ->label(fn (): string => 'Import '.$this->rows($this->run()->importableCount()))
             ->icon(Heroicon::OutlinedArrowDownTray)
-            ->visible(fn (): bool => $this->run()->status === ImportRunStatus::Ready && $this->run()->importableCount() > 0)
+            ->visible(fn (): bool => $this->run()->status === ImportRunStatus::Ready && $this->run()->importableCount() > 0 && ! $this->run()->belongsToMigration())
             ->requiresConfirmation()
             ->modalIcon(Heroicon::OutlinedArrowDownTray)
             ->modalHeading('Import this file?')
@@ -326,7 +326,7 @@ final class ViewImport extends Page implements HasTable
         return Action::make('continue')
             ->label('Continue the import')
             ->icon(Heroicon::OutlinedPlay)
-            ->visible(fn (): bool => $this->run()->status === ImportRunStatus::Failed)
+            ->visible(fn (): bool => $this->run()->status === ImportRunStatus::Failed && ! $this->run()->belongsToMigration())
             ->action(function (Action $action, ConfirmImportAction $confirm): void {
                 $this->attempt($action, fn (): ImportRun => $confirm->resume($this->run()));
 
@@ -342,7 +342,7 @@ final class ViewImport extends Page implements HasTable
         return Action::make('carryOn')
             ->label('Carry on')
             ->icon(Heroicon::OutlinedPlay)
-            ->visible(fn (): bool => $this->run()->hasStopped())
+            ->visible(fn (): bool => $this->run()->hasStopped() && ! $this->run()->belongsToMigration())
             ->action(function (Action $action, StageImportRunAction $stage, CheckImportRunAction $check): void {
                 $this->attempt($action, fn (): ImportRun => $this->run()->status === ImportRunStatus::Staging
                     ? $stage->resume($this->run())
@@ -398,6 +398,8 @@ final class ViewImport extends Page implements HasTable
             'acknowledgedCount' => $run->status === ImportRunStatus::Ready ? $imports->acknowledgedCount($run) : 0,
             'listeners' => $run->status === ImportRunStatus::Ready ? app(ImportNoticeService::class)->forRun($run) : null,
             'hasChoice' => count(DuplicatePolicy::for($run->type)) > 1,
+            // A run of a migration is started, carried on, and discarded from the migration's page.
+            'migrationUrl' => $run->belongsToMigration() ? ViewImportMigration::getUrl(['migration' => $run->import_migration_id]) : null,
             'hasRows' => in_array($run->status, [ImportRunStatus::Ready, ImportRunStatus::Importing, ImportRunStatus::Finished, ImportRunStatus::Failed], true),
         ];
     }
@@ -416,9 +418,11 @@ final class ViewImport extends Page implements HasTable
         if ($run->status === ImportRunStatus::Ready) {
             return [
                 $figure('New', $run->new_count, "New {$noun} to create."),
-                $figure('Already on file', $run->match_count, count(DuplicatePolicy::for($run->type)) > 1
-                    ? 'Rows that match a record you have. You choose what happens to them.'
-                    : 'Rows that match a record you have, which is used as it is.'),
+                $figure('Already on file', $run->match_count, match (true) {
+                    $run->belongsToMigration() => 'Rows that are on file under the same legacy ID, which are passed over.',
+                    count(DuplicatePolicy::for($run->type)) > 1 => 'Rows that match a record you have. You choose what happens to them.',
+                    default => 'Rows that match a record you have, which is used as it is.',
+                }),
                 $figure('Need attention', $run->issue_count, 'Rows with a problem. They are left out, and listed below with the reason.'),
             ];
         }

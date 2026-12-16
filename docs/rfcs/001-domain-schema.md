@@ -1224,6 +1224,7 @@ A migration is a set of runs from one source, one for each kind of record, check
 | `started_at`, `finished_at` | `timestamptz` | yes | | When the import began, and when it ended |
 
 - Index: `(created_by)`.
+- Unique: `(source)` where `status` is not `finished` or `canceled`, so that one migration from a source is under way at a time.
 
 | Status | Meaning |
 | --- | --- |
@@ -1379,9 +1380,13 @@ A migration reads the kinds of record a person chose from one source, in this or
 
 The check of a migration is one dry run across its runs. A gift whose donor is not yet on file is new when the donor's row, found by its identifier in the constituents' run, passed its check, and an issue when that row has one. Funds, campaigns, the constituent a soft credit names, and who a note is about are found the same way. When the import reaches a row, each record it names is found again among the records on file.
 
-A migration creates every constituent its source holds. A row that looks like someone on file, by name and email or by name and postal code, is imported beside them, and the pair is left to the duplicate review of section 1. Only a legacy identifier is taken as proof that a row is already on file. Two people are never folded into one on a resemblance. Gifts follow the same rule.
+A migration creates every constituent its source holds. A row that looks like someone on file, by name and email or by name and postal code, is imported beside them, and the pair is left to the duplicate review of section 1. Only a legacy identifier is taken as proof that a row is already on file. Two people are never folded into one on a resemblance. Gifts follow the same rule. The check leaves a note with each such row, so that the page can count them and a person can find them.
 
-The runs are imported in order. A run that stops holds those after it, and continuing the migration continues that run. Running a migration again from the same source creates nothing that the first one created.
+Because the identifier decides, a constituent or a gift of a migration that has none is an issue. A gift's donor is the constituent its row names by identifier, on file or among the migration's rows, and no one else: an email address the row also carries is not used to find them.
+
+The runs are imported in order. A run that stops holds those after it, and continuing the migration continues that run. A run with no row to import is passed through. Running a migration again from the same source creates nothing that the first one created.
+
+One migration from a source is under way at a time: another is refused until the first has finished or been discarded. A run of a migration is started, continued, and discarded only with its migration. A migration is discarded only before its import begins.
 
 ## Eloquent relationship map
 
