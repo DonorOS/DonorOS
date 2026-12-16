@@ -18,6 +18,9 @@ use Throwable;
  * An extension that threw or is incompatible is set aside: the registry no
  * longer counts it as enabled, so nothing more is asked of it, and the
  * core carries on (RFC 002, section 1).
+ *
+ * One that throws while it draws a widget or a section is reported here
+ * too, and is not set aside: what failed is one part of one page.
  */
 #[Singleton]
 final class ExtensionProblems
@@ -70,7 +73,17 @@ final class ExtensionProblems
 
         $this->failures[$slug] = $this->reason($exception);
 
-        $this->report($slug, $exception);
+        $this->report(new ExtensionFailedException($slug, $exception));
+    }
+
+    /**
+     * An extension threw while it drew a part of a page. The failure is
+     * reported, and the extension stays enabled: one part of one page
+     * failed, which may be down to a single record.
+     */
+    public function couldNotDraw(string $slug, Throwable $exception): void
+    {
+        $this->report(ExtensionFailedException::whileDrawing($slug, $exception));
     }
 
     /**
@@ -91,7 +104,7 @@ final class ExtensionProblems
         $this->unloadable[$name] = $reason instanceof Throwable ? $this->reason($reason) : $reason;
 
         if ($reason instanceof Throwable) {
-            $this->report($name, $reason);
+            $this->report(new ExtensionFailedException($name, $reason));
         }
     }
 
@@ -138,9 +151,8 @@ final class ExtensionProblems
      * Most fail while providers are registered, before the cache can be
      * reached, and a report made then could not be held to once a minute.
      */
-    private function report(string $name, Throwable $exception): void
+    private function report(ExtensionFailedException $failure): void
     {
-        $failure = new ExtensionFailedException($name, $exception);
         $application = app();
 
         if ($application->isBooted()) {
@@ -158,7 +170,7 @@ final class ExtensionProblems
      * What went wrong, short enough to show an admin. The whole exception
      * is in the log.
      */
-    private function reason(Throwable $exception): string
+    public function reason(Throwable $exception): string
     {
         $message = trim($exception->getMessage());
 

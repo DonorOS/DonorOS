@@ -8,11 +8,11 @@ use App\Actions\Interactions\CompleteTaskAction;
 use App\Actions\Interactions\Data\InteractionData;
 use App\Actions\Interactions\LogInteractionAction;
 use App\Actions\Organization\DismissGettingStartedAction;
-use App\Contracts\Extensions\ContributesToHome;
 use App\Enums\Ability;
 use App\Enums\InteractionType;
 use App\Filament\Clusters\CampaignsAndFunds\Resources\GivingPages\GivingPageResource;
 use App\Filament\Concerns\ReportsInvariantViolations;
+use App\Filament\Extensions\ExtensionParts;
 use App\Filament\Resources\Constituents\ConstituentResource;
 use App\Filament\Resources\GiftBatches\GiftBatchResource;
 use App\Filament\Resources\Gifts\GiftResource;
@@ -20,7 +20,6 @@ use App\Models\Constituent;
 use App\Models\Interaction;
 use App\Models\User;
 use App\Services\Dashboard\HomeDashboardService;
-use App\Services\Extensions\ExtensionRegistry;
 use App\Services\Money\MoneyService;
 use App\Services\Setup\GettingStartedService;
 use App\Services\Stewardship\StewardshipQueueService;
@@ -33,7 +32,6 @@ use Filament\Pages\Page;
 use Filament\Panel;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
-use Filament\Widgets\Widget;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\On;
@@ -149,27 +147,6 @@ final class Home extends Page
     }
 
     /**
-     * The widgets that enabled extensions add, below the core's figures.
-     *
-     * @return list<class-string<Widget>>
-     */
-    protected function getFooterWidgets(): array
-    {
-        $widgets = [];
-
-        $added = app(ExtensionRegistry::class)->gather(
-            ContributesToHome::class,
-            fn (ContributesToHome $extension): array => $extension->homeWidgets(),
-        );
-
-        foreach ($added as $fromExtension) {
-            array_push($widgets, ...$fromExtension);
-        }
-
-        return $widgets;
-    }
-
-    /**
      * @return array<string, mixed>
      */
     protected function getViewData(): array
@@ -181,6 +158,7 @@ final class Home extends Page
             'queue' => app(StewardshipQueueService::class)->items(),
             'recentGifts' => $dashboard->recentGifts(),
             'money' => app(MoneyService::class),
+            'extensionWidgets' => app(ExtensionParts::class)->homeWidgets(),
             'unacknowledgedUrl' => GiftResource::canAccess()
                 ? GiftResource::getUrl('index', ['filters' => ['acknowledgment' => ['value' => 'unacknowledged']]])
                 : null,

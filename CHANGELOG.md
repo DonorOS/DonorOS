@@ -25,6 +25,7 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 ### Fixed
 
 - An extension that throws while it starts, or while the workspace asks it for a page, widget, section, or action, no longer takes every page down with it. It is reported, set aside, and named in Settings with the reason, and the rest of DonorOS carries on.
+- A widget or a profile section from an extension that throws while it is drawn no longer fails the page it is on. A notice stands in its place, and the rest of the page is drawn.
 
 ## [1.1.0] - 2026-12-14
 

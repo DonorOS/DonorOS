@@ -6,22 +6,29 @@ namespace Tests\Fixtures\Extensions;
 
 use App\Contracts\Extensions\ContributesToConstituentProfile;
 use App\Contracts\Extensions\ContributesToHome;
+use App\Contracts\Extensions\Data\ProfileSection;
 use App\Contracts\Extensions\DonorOSExtension;
 use App\Contracts\Extensions\ProvidesDemoData;
 use App\Models\Constituent;
 use Filament\Contracts\Plugin;
+use Filament\Widgets\Widget;
 use RuntimeException;
 
 /**
  * An extension that throws wherever the workspace asks it for something.
+ * Given widgets or sections, it adds those, to be drawn by the core.
  */
 final class FaultyExtension implements ContributesToConstituentProfile, ContributesToHome, DonorOSExtension, ProvidesDemoData
 {
     /**
      * @param  list<string>  $throwsIn  The hooks that throw, by method name.
+     * @param  list<class-string<Widget>>  $widgets
+     * @param  list<ProfileSection>  $sections
      */
     public function __construct(
         private readonly array $throwsIn = ['settingsUrl', 'filamentPlugin', 'homeWidgets', 'profileSections', 'profileActions', 'seedDemoData'],
+        private readonly array $widgets = [],
+        private readonly array $sections = [],
     ) {}
 
     public function slug(): string
@@ -62,14 +69,14 @@ final class FaultyExtension implements ContributesToConstituentProfile, Contribu
     {
         $this->throwIn(__FUNCTION__);
 
-        return [];
+        return $this->widgets;
     }
 
     public function profileSections(): array
     {
         $this->throwIn(__FUNCTION__);
 
-        return [];
+        return $this->sections;
     }
 
     public function profileActions(Constituent $constituent): array

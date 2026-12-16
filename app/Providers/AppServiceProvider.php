@@ -6,6 +6,7 @@ namespace App\Providers;
 
 use App\Contracts\Payments\PaymentGateway;
 use App\Enums\Ability;
+use App\Filament\Extensions\ExtensionParts;
 use App\Models\Constituent;
 use App\Models\Gift;
 use App\Models\GiftBatch;
@@ -99,6 +100,10 @@ class AppServiceProvider extends ServiceProvider
         }
 
         Password::defaults(fn (): Password => Password::min(8));
+
+        // A widget or a profile section an extension adds is drawn so that
+        // one that throws leaves the rest of its page standing.
+        $this->app->make(ExtensionParts::class)->listen();
 
         // The pages anyone can reach without signing in: opening one, and
         // submitting its form.

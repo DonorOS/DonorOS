@@ -235,4 +235,13 @@
             @endif
         </section>
     </div>
+
+    {{-- What enabled extensions add --}}
+    @if ($extensionWidgets !== [])
+        <div {{ (new \Illuminate\View\ComponentAttributeBag)->grid(['lg' => 2])->class(['fi-wi']) }} data-extension-widgets>
+            @foreach ($extensionWidgets as $widget)
+                {{ $widget }}
+            @endforeach
+        </div>
+    @endif
 </x-filament-panels::page>

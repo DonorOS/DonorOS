@@ -246,7 +246,9 @@ Say which DonorOS it was built for in its `composer.json`. It then runs on that 
 "extra": { "donoros": { "requires": "1.2" } }
 ```
 
-An extension that throws while it starts, or while the workspace asks it for a page, a widget, a section, or an action, is reported and set aside, and the rest of DonorOS carries on. Settings, under Extensions, names it with the reason. What an extension draws is its own: a widget that throws while it renders fails the page it is on.
+An extension that throws while it starts, or while the workspace asks it for a page, a widget, a section, or an action, is reported and set aside, and the rest of DonorOS carries on. Settings, under Extensions, names it with the reason.
+
+A widget on Home or a section on a profile that throws while it is drawn is reported too, and the extension stays on. A short notice stands in that part's place, and the rest of the page is drawn. The notice gives the reason only where `APP_DEBUG` is on, so read the application's log. An action that throws inside a widget or a section fails as it would anywhere, and so does a page of your own.
 
 ## What the guardrails are
 

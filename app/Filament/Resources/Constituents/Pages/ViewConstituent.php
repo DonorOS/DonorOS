@@ -14,7 +14,6 @@ use App\Actions\Interactions\CompleteTaskAction;
 use App\Actions\Interactions\Data\InteractionData;
 use App\Actions\Interactions\LogInteractionAction;
 use App\Contracts\Extensions\ContributesToConstituentProfile;
-use App\Contracts\Extensions\Data\ProfileSection;
 use App\Enums\Ability;
 use App\Enums\AddressOwner;
 use App\Enums\AddressType;
@@ -25,6 +24,7 @@ use App\Enums\ProfileScope;
 use App\Enums\TimelineFilter;
 use App\Exceptions\InvariantViolationException;
 use App\Filament\Concerns\ManagesReceipts;
+use App\Filament\Extensions\ExtensionParts;
 use App\Filament\Forms\ConstituentSelect;
 use App\Filament\Resources\Constituents\ConstituentResource;
 use App\Filament\Resources\Constituents\Schemas\AddressForm;
@@ -399,34 +399,8 @@ final class ViewConstituent extends Page
             'receipts' => $this->statementRecipient() instanceof Household
                 ? app(ReceiptHistoryService::class)->forHousehold($this->statementRecipient())
                 : app(ReceiptHistoryService::class)->forConstituent($this->constituent()),
-            'extensionSections' => $this->extensionSections(),
+            'extensionSections' => app(ExtensionParts::class)->profileSections($this->constituent()),
         ];
-    }
-
-    /**
-     * The sections that enabled extensions add to the side column, for
-     * this user, keyed by the extension's slug and the section's own key.
-     *
-     * @return array<string, ProfileSection>
-     */
-    private function extensionSections(): array
-    {
-        $sections = [];
-
-        $added = app(ExtensionRegistry::class)->gather(
-            ContributesToConstituentProfile::class,
-            fn (ContributesToConstituentProfile $extension): array => $extension->profileSections(),
-        );
-
-        foreach ($added as $slug => $fromExtension) {
-            foreach ($fromExtension as $section) {
-                if ($section->ability === null || Gate::allows($section->ability)) {
-                    $sections[$slug.'-'.$section->key] = $section;
-                }
-            }
-        }
-
-        return $sections;
     }
 
     /**
