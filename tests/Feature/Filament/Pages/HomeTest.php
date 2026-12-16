@@ -8,8 +8,14 @@ use App\Actions\Gifts\ReverseGiftAction;
 use App\Enums\InteractionType;
 use App\Enums\ReversalReason;
 use App\Enums\SoftCreditType;
+use App\Filament\Pages\DataHealth;
+use App\Filament\Pages\Duplicates;
 use App\Filament\Pages\Home;
+use App\Filament\Pages\Reports\FirstTimeDonors;
+use App\Filament\Pages\Reports\Lybunt;
+use App\Filament\Pages\Reports\RecurringAttention;
 use App\Filament\Resources\Gifts\GiftResource;
+use App\Jobs\BuildMatchKeys;
 use App\Models\Campaign;
 use App\Models\Constituent;
 use App\Models\Fund;
@@ -17,6 +23,7 @@ use App\Models\Interaction;
 use App\Models\OrganizationSetting;
 use App\Models\RecurringPlan;
 use App\Models\User;
+use Illuminate\Support\Facades\Queue;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
@@ -181,4 +188,78 @@ it('shows a gift recorded from Quick Gift without a reload', function () {
 
     $page->dispatch('gift-recorded')
         ->assertSeeInOrder(['2026 revenue', '$123', 'Recent gifts', 'Ada Lovelace', '$123.00']);
+});
+
+it('cues the donors worth a look beside the queue, each with its list and what clears it', function () {
+    recordGift(Constituent::factory()->create(), 5_000, giftDate: '2026-10-01');
+    recordGift(Constituent::factory()->create(), 5_000, giftDate: '2026-11-01');
+    acknowledge(recordGift(Constituent::factory()->create(), 5_000, giftDate: '2025-06-01'));
+
+    openHome()
+        ->assertSeeInOrder([
+            'Worth a look',
+            'data-cue="first-time-donors"', '2 first-time donors are not yet receipted',
+            'A receipt or a year-end statement that lists the gift takes them off this list. A call or a note does not.',
+            'data-cue="lapsed-donors"', '1 donor gave last fiscal year and has not yet given this year',
+            'Their next gift takes them off this list.',
+        ], false)
+        ->assertSeeHtml('href="'.FirstTimeDonors::getUrl().'"')
+        ->assertSeeHtml('href="'.Lybunt::getUrl().'"')
+        ->assertDontSeeHtml('data-cue="recurring-attention"');
+});
+
+it('leaves the cues out when no one is waiting', function () {
+    openHome()->assertDontSee('Worth a look')->assertDontSeeHtml('data-cues');
+});
+
+it('shows a viewer the cues, and not the checks of records they may not open', function () {
+    Constituent::factory()->create(['first_name' => 'Cher', 'last_name' => null]);
+    RecurringPlan::factory()->failed()->create();
+
+    openHome(User::factory()->viewer()->create())
+        ->assertSee('1 recurring gift failed or is past due')
+        ->assertSeeHtml('href="'.RecurringAttention::getUrl().'"')
+        ->assertDontSee('Data health')
+        ->assertDontSeeHtml('data-data-health');
+});
+
+it('shows what the checks of the records on file found, with a way into each list', function () {
+    OrganizationSetting::factory()->create();
+    Constituent::factory()->create(['first_name' => 'Cher', 'last_name' => null]);
+    personOnFile('Elena', 'Morales', email: 'elena@example.org');
+    personOnFile('Elena', 'Morales', email: 'elena@example.org');
+    buildMatchKeys();
+
+    openHome()
+        ->assertSeeInOrder(['Data health', 'All checks', 'data-check="likely-duplicates"', 'Likely duplicates', '>1<', 'pair', 'data-check="incomplete-name"', 'Incomplete name', '>1<', 'record'], false)
+        ->assertSeeHtml('href="'.DataHealth::getUrl().'"')
+        ->assertSeeHtml('href="'.Duplicates::getUrl().'"')
+        ->assertSeeHtml('href="'.DataHealth::getUrl(['check' => 'incomplete-name']).'"')
+        ->assertDontSeeHtml('data-check="dormant"')
+        ->assertDontSee('Every check is clear.')
+        ->assertDontSee('Still comparing');
+});
+
+it('says so when every check of the records on file is clear', function () {
+    OrganizationSetting::factory()->create();
+
+    openHome()->assertSeeInOrder(['Data health', 'Every check is clear.'])->assertDontSeeHtml('data-check=');
+});
+
+it('says while the records on file are still being compared, and queues the comparison', function () {
+    Queue::fake();
+    OrganizationSetting::factory()->withoutMatchKeys()->create();
+
+    openHome()->assertSeeInOrder(['Data health', 'Still comparing the records on file for duplicates.']);
+
+    Queue::assertPushed(BuildMatchKeys::class, 1);
+});
+
+it('does not queue the comparison for someone who cannot open the checks', function () {
+    Queue::fake();
+    OrganizationSetting::factory()->withoutMatchKeys()->create();
+
+    openHome(User::factory()->viewer()->create())->assertDontSee('Still comparing');
+
+    Queue::assertNothingPushed();
 });

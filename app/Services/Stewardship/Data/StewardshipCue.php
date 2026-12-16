@@ -19,6 +19,8 @@ final readonly class StewardshipCue
 
     public string $explanation;
 
+    public string $clearedBy;
+
     public function __construct(
         public StewardshipCueType $type,
         public int $count,
@@ -27,5 +29,6 @@ final readonly class StewardshipCue
         $this->label = $type->getLabel();
         $this->sentence = $type->sentence($count);
         $this->explanation = $type->explanation();
+        $this->clearedBy = $type->clearedBy();
     }
 }

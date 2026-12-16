@@ -174,11 +174,24 @@ final class DataHealth extends Page implements HasTable
             'selected' => $selected,
             'isChecking' => $health->isChecking(),
             // The counts are worked out only where they are shown.
-            'findings' => $selected !== null ? [] : array_map(fn (DataHealthFinding $finding): array => [
-                'finding' => $finding,
-                'unit' => Str::plural($finding->key === LikelyDuplicatesCheck::KEY ? 'pair' : 'record', $finding->count),
-                'url' => $finding->key === LikelyDuplicatesCheck::KEY ? Duplicates::getUrl() : self::getUrl(['check' => $finding->key]),
-            ], $health->summary()),
+            'findings' => $selected !== null ? [] : array_map(self::present(...), $health->summary()),
+        ];
+    }
+
+    /**
+     * A finding with what it counts and where its list is. Duplicates are
+     * counted in pairs, and reviewed on a page of their own.
+     *
+     * @return array{finding: DataHealthFinding, unit: string, url: string}
+     */
+    public static function present(DataHealthFinding $finding): array
+    {
+        $isDuplicates = $finding->key === LikelyDuplicatesCheck::KEY;
+
+        return [
+            'finding' => $finding,
+            'unit' => Str::plural($isDuplicates ? 'pair' : 'record', $finding->count),
+            'url' => $isDuplicates ? Duplicates::getUrl() : self::getUrl(['check' => $finding->key]),
         ];
     }
 

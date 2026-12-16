@@ -47,14 +47,34 @@ enum StewardshipCueType: string implements HasLabel
     }
 
     /**
+     * Who the cue lists.
+     */
+    public function who(): string
+    {
+        return match ($this) {
+            self::FirstTimeDonors => 'Their first gift came in the last twelve months and no receipt lists it yet.',
+            self::LapsedDonors => 'They gave in the last fiscal year and have given nothing in this one.',
+            self::RecurringAttention => 'The last charge of each did not go through.',
+        };
+    }
+
+    /**
+     * What takes someone off the list.
+     */
+    public function clearedBy(): string
+    {
+        return match ($this) {
+            self::FirstTimeDonors => 'A receipt or a year-end statement that lists the gift takes them off this list. A call or a note does not.',
+            self::LapsedDonors => 'Their next gift takes them off this list.',
+            self::RecurringAttention => 'A charge that succeeds, or canceling the plan, takes it off this list.',
+        };
+    }
+
+    /**
      * Who the cue lists, and what takes someone off the list.
      */
     public function explanation(): string
     {
-        return match ($this) {
-            self::FirstTimeDonors => 'Their first gift came in the last twelve months and no receipt lists it yet. A receipt or a year-end statement that lists the gift takes them off this list. A call or a note does not.',
-            self::LapsedDonors => 'They gave in the last fiscal year and have given nothing in this one. Their next gift takes them off this list.',
-            self::RecurringAttention => 'The last charge of each did not go through. A charge that succeeds, or canceling the plan, takes it off this list.',
-        };
+        return $this->who().' '.$this->clearedBy();
     }
 }

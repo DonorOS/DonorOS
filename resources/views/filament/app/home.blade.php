@@ -188,8 +188,13 @@
             @endif
         </section>
 
+        <div class="flex flex-col gap-6 xl:col-span-2">
+        @if ($cues !== null && $cues !== [])
+            @include('filament.app.home.worth-a-look')
+        @endif
+
         {{-- Recent gifts --}}
-        <section class="flex flex-col gap-3 xl:col-span-2" aria-labelledby="recent-gifts-heading">
+        <section class="flex flex-col gap-3" aria-labelledby="recent-gifts-heading">
             <div class="flex items-baseline justify-between gap-3">
                 <h2 id="recent-gifts-heading" class="font-display text-ink text-lg font-semibold">Recent gifts</h2>
                 @can(Ability::ManageGifts)
@@ -234,6 +239,11 @@
                 </ul>
             @endif
         </section>
+
+        @if ($dataHealth !== null)
+            @include('filament.app.home.data-health')
+        @endif
+        </div>
     </div>
 
     {{-- What enabled extensions add --}}
