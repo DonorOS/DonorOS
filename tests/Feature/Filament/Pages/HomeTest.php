@@ -198,7 +198,7 @@ it('cues the donors worth a look beside the queue, each with its list and what c
     openHome()
         ->assertSeeInOrder([
             'Worth a look',
-            'data-cue="first-time-donors"', '2 first-time donors are not yet receipted',
+            'data-cue="first-time-donors"', '2 first-time donors from the last twelve months are not yet receipted',
             'A receipt or a year-end statement that lists the gift takes them off this list. A call or a note does not.',
             'data-cue="lapsed-donors"', '1 donor gave last fiscal year and has not yet given this year',
             'Their next gift takes them off this list.',

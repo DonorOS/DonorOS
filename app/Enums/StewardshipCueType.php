@@ -35,8 +35,8 @@ enum StewardshipCueType: string implements HasLabel
 
         return match ($this) {
             self::FirstTimeDonors => $one
-                ? '1 first-time donor is not yet receipted'
-                : "{$number} first-time donors are not yet receipted",
+                ? '1 first-time donor from the last twelve months is not yet receipted'
+                : "{$number} first-time donors from the last twelve months are not yet receipted",
             self::LapsedDonors => $one
                 ? '1 donor gave last fiscal year and has not yet given this year'
                 : "{$number} donors gave last fiscal year and have not yet given this year",

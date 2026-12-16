@@ -28,7 +28,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 #[Name('get_stewardship_cues')]
 #[Title('Get stewardship cues')]
 #[Description(<<<'TEXT'
-    The donors worth getting in touch with now: first-time donors not yet receipted, donors who gave last fiscal year and not yet this one, and recurring gifts that failed or are past due. With no cue, each cue with how many it concerns and what takes a donor off it. With a cue, a page of its donors with their contact details, what they have asked not to receive, and what they gave. A cue is a live count: nothing is stored, and no task is created. A first-time donor leaves their cue when a person issues a receipt that lists the gift, not when they are called.
+    The donors worth getting in touch with now: first-time donors from the last twelve months not yet receipted, donors who gave last fiscal year and not yet this one, and recurring gifts that failed or are past due. With no cue, each cue with how many it concerns and what takes a donor off it. With a cue, a page of its donors with their contact details, what they have asked not to receive, and what they gave. A cue is a live count: nothing is stored, and no task is created. A first-time donor leaves their cue when a person issues a receipt that lists the gift, not when they are called.
     TEXT)]
 #[IsReadOnly]
 #[IsIdempotent]

@@ -123,7 +123,7 @@ Sixteen tools: few enough that a model chooses among them well, and each one doi
 | `list_gifts` | Read | Manage gifts | Gifts by donor, fund, campaign, dates, status, or without a receipt |
 | `get_giving_summary` | Read | View reports | Revenue, gifts, and donors for a period by fund and campaign, beside the same period a year earlier, with retention |
 | `find_lapsed_donors` | Read | View reports | LYBUNT or SYBUNT donors, optionally above an amount or for one fund, largest first, with a tier |
-| `get_stewardship_cues` | Read | View reports | The donors worth getting in touch with now: first-time donors not yet receipted, donors who gave last fiscal year and not yet this one, and recurring gifts that failed or are past due. Each cue with its count and what clears it, or one cue's donors a page at a time |
+| `get_stewardship_cues` | Read | View reports | The donors worth getting in touch with now: first-time donors from the last twelve months not yet receipted, donors who gave last fiscal year and not yet this one, and recurring gifts that failed or are past due. Each cue with its count and what clears it, or one cue's donors a page at a time |
 | `get_data_health` | Read | View constituents | What each check of the records on file found, or one check's records a page at a time. Likely duplicates come as pairs, with what the two share |
 | `list_funds_and_campaigns` | Read | View campaigns and funds | Funds with what each raised this fiscal year, and campaigns with what each has raised in all |
 | `list_batches` | Read | Manage gifts | Batches by status, with counts and totals |

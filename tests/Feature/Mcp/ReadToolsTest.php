@@ -393,7 +393,7 @@ it('gives each stewardship cue with how many it concerns and what clears it', fu
     expect(array_column($cues, 'count', 'cue'))->toBe(['first-time-donors' => 2, 'lapsed-donors' => 1, 'recurring-attention' => 0])
         ->and($cues[0])->toMatchArray([
             'label' => 'First-time donors not yet receipted',
-            'sentence' => '2 first-time donors are not yet receipted',
+            'sentence' => '2 first-time donors from the last twelve months are not yet receipted',
             'cleared_by' => 'A receipt or a year-end statement that lists the gift takes them off this list. A call or a note does not.',
             'review_url' => route('filament.app.pages.reports.first-time-donors'),
         ])

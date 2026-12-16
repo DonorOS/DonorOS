@@ -40,7 +40,7 @@ it('counts each cue from the pinned view behind it', function () {
     $cues = app(StewardshipCuesService::class)->cues();
 
     expect(array_map(fn (StewardshipCue $cue): array => [$cue->key, $cue->count, $cue->sentence], $cues))->toBe([
-        ['first-time-donors', 2, '2 first-time donors are not yet receipted'],
+        ['first-time-donors', 2, '2 first-time donors from the last twelve months are not yet receipted'],
         ['lapsed-donors', 1, '1 donor gave last fiscal year and has not yet given this year'],
         ['recurring-attention', 3, '3 recurring gifts failed or are past due'],
     ]);
@@ -80,14 +80,15 @@ it('words a cue for one and for many', function (StewardshipCueType $type, strin
     expect($type->sentence(1))->toBe($one)
         ->and($type->sentence(1_250))->toBe($many);
 })->with([
-    [StewardshipCueType::FirstTimeDonors, '1 first-time donor is not yet receipted', '1,250 first-time donors are not yet receipted'],
+    [StewardshipCueType::FirstTimeDonors, '1 first-time donor from the last twelve months is not yet receipted', '1,250 first-time donors from the last twelve months are not yet receipted'],
     [StewardshipCueType::LapsedDonors, '1 donor gave last fiscal year and has not yet given this year', '1,250 donors gave last fiscal year and have not yet given this year'],
     [StewardshipCueType::RecurringAttention, '1 recurring gift failed or is past due', '1,250 recurring gifts failed or are past due'],
 ]);
 
-it('says of the first-time donor cue that a receipt clears it, and a call does not', function () {
+it('says of the first-time donor cue which gifts it covers, and that a receipt clears it and a call does not', function () {
     expect(StewardshipCueType::FirstTimeDonors->getLabel())->toBe('First-time donors not yet receipted')
         ->and(StewardshipCueType::FirstTimeDonors->explanation())
+        ->toContain('Their first gift came in the last twelve months')
         ->toContain('A receipt or a year-end statement that lists the gift takes them off this list.')
         ->toContain('A call or a note does not.');
 });
