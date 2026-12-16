@@ -56,11 +56,11 @@ The design draws on the published data models and API schemas of several widely 
 
 ## Schema overview
 
-Twenty-six tables in five groups:
+Twenty-eight tables in five groups:
 
 | Group | Tables |
 | --- | --- |
-| Identity | `households`, `constituents`, `email_addresses`, `phone_numbers`, `addresses`, `affiliations` |
+| Identity | `households`, `constituents`, `email_addresses`, `phone_numbers`, `addresses`, `affiliations`, `constituent_match_keys`, `duplicate_dismissals` |
 | Ledger | `funds`, `campaigns`, `gifts`, `gift_designations`, `soft_credits`, `gift_tributes` |
 | Commitments | `pledges`, `recurring_plans`, `gift_batches` |
 | Records | `receipts`, `gift_receipt`, `receipt_runs`, `number_sequences`, `interactions` |
@@ -284,6 +284,61 @@ Two nullable foreign keys are used instead of a polymorphic pair so that both ow
 - Indexes: unique `(constituent_id, organization_id, role)`; `(organization_id)`.
 
 The database cannot check that `constituent_id` is an individual and `organization_id` an organization without extra columns, so the action that saves an affiliation does.
+
+### `constituent_match_keys`
+
+What a constituent's name and contact details come to once differences of spelling, spacing, and punctuation are set aside. The keys are kept so that two records for one person are found by comparing an indexed column, however many constituents there are.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `constituent_id` | `bigint` | no | | FK `constituents`, cascade |
+| `kind` | `varchar(24)` | no | | What the key is made from, as listed below |
+| `key` | `varchar(191)` | no | | The value as it is compared. One that is longer than the column is kept as its SHA-256 hash |
+
+- Check `constituent_match_keys_kind_known`: `kind` is one of the kinds below.
+- Indexes: unique `(constituent_id, kind, key)`; `(kind, key)`.
+
+| Kind | Made from |
+| --- | --- |
+| `email` | An email address |
+| `phone` | The digits of a phone number, without the leading 1 of an eleven-digit number |
+| `email_name` | The name and an email address |
+| `phone_name` | The name and a phone number |
+| `name_postal` | The name and the first five letters and digits of a postal code |
+| `name_street` | The name and the first line of an address, with street types and directions abbreviated one way and the unit left out |
+| `phonetic` | How the last name sounds, the first initial, and the postal code. Individuals only |
+
+The name is the first and last name, or the organization's name, in lower case with only its letters and digits. A constituent has a key for each email address, phone number, and address on file. An individual's addresses include the household's.
+
+The table is derived. Every row can be worked out again from the tables above, nothing refers to one, and it has no timestamps. The keys are computed in PHP, so both database engines hold the same values. Each action that changes a name, an email address, a phone number, an address, or who belongs to a household writes the keys of the constituents it touched again, in its own transaction. An installation that had constituents before this table existed builds their keys once, on the queue, a slice at a time: `organization_settings.match_keys_cursor` says where that stands and `match_keys_built_at` when it finished.
+
+The import's matching (section 9) compares names and postal codes by the same rules.
+
+### `duplicate_dismissals`
+
+Two constituents that a person has compared and found to be different.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `constituent_id` | `bigint` | no | | FK `constituents`, cascade. The lower id of the two |
+| `other_constituent_id` | `bigint` | no | | FK `constituents`, cascade |
+| `dismissed_by` | `bigint` | yes | | FK `users`, restrict |
+
+- Check `duplicate_dismissals_ordered`: `constituent_id < other_constituent_id`, so a pair is recorded one way round.
+- Indexes: unique `(constituent_id, other_constituent_id)`; `(other_constituent_id)`.
+
+### Finding duplicates
+
+Two constituents in use are a pair to review when they are of the same type, share a match key, and have not been dismissed.
+
+| Confidence | The pair shares |
+| --- | --- |
+| Likely | An `email_name`, `phone_name`, or `name_street` key |
+| Possible | A `name_postal` or `phonetic` key, or an `email` or `phone` key between constituents who do not belong to one household |
+
+A pair that shares keys of both kinds is likely. Members of a household often share an email address or a phone number, and are not paired for that alone. A key that more than twenty constituents share, such as an office's main number, says nothing about any two of them and is left out.
+
+Nothing is merged without a person. A pair is shown side by side, and a person either merges it through `MergeConstituentsAction` or records that the two are different, which is a row in `duplicate_dismissals`. Merging removes or archives one of the two, and an archived constituent is never paired.
 
 ## 2. Gift ledger and split designations
 
@@ -993,6 +1048,8 @@ Two identifiers stay on their own rows as typed columns: `gifts.processor_paymen
 | `receipt_closing` | `text` | yes | | A closing note printed on every receipt |
 | `setup_completed_at` | `timestamptz` | yes | | When first-run setup was finished. Null for an installation set up another way |
 | `getting_started_dismissed_at` | `timestamptz` | yes | | When the Getting Started list on the Home page was put away |
+| `match_keys_built_at` | `timestamptz` | yes | | When every constituent on file had its match keys (section 1). Null while they are being built |
+| `match_keys_cursor` | `bigint` | yes | | The last constituent whose keys were built. Null before the work begins and once it has finished |
 | `created_at`, `updated_at` | `timestamptz` | yes | | |
 
 - Checks: `id = 1`; the month is from 1 to 12; the currency is three letters in upper case; the goal is null or greater than zero; the EIN is null or nine digits; the country is two letters in upper case; the tax status is not blank.
@@ -1203,7 +1260,7 @@ The links are `SET NULL` because a duplicate constituent with no history can be 
 
 A legacy identifier names one record and settles the question: a row whose identifier is on file is never imported a second time, whatever was chosen for duplicates. That makes a file safe to upload again.
 
-Without one, a constituent row matches a record when the email and the name agree, or the name and the postal code, and an organization when its name does. A name alone matches nothing. A gift row matches a posted gift from the same donor on the same date for the same amount. When the row has a check number, the gift on file has that number or none.
+Without one, a constituent row matches a record when the email and the name agree, or the name and the postal code, and an organization when its name does. Names and postal codes are compared as `constituent_match_keys` compares them (section 1). A name alone matches nothing. A gift row matches a posted gift from the same donor on the same date for the same amount. When the row has a check number, the gift on file has that number or none.
 
 The donor of a gift row is the constituent with its legacy identifier, or failing that the one with its email address. Constituents are therefore imported before their gifts. An email address shared by several constituents is narrowed by the row's first and last name, and a row that still fits more than one is an issue.
 
@@ -1247,6 +1304,9 @@ Models live in `App\Models`, one per table except the two pivots and `number_seq
 | `EmailAddress`, `PhoneNumber` | `constituent` | BelongsTo | `Constituent` |
 | `Address` | `household`, `constituent` | BelongsTo | `Household`, `Constituent` |
 | `Affiliation` | `constituent`, `organization` | BelongsTo | `Constituent` |
+| `ConstituentMatchKey` | `constituent` | BelongsTo | `Constituent`, which has `matchKeys` |
+| `DuplicateDismissal` | `constituent`, `otherConstituent` | BelongsTo | `Constituent` |
+| | `dismissedBy` | BelongsTo | `User` |
 | `Fund` | `designations` | HasMany | `GiftDesignation` |
 | | `givingPages` | HasMany | `GivingPage` |
 | `Campaign` | `parent` | BelongsTo | `Campaign` |
@@ -1329,6 +1389,8 @@ Each is a string-backed enum in `App\Enums`, cast on its model.
 | `InteractionType` | `call`, `email`, `meeting`, `note`, `task` |
 | `CustomFieldEntity` | `constituent`, `household`, `gift` |
 | `CustomFieldType` | `text`, `number`, `boolean`, `date`, `select`, `multi_select` |
+| `MatchKeyKind` | `email`, `phone`, `email_name`, `phone_name`, `name_postal`, `name_street`, `phonetic` |
+| `DuplicateConfidence` | `likely`, `possible`. Worked out from the keys a pair shares, and stored nowhere |
 
 ## Database enforcement and portability
 
@@ -1522,3 +1584,5 @@ Changes made to the accepted design after it was implemented. The sections above
 | 2026-12-12 | A user who can sign in may choose a new password from an emailed link. | A forgotten password should not need access to the server. |
 | 2026-12-12 | Added the ability to see and configure extensions, held by Admin. Extensions and their tables are the subject of [RFC 002](002-extensions.md). | Work that is not part of the core is added beside it, and never changes this schema. |
 | 2026-12-14 | Added `mcp_enabled` and `mcp_read_only` to `organization_settings`, `created_via` to `interactions` and `gift_batches`, and `gift_batch` and `interaction` to the morph map. AI connections and their tables are the subject of [RFC 003](003-mcp-byoai.md). | A person's own AI reads and drafts for them through the same actions as the workspace, and a note or batch it drafted says so. |
+| 2026-12-15 | Added `constituent_match_keys`, and `match_keys_built_at` and `match_keys_cursor` to `organization_settings`. The import's matching reads a name and a postal code by the same rules. | Two records for one person are found by comparing what their names and contact details come to. Kept in a table of their own, the keys are compared through an index, and no existing table changes shape. |
+| 2026-12-15 | Added `duplicate_dismissals`, and the rules by which two constituents are a pair to review. | A pair that a person has found to be two different people should not be shown to them again. |
