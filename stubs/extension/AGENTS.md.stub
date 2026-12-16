@@ -21,7 +21,7 @@ This directory is a DonorOS extension. These rules apply to every change made he
 
 ## What may be used from DonorOS
 
-Only the public seams: the contracts in `App\Contracts`, the events in `App\Events`, the enums in `App\Enums`, the models (to read), the actions (to write), the services in `App\Services\Giving`, `MoneyService`, `OrganizationSettingsService`, `LiteralSearchService`, `PaymentGatewayManager`, `ExtensionRegistry`, the page concerns in `App\Filament\Concerns`, the money form parts, and `App\Filament\Pages\Extensions`. `docs/building-extensions.md` has the full list. Anything else under `App\` is internal and may change without notice.
+Only the public seams: the contracts in `App\Contracts`, the events in `App\Events`, the enums in `App\Enums`, the models (to read), the actions (to write), the services in `App\Services\Giving`, `MoneyService`, `OrganizationSettingsService`, `LiteralSearchService`, `PaymentGatewayManager`, `ExtensionRegistry`, the page concerns in `App\Filament\Concerns`, the money form parts, `App\Filament\Forms\ConstituentSelect`, and `App\Filament\Pages\Extensions`. `docs/building-extensions.md` has the full list. Anything else under `App\` is internal and may change without notice.
 
 ## Code
 

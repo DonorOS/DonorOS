@@ -12,6 +12,7 @@ use App\Exceptions\InvariantViolationException;
 use App\Filament\Concerns\HasSettingsSubNavigation;
 use App\Filament\Concerns\ReportsInvariantViolations;
 use App\Filament\Concerns\RequiresAbility;
+use App\Filament\Forms\ConstituentSelect;
 use App\Filament\Forms\MoneyInput;
 use App\Filament\Infolists\MoneyEntry;
 use App\Filament\Pages\Extensions;
@@ -57,6 +58,7 @@ final class PublicSeams
         HasSettingsSubNavigation::class,
         ReportsInvariantViolations::class,
         RequiresAbility::class,
+        ConstituentSelect::class,
         MoneyInput::class,
         MoneyEntry::class,
         Extensions::class,

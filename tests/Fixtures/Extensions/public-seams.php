@@ -250,6 +250,10 @@ return [
         'static canAccess(): bool',
         'protected static userAllows(App\Enums\Ability $ability): bool',
     ],
+    'App\Filament\Forms\ConstituentSelect' => [
+        'only(App\Enums\ConstituentType $type): static',
+        'excluding(int ...$constituentIds): static',
+    ],
     'App\Filament\Forms\MoneyInput' => [
         'static cents(mixed $state): ?int',
     ],

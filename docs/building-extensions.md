@@ -162,6 +162,8 @@ Keep pages thin: a page takes input, calls an action, and shows the result. Wrap
 
 **Money on a screen.** Take an amount with `App\Filament\Forms\MoneyInput`, which hands your action integer cents. Show one with `App\Filament\Tables\MoneyColumn`, `App\Filament\Infolists\MoneyEntry`, or `MoneyService::format()`.
 
+**Choosing a constituent.** Use `App\Filament\Forms\ConstituentSelect` wherever a form asks which donor a record is about. It searches by name or email as a person types and offers only constituents in use, so it works as well beside a hundred thousand records as beside a hundred. `only()` keeps it to individuals or to organizations, and `excluding()` leaves the named constituents out.
+
 **A page for the public**, such as a registration form, is a plain Blade view in the `x-public.layout` component. Put its routes in the `throttle:public-pages` group, add `throttle:public-forms` to a form, and make it work without JavaScript.
 
 ## Your own tables
@@ -290,6 +292,7 @@ These are the public seams. A seam is not renamed or removed within a major vers
 | `App\Filament\Concerns\HasSettingsSubNavigation` | Keeps the Settings tabs above a settings page |
 | `App\Filament\Pages\Extensions` | The address of Settings → Extensions, its breadcrumbs, and the sidebar group |
 | `App\Filament\Forms\MoneyInput` | Takes an amount as integer cents |
+| `App\Filament\Forms\ConstituentSelect` | Picks a constituent, searching by name or email as a person types |
 | `App\Filament\Tables\MoneyColumn` | Shows an amount in a table |
 | `App\Filament\Infolists\MoneyEntry` | Shows an amount in a record's details |
 
