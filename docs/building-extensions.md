@@ -213,6 +213,28 @@ The name holds up to 32 lowercase letters, digits, and underscores. It is stored
 
 The driver holds everything specific to its provider, and turns the provider's events into the notifications in `App\Contracts\Payments\Data`. It never stores a card or bank account number, and never records a gift itself: the core does that when the driver reports a payment. A webhook whose signature fails throws `App\Exceptions\InvalidWebhookException`, and a gateway that cannot be reached throws `App\Exceptions\GatewayUnavailableException`.
 
+### The conformance suite
+
+Every gateway passes one suite, `Tests\Fixtures\Payments\GatewayConformance`. It holds a driver to what the core relies on and cannot check for itself:
+
+- A webhook is verified before its body is read, and one that was not signed, or was changed after it was signed, is refused and leaves no record.
+- An amount is an integer number of cents, including the amounts a float gets wrong.
+- An event that is delivered twice is recorded once, under the gateway's name and the hash of its body.
+- A gateway that cannot be asked answers a connection test without throwing, and refuses a checkout with `GatewayUnavailableException`, in words that are safe to show.
+- Its settings are named and never valued, and Settings shows no secret.
+
+Give the suite a harness: a class that extends `Tests\Fixtures\Payments\GatewayHarness`, connects your driver as an operator would, and builds the events your provider sends.
+
+```php
+GatewayConformance::describe('My Gateway', fn (): GatewayHarness => new MyGatewayHarness);
+```
+
+A harness reaches no network. It prepares a stand-in for the provider, as `Tests\Fixtures\Payments\NorthwindHarness` does for the gateway DonorOS's own tests register from outside the core.
+
+The suite covers the driver. What the core then does with each notification, such as creating a plan from a first charge or reversing only what still stands, is tested once in `tests/Feature/Actions/Payments/NotificationHandlingTest.php` and holds for every gateway. Test what is particular to your provider in your own tests: which of its events become which notification.
+
+The suite and its harness are test fixtures and not a public seam. A release may add a test to them, and a test that is added states something the core already relied on.
+
 ## On a public demo
 
 A public demo is open to strangers, so nothing typed there may reach another server. An extension that sends anything out asks `App\Contracts\Extensions\PublicDemo` first, and on a demo records what it would have sent without sending it. One with sample records of its own implements `App\Contracts\Extensions\ProvidesDemoData`.

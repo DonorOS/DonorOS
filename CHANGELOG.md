@@ -31,6 +31,7 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 #### Payment gateways
 
 - Settings lists every connected payment gateway, the one the giving pages use first, each with its own webhook endpoint and connection test. The webhook activity names the gateway an event came from once more than one is involved. An organization that moves to another gateway still receives the recurring gifts that began on the one it left.
+- A conformance suite that every payment gateway passes, for the author of a driver: a webhook is verified before it is read, an amount is an integer number of cents, an event is recorded once, and no secret is shown. [Building an extension](docs/building-extensions.md) describes it.
 
 ### Changed
 

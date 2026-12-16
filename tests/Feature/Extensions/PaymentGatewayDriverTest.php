@@ -11,7 +11,6 @@ use App\Models\GivingPage;
 use App\Services\Imports\ImportMatcher;
 use App\Services\Payments\PaymentGatewayManager;
 use App\Services\Payments\StripePaymentGateway;
-use Illuminate\Testing\TestResponse;
 use Tests\Fixtures\FakeGateway;
 
 /*
@@ -19,23 +18,6 @@ use Tests\Fixtures\FakeGateway;
  * the core treats it as it treats Stripe: the giving pages hand a donor to
  * it, and its webhooks are verified, recorded once, and posted to the ledger.
  */
-
-/**
- * Deliver a Northwind Pay event to its webhook address.
- *
- * @param  array<string, mixed>  $data
- */
-function northwindSends(string $type, array $data, string $id = 'nwe_1', ?string $signature = null): TestResponse
-{
-    $payload = (string) json_encode(['id' => $id, 'type' => $type, 'created' => '2026-12-10T15:00:00Z', 'data' => $data]);
-
-    return test()->call(
-        'POST',
-        '/webhooks/northwind',
-        server: ['HTTP_X_NORTHWIND_SIGNATURE' => $signature ?? FakeGateway::sign($payload), 'CONTENT_TYPE' => 'application/json'],
-        content: $payload,
-    );
-}
 
 /**
  * A payment of $75.00 from Grace Hopper.

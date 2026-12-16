@@ -37,6 +37,7 @@ use Illuminate\Testing\TestResponse;
 use Tests\Fixtures\Extensions\RecordsWrites;
 use Tests\Fixtures\FakeGateway;
 use Tests\Fixtures\FakeStripe;
+use Tests\Fixtures\Payments\NorthwindEvents;
 use Tests\Fixtures\StripeEvents;
 use Tests\TestCase;
 
@@ -266,6 +267,22 @@ function stripeSends(string $type, array $object, string $id = 'evt_1'): TestRes
     return test()->call('POST', '/webhooks/stripe', content: $payload, server: [
         'CONTENT_TYPE' => 'application/json',
         'HTTP_STRIPE_SIGNATURE' => StripeEvents::signature($payload),
+    ]);
+}
+
+/**
+ * Deliver an event to the webhook endpoint as Northwind Pay does. Give a
+ * signature to send one that Northwind Pay did not make.
+ *
+ * @param  array<string, mixed>  $data
+ */
+function northwindSends(string $type, array $data, string $id = 'nwe_1', ?string $signature = null, string $created = NorthwindEvents::OCCURRED_AT): TestResponse
+{
+    $payload = NorthwindEvents::event($type, $data, $id, $created);
+
+    return test()->call('POST', '/webhooks/northwind', content: $payload, server: [
+        'CONTENT_TYPE' => 'application/json',
+        'HTTP_X_NORTHWIND_SIGNATURE' => $signature ?? FakeGateway::sign($payload),
     ]);
 }
 
