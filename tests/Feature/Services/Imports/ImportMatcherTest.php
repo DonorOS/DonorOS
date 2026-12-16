@@ -2,9 +2,12 @@
 
 declare(strict_types=1);
 
+use App\Actions\Gifts\ReverseGiftAction;
 use App\Enums\ConstituentType;
+use App\Enums\ReversalReason;
 use App\Models\Constituent;
 use App\Models\Household;
+use App\Models\Interaction;
 use App\Services\Imports\ImportMatcher;
 use Illuminate\Support\Facades\Event;
 
@@ -105,6 +108,45 @@ it('does not take a gift for one its source numbers apart', function (array $row
     'an ID from another source: the same gift, as far as anyone can tell' => [['legacy_gift_id' => 'G-2'], ImportMatcher::SOURCE, true],
     'no ID at all' => [[], NORTHWIND, true],
 ]);
+
+it('finds the gift a refund names by the ID its own source gave it, and never takes a refund for one', function () {
+    $donor = Constituent::factory()->create();
+    $gift = recordGift($donor, 10_000, giftDate: '2024-03-15');
+    $gift->externalReferences()->create(['source' => NORTHWIND, 'external_id' => 'G-1']);
+    $refund = app(ReverseGiftAction::class)->handle($gift, ReversalReason::Refund, 4_000, '2024-04-01');
+    $refund->externalReferences()->create(['source' => NORTHWIND, 'external_id' => 'R-1']);
+    $matcher = app(ImportMatcher::class);
+
+    expect($matcher->refunded('G-1', NORTHWIND)?->id)->toBe($gift->id)
+        ->and($matcher->refunded('G-1', ImportMatcher::SOURCE))->toBeNull()
+        ->and($matcher->refunded('R-1', NORTHWIND))->toBeNull();
+});
+
+it('finds a refund on file by its own ID, or by its gift, date, and amount when its source has not numbered it', function (array $row, string $source, bool $matches, bool $isCertain) {
+    $gift = recordGift(Constituent::factory()->create(), 10_000, giftDate: '2024-03-15');
+    $refund = app(ReverseGiftAction::class)->handle($gift, ReversalReason::Refund, 4_000, '2024-04-01');
+    $refund->externalReferences()->create(['source' => NORTHWIND, 'external_id' => 'R-1']);
+
+    $match = app(ImportMatcher::class)->refund($gift, ['gift_date' => '2024-04-01', 'amount_cents' => -4_000, ...$row], $source);
+
+    expect($match?->gift->id)->toBe($matches ? $refund->id : null)
+        ->and($match?->isCertain ?? false)->toBe($isCertain);
+})->with([
+    'its own ID, whatever else the row says' => [['legacy_gift_id' => 'R-1', 'gift_date' => '2020-01-01', 'amount_cents' => -1], NORTHWIND, true, true],
+    'another ID from the same source: a second refund' => [['legacy_gift_id' => 'R-2'], NORTHWIND, false, false],
+    'an ID from another source: the same refund, as far as anyone can tell' => [['legacy_gift_id' => 'R-2'], ImportMatcher::SOURCE, true, false],
+    'another amount' => [['legacy_gift_id' => 'R-2', 'amount_cents' => -4_001], ImportMatcher::SOURCE, false, false],
+    'another date' => [['legacy_gift_id' => 'R-2', 'gift_date' => '2024-04-02'], ImportMatcher::SOURCE, false, false],
+]);
+
+it('finds a note by the ID its own source gave it', function () {
+    $note = Interaction::factory()->create();
+    $note->externalReferences()->create(['source' => NORTHWIND, 'external_id' => 'T-1']);
+    $matcher = app(ImportMatcher::class);
+
+    expect($matcher->note('T-1', NORTHWIND)?->id)->toBe($note->id)
+        ->and($matcher->note('T-1', ImportMatcher::SOURCE))->toBeNull();
+});
 
 it('finds a person by name and postal code without reading the others of the surname', function (int $relatives) {
     organizationReadyForReceipts();

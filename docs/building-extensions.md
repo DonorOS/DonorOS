@@ -246,7 +246,7 @@ The suite and its harness are test fixtures and not a public seam. A release may
 
 ## Import sources
 
-A source is another system that DonorOS reads records from: the funds, campaigns, constituents, and gifts an organization brings with it. It is an extension that implements `App\Contracts\Imports\ImportSource` and registers itself by key:
+A source is another system that DonorOS reads records from: the funds, campaigns, constituents, gifts, and notes an organization brings with it. It is an extension that implements `App\Contracts\Imports\ImportSource` and registers itself by key:
 
 ```php
 app(ImportSourceManager::class)->extend('my_system', fn (): ImportSource => new MySystemSource(/* ... */));
@@ -268,7 +268,8 @@ The key holds up to 32 lowercase letters, digits, and underscores. The identifie
 
 - **A page.** A `SourcePage` holds the rows, the cursor to ask for the next page with, and how many records there are in all when the system says. A null cursor asks for the first page, and a page with no cursor of its own is the last. The cursor is an array of plain values that you make and only you read. It is stored with the run, so keep no secret in it. Answer within 30 seconds: a page of a few hundred records is enough.
 - **Rows.** A row is an array of text by the key of the field each value belongs to. An amount is text such as `1250.00`, never a float, and a date is written `2024-03-15`. A whole number is taken as its digits, and a value the system does not have is left out. A value of any other kind stops the run, and so does a field an import does not read.
-- **Order.** A record that names another comes after it: a campaign after the campaign it is part of. Records keep the order you give them in.
+- **Order.** A record that names another comes after it: a campaign after the campaign it is part of, and a refund after its gift. Records keep the order you give them in.
+- **Gifts.** A gift that went to several funds is a row for each, all with the gift's identifier. A refund is a row with a negative amount, an identifier of its own, and the identifier of the gift it refunds.
 - **Identifiers.** Give each record the identifier it has in the other system. A row whose identifier is on file is never imported twice, so reading a source again is safe.
 - **When the system cannot be read.** Throw `App\Exceptions\ImportSourceUnavailableException` with a message that is safe to show, and the seconds to wait when the system gave them. The run stays where it stands. DonorOS asks again on its own when the wait is 15 minutes or less, up to five times in a row, and otherwise a person carries on from the run's page. Any other exception stops the run with a general message and is reported.
 - **Settings.** Read credentials from the environment through a configuration file of your own, as any extension does, and name the variables in `connectionSettings()`.

@@ -68,8 +68,8 @@ final class Imports extends Page implements HasTable
     public function getSubheading(): string
     {
         return $this->sources() === []
-            ? 'Bring in funds, campaigns, constituents, and past gifts from a spreadsheet. You see what a file would do before anything is saved.'
-            : 'Bring in funds, campaigns, constituents, and past gifts from a spreadsheet or from another system. You see what an import would do before anything is saved.';
+            ? 'Bring in funds, campaigns, constituents, past gifts, and notes from a spreadsheet. You see what a file would do before anything is saved.'
+            : 'Bring in funds, campaigns, constituents, past gifts, and notes from a spreadsheet or from another system. You see what an import would do before anything is saved.';
     }
 
     /**
@@ -122,7 +122,7 @@ final class Imports extends Page implements HasTable
             ->defaultSort('id', 'desc')
             ->emptyStateIcon(Heroicon::OutlinedArrowUpTray)
             ->emptyStateHeading('Nothing has been imported yet')
-            ->emptyStateDescription('Upload a CSV file of funds, campaigns, or constituents, or of past gifts once their donors are on file.')
+            ->emptyStateDescription('Upload a CSV file of funds, campaigns, or constituents, or of past gifts and notes once the constituents they name are on file.')
             ->paginated([25, 50]);
     }
 

@@ -240,6 +240,10 @@ final class ViewImportMigration extends Page
             $notes[] = number_format($report->lookAlikes).' '.($report->lookAlikes === 1 ? 'looks' : 'look').' like a record on file';
         }
 
+        if ($report->moreContactDetails > 0) {
+            $notes[] = number_format($report->moreContactDetails).' with more than one email or phone';
+        }
+
         if ($report->amountCents !== null) {
             $amount = app(MoneyService::class)->format($report->amountCents, app(OrganizationSettingsService::class)->currency());
             $notes[] = $hasBeenImported ? "{$amount} recorded" : "{$amount} to import";

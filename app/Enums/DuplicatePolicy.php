@@ -46,7 +46,7 @@ enum DuplicatePolicy: string implements HasDescription, HasLabel
         return match ($type) {
             ImportType::Constituents => self::cases(),
             ImportType::Gifts => [self::Skip, self::CreateNew],
-            ImportType::Funds, ImportType::Campaigns => [self::Skip],
+            ImportType::Funds, ImportType::Campaigns, ImportType::Notes => [self::Skip],
         };
     }
 }

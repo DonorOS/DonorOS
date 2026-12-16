@@ -24,6 +24,7 @@ use App\Models\Household;
 use App\Models\ImportMigration;
 use App\Models\ImportRun;
 use App\Models\ImportRunRow;
+use App\Models\Interaction;
 use App\Models\PhoneNumber;
 use App\Models\Receipt;
 use App\Models\RecurringPlan;
@@ -163,7 +164,7 @@ it('accepts every kind and stage an import can have', function () {
         DB::table('import_runs')->where('id', $run->id)->update(['status' => $status->value]);
     }
 
-    // RFC 001 lists these two, which a later change of this release brings into use.
+    // The words RFC 001 gives the two that this release brought into use.
     DB::table('import_runs')->where('id', $run->id)->update(['type' => 'notes', 'status' => 'staging']);
 
     expect(DB::table('import_runs')->where('id', $run->id)->value('status'))->toBe('staging');
@@ -213,6 +214,14 @@ it('keeps an import row when the fund or campaign it names is deleted', function
     DB::table('campaigns')->delete();
 
     expect($row->refresh()->only(['fund_id', 'campaign_id']))->toBe(['fund_id' => null, 'campaign_id' => null]);
+});
+
+it('keeps an import row when the note it logged is deleted', function () {
+    $row = ImportRunRow::factory()->create(['interaction_id' => Interaction::factory()]);
+
+    DB::table('interactions')->delete();
+
+    expect($row->refresh()->interaction_id)->toBeNull();
 });
 
 it('lets a corrected gift carry the processor payment of the gift it replaces', function () {

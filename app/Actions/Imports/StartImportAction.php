@@ -126,7 +126,7 @@ final class StartImportAction
      */
     private function options(CsvFile $file, array $mapping): array
     {
-        $dateColumns = array_keys(array_intersect($mapping, ['gift_date', 'starts_on', 'ends_on']));
+        $dateColumns = array_keys(array_intersect($mapping, ['gift_date', 'starts_on', 'ends_on', 'occurred_on']));
         $dates = [];
 
         foreach ($file->rows as $cells) {

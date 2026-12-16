@@ -10,6 +10,7 @@ use App\Models\ExternalReference;
 use App\Models\Fund;
 use App\Models\Gift;
 use App\Models\Household;
+use App\Models\Interaction;
 
 /**
  * Keeps the identifier a record had in the system it came from, as an
@@ -24,7 +25,7 @@ final class KeepLegacyIdAction
      * @param  mixed  $legacyId  Kept when it is text. An identifier already on file for a record of this kind is left where it is.
      * @return bool Whether the identifier was added.
      */
-    public function handle(Campaign|Constituent|Fund|Gift|Household $record, string $source, mixed $legacyId): bool
+    public function handle(Campaign|Constituent|Fund|Gift|Household|Interaction $record, string $source, mixed $legacyId): bool
     {
         if (! is_string($legacyId) || $legacyId === '') {
             return false;

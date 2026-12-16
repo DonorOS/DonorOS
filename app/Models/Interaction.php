@@ -9,9 +9,11 @@ use App\Enums\InteractionType;
 use Carbon\CarbonImmutable;
 use Database\Factories\InteractionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -37,6 +39,7 @@ use Illuminate\Support\Carbon;
  * @property-read Gift|null $gift
  * @property-read User|null $assignee
  * @property-read User|null $author
+ * @property-read Collection<int, ExternalReference> $externalReferences
  */
 #[Fillable([
     'type',
@@ -95,6 +98,16 @@ class Interaction extends Model
     public function author(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /**
+     * What the interaction was known by in a system it was imported from.
+     *
+     * @return MorphMany<ExternalReference, $this>
+     */
+    public function externalReferences(): MorphMany
+    {
+        return $this->morphMany(ExternalReference::class, 'referenceable');
     }
 
     /**

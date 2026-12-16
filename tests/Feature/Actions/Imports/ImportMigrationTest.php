@@ -78,15 +78,18 @@ function recordsToMigrate(): array
 }
 
 /**
- * Start a migration of every kind of record the source holds, or of the
- * kinds given. With the queue at work, it is read and checked to the end.
+ * Start a migration of the funds, campaigns, constituents, and gifts the
+ * source holds, or of the kinds given. With the queue at work, it is read
+ * and checked to the end.
  *
  * @param  list<ImportType>|null  $types
  */
 function startMigration(?array $types = null, bool $markAcknowledged = true): ImportMigration
 {
+    $types ??= [ImportType::Funds, ImportType::Campaigns, ImportType::Constituents, ImportType::Gifts];
+
     return app(StartImportMigrationAction::class)
-        ->handle(FakeImportSource::KEY, $types ?? ImportType::cases(), $markAcknowledged, User::factory()->create())
+        ->handle(FakeImportSource::KEY, $types, $markAcknowledged, User::factory()->create())
         ->refresh();
 }
 
@@ -199,7 +202,10 @@ it('looks for a record a gift names among the records on file when the migration
 });
 
 it('writes to no record while a migration is read and checked', function () {
-    FakeImportSource::install(recordsToMigrate());
+    FakeImportSource::install([
+        ...recordsToMigrate(),
+        ImportType::Notes->value => [['legacy_id' => 'T-1', 'constituent_legacy_id' => 'N-1', 'occurred_on' => '2024-02-01', 'body' => 'Called to say thank you.']],
+    ]);
     $admin = User::factory()->create();
 
     $written = RecordsWrites::during(fn () => app(StartImportMigrationAction::class)->handle(FakeImportSource::KEY, ImportType::cases(), startedBy: $admin));

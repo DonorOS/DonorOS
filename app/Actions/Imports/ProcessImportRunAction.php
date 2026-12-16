@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace App\Actions\Imports;
 
-use App\Actions\Imports\Data\ImportRowOutcome;
 use App\Enums\ImportRowStatus;
 use App\Enums\ImportRunStatus;
 use App\Enums\ImportType;
 use App\Exceptions\InvariantViolationException;
 use App\Models\ImportRun;
 use App\Models\ImportRunRow;
+use App\Services\Imports\GiftRowParts;
 use App\Services\Imports\ImportRowCounts;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -52,6 +52,8 @@ final class ProcessImportRunAction
         private readonly ImportCampaignRowAction $campaigns,
         private readonly ImportConstituentRowAction $constituents,
         private readonly ImportGiftRowAction $gifts,
+        private readonly ImportNoteRowAction $notes,
+        private readonly GiftRowParts $parts,
         private readonly ImportRowCounts $counts,
     ) {}
 
@@ -162,6 +164,10 @@ final class ProcessImportRunAction
      * has been taken up since the slice was read is passed over. Either
      * way, what became of the row comes back.
      *
+     * A gift is recorded once from every row that shares its ID. Those
+     * rows are locked with the row and take what became of it, so that a
+     * later one is passed over when the import reaches it.
+     *
      * A rule that refuses the row gives its own reason. Anything else is
      * reported, and the row is told only that it was not saved.
      */
@@ -170,7 +176,10 @@ final class ProcessImportRunAction
         try {
             return DB::transaction(function () use ($run, $row): ImportRowStatus {
                 $read = $row->status;
-                $row = ImportRunRow::query()->whereKey($row->getKey())->lockForUpdate()->first();
+                $together = $this->parts->lockedWith($run, $row);
+                $key = $row->getKey();
+                $row = $together->first(fn (ImportRunRow $part): bool => $part->getKey() === $key)
+                    ?? ImportRunRow::query()->whereKey($key)->lockForUpdate()->first();
 
                 if ($row === null || ! $row->status->isImportable()) {
                     return $row->status ?? $read;
@@ -180,45 +189,43 @@ final class ProcessImportRunAction
                     ImportType::Funds => $this->funds->handle($run, $row),
                     ImportType::Campaigns => $this->campaigns->handle($run, $row),
                     ImportType::Constituents => $this->constituents->handle($run, $row),
-                    ImportType::Gifts => $this->gifts->handle($run, $row),
+                    ImportType::Gifts => $this->gifts->handle($run, $row, $together),
+                    ImportType::Notes => $this->notes->handle($run, $row),
                 };
 
-                $row->forceFill([
-                    'status' => $outcome->status,
-                    'message' => $outcome->message,
-                    'constituent_id' => $outcome->constituentId ?? $row->constituent_id,
-                    'gift_id' => $outcome->giftId,
-                    'fund_id' => $outcome->fundId,
-                    'campaign_id' => $outcome->campaignId,
-                ])->save();
+                foreach ($together->contains($row) ? $together : [$row] as $part) {
+                    if ($part->status->isImportable()) {
+                        $part->forceFill([
+                            'status' => $outcome->status,
+                            'message' => $outcome->message,
+                            'constituent_id' => $outcome->constituentId ?? $part->constituent_id,
+                            'gift_id' => $outcome->giftId,
+                            'fund_id' => $outcome->fundId,
+                            'campaign_id' => $outcome->campaignId,
+                            'interaction_id' => $outcome->interactionId,
+                        ])->save();
+                    }
+                }
 
                 return $outcome->status;
             });
         } catch (InvariantViolationException $exception) {
-            return $this->refuse($row, $exception->getMessage());
+            return $this->refuse($run, $row, $exception->getMessage());
         } catch (Throwable $exception) {
             report($exception);
 
-            return $this->refuse($row, 'Something unexpected kept this row from being imported. Nothing was saved for it.');
+            return $this->refuse($run, $row, 'Something unexpected kept this row from being imported. Nothing was saved for it.');
         }
     }
 
     /**
-     * Mark a row that could not be imported, unless it has been taken up
-     * since. What became of the row comes back.
+     * Mark a row that could not be imported, and the rows imported with
+     * it, unless they have been taken up since. What became of the row
+     * comes back.
      */
-    private function refuse(ImportRunRow $row, string $reason): ImportRowStatus
+    private function refuse(ImportRun $run, ImportRunRow $row, string $reason): ImportRowStatus
     {
-        $outcome = ImportRowOutcome::failed($reason);
-
-        $refused = ImportRunRow::query()
-            ->whereKey($row->getKey())
-            ->whereIn('status', ImportRowStatus::importableValues())
-            ->update(['status' => $outcome->status->value, 'message' => $outcome->message, 'gift_id' => null, 'fund_id' => null, 'campaign_id' => null]);
-
-        if ($refused === 1) {
-            return $outcome->status;
-        }
+        $this->parts->refuse($run, $row, $reason);
 
         $taken = ImportRunRow::query()->whereKey($row->getKey())->first();
 

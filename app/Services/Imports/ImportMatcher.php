@@ -7,11 +7,13 @@ namespace App\Services\Imports;
 use App\Enums\ConstituentType;
 use App\Enums\GiftEntryType;
 use App\Enums\MatchKeyKind;
+use App\Enums\ReversalReason;
 use App\Models\Address;
 use App\Models\Constituent;
 use App\Models\ConstituentMatchKey;
 use App\Models\Gift;
 use App\Models\Household;
+use App\Models\Interaction;
 use App\Services\Constituents\MatchKeyService;
 use App\Services\Imports\Data\ConstituentMatch;
 use App\Services\Imports\Data\GiftMatch;
@@ -23,7 +25,9 @@ use Illuminate\Database\Eloquent\Builder;
  * A legacy ID names one record and settles the question. Without one, a
  * constituent is the same when the email and the name agree, or the name
  * and the postal code, and an organization when its name does. A gift is
- * the same when the donor, the date, and the amount agree.
+ * the same when the donor, the date, and the amount agree, and a refund
+ * when the gift it refunds, the date, and the amount do. A note is the
+ * same only by its legacy ID.
  *
  * A legacy ID is looked for under the name its run keeps identifiers
  * under, so that the same number from two systems names two records.
@@ -261,7 +265,72 @@ final class ImportMatcher
     }
 
     /**
-     * @template TModel of Constituent|Household|Gift
+     * The constituent with a legacy ID, and no other way of finding one.
+     */
+    public function constituentByLegacyId(string $legacyId, string $source): ?Constituent
+    {
+        return $this->byLegacyId(Constituent::query(), $source, $legacyId)->first();
+    }
+
+    /**
+     * The gift a refund names by its legacy ID: a posted gift, and never
+     * the reversal of one.
+     */
+    public function refunded(string $legacyId, string $source): ?Gift
+    {
+        return $this->byLegacyId(Gift::query()->posted()->where('entry_type', GiftEntryType::Gift), $source, $legacyId)->first();
+    }
+
+    /**
+     * The entry on file that a refund row describes: the one with the
+     * row's own legacy ID, or failing that a refund of the same gift on
+     * the same date for the same amount that carries no identifier from
+     * the row's own source.
+     *
+     * @param  Gift|null  $refunded  The gift the row refunds, when it is on file.
+     * @param  array<string, mixed>  $values
+     */
+    public function refund(?Gift $refunded, array $values, string $source): ?GiftMatch
+    {
+        $legacyId = $values['legacy_gift_id'] ?? null;
+
+        if (is_string($legacyId)) {
+            $match = $this->byLegacyId(Gift::query(), $source, $legacyId)->first();
+
+            if ($match !== null) {
+                return new GiftMatch($match, isCertain: true);
+            }
+        }
+
+        if ($refunded === null) {
+            return null;
+        }
+
+        $match = Gift::query()
+            ->posted()
+            ->where('entry_type', GiftEntryType::Reversal)
+            ->where('reverses_gift_id', $refunded->id)
+            ->where('reversal_reason', ReversalReason::Refund)
+            ->whereDate('gift_date', (string) $values['gift_date'])
+            ->where('amount_cents', (int) $values['amount_cents'])
+            ->when(is_string($legacyId), fn (Builder $query) => $query
+                ->whereDoesntHave('externalReferences', fn (Builder $query) => $query->where('source', $source)))
+            ->orderBy('id')
+            ->first();
+
+        return $match === null ? null : new GiftMatch($match);
+    }
+
+    /**
+     * The note with a legacy ID. Nothing else makes two notes the same.
+     */
+    public function note(string $legacyId, string $source): ?Interaction
+    {
+        return $this->byLegacyId(Interaction::query(), $source, $legacyId)->first();
+    }
+
+    /**
+     * @template TModel of Constituent|Household|Gift|Interaction
      *
      * @param  Builder<TModel>  $query
      * @return Builder<TModel>

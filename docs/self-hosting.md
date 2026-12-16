@@ -335,7 +335,7 @@ An import of a few thousand rows needs no preparation. Before one of tens of tho
 4. **Give it time.** Each row is saved under the same rules as a record entered by hand, in a transaction of its own. A row late in a long import takes as long as the first, so the time an import takes grows in step with its rows.
 5. **Look at Data Health afterwards.** An import creates the records it is given. Two that look like one person are listed under likely duplicates, for a person to merge or to set aside.
 
-An uploaded file holds up to 10 MB and 50,000 rows. Split a larger export into several files, in any order within one kind of record.
+An uploaded file holds up to 10 MB and 50,000 rows. Split a larger export into several files. Keep the rows of one gift in one file, and a refund in the same file as its gift or in a later one.
 
 ## 8. Recovery and troubleshooting
 

@@ -16,6 +16,7 @@ use App\Enums\ImportType;
 use App\Jobs\ProcessImportRun;
 use App\Models\Constituent;
 use App\Models\Fund;
+use App\Models\Gift;
 use App\Models\ImportRun;
 use App\Models\ImportRunRow;
 use App\Models\ImportRunRowKey;
@@ -295,6 +296,60 @@ it('counts a stopped import from its rows, and carries on from where it stood', 
 
     expect($run->only(['status', 'created_count', 'processed_count']))->toBe(['status' => ImportRunStatus::Finished, 'created_count' => 5, 'processed_count' => 5])
         ->and(Constituent::query()->count())->toBe(5);
+});
+
+/**
+ * A file of gifts from one donor, each split across two rows and each
+ * followed by a part refund of it, staged and waiting to be checked.
+ */
+function splitGiftsToCheck(int $gifts): ImportRun
+{
+    Queue::fake();
+    OrganizationSetting::query()->sole()->forceFill(['default_fund_id' => Fund::factory()->create()->id])->save();
+    app(OrganizationSettingsService::class)->forget();
+    importedDonor('C-1');
+
+    $rows = array_map(fn (int $number): string => "C-1,G-{$number},60.00,3/15/2024,\nC-1,G-{$number},40.00,3/15/2024,\n,R-{$number},-25.00,4/1/2024,G-{$number}", range(1, $gifts));
+    $run = app(StartImportAction::class)->handle(ImportType::Gifts, 'gifts.csv', "Donor ID,Gift ID,Amount,Date,Refund Of\n".implode("\n", $rows)."\n");
+
+    return app(SaveImportMappingAction::class)->handle($run, $run->mapping, ImportOptionsData::fromArray($run->options));
+}
+
+it('checks and imports split gifts and refunds by reading the rows of each gift and no others', function () {
+    $run = splitGiftsToCheck(12);
+
+    $checked = workOfThreeSlices(fn () => app(CheckImportRunAction::class)->handle($run, 6));
+
+    expect($checked[3])->toBe($checked[2])
+        ->and($run->refresh()->only(['row_cursor', 'new_count', 'issue_count']))->toBe(['row_cursor' => 19, 'new_count' => 18, 'issue_count' => 0]);
+
+    $run = app(ConfirmImportAction::class)->handle(app(CheckImportRunAction::class)->handle($run), DuplicatePolicy::Skip);
+
+    $imported = workOfThreeSlices(fn () => app(ProcessImportRunAction::class)->handle($run, 6));
+
+    expect($imported[3])->toBe($imported[2])
+        ->and($run->refresh()->only(['row_cursor', 'created_count', 'failed_count']))->toBe(['row_cursor' => 19, 'created_count' => 18, 'failed_count' => 0])
+        ->and(Gift::query()->where('entry_type', 'gift')->pluck('amount_cents')->unique()->all())->toBe([10_000])
+        ->and((int) Gift::query()->sum('amount_cents'))->toBe(6 * 7_500);
+});
+
+it('records a gift once when two workers take up its rows', function () {
+    $run = app(CheckImportRunAction::class)->handle(splitGiftsToCheck(2));
+    $run = app(ConfirmImportAction::class)->handle($run, DuplicatePolicy::Skip);
+
+    // A worker has read its slice. Before it imports a row, another worker imports the first row, and with it the gift's second.
+    $isRead = false;
+    Event::listen('eloquent.retrieved: '.ImportRunRow::class, function () use ($run, &$isRead): void {
+        if (! $isRead) {
+            $isRead = true;
+            app(ProcessImportRunAction::class)->handle($run, 1);
+        }
+    });
+
+    $run = app(ProcessImportRunAction::class)->handle($run);
+
+    expect($run->only(['status', 'created_count', 'processed_count']))->toBe(['status' => ImportRunStatus::Finished, 'created_count' => 6, 'processed_count' => 6])
+        ->and(Gift::query()->orderBy('id')->pluck('amount_cents')->all())->toBe([10_000, -2_500, 10_000, -2_500]);
 });
 
 it('finds the donor of each gift of a migration among the rows before it by an index', function () {

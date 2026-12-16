@@ -107,6 +107,9 @@ final class ConstituentRowInterpreter
             'household_key' => $type === ConstituentType::Individual ? $field('household_key') : null,
             'email' => $email,
             'phone' => $field('phone'),
+            // One of each is imported. A row that has more says so, and what they are is left where it was.
+            'other_emails' => $field('other_emails') === null ? null : true,
+            'other_phones' => $field('other_phones') === null ? null : true,
             'address' => $this->address($field, $issues),
             'do_not_email' => $this->flag($field('do_not_email'), 'Do not email', $issues),
             'do_not_mail' => $this->flag($field('do_not_mail'), 'Do not mail', $issues),

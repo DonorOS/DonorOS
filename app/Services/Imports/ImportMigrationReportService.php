@@ -62,6 +62,8 @@ final class ImportMigrationReportService
                 progress: $this->progress($run),
                 lookAlikes: $isChecked ? $this->lookAlikes($run) : 0,
                 amountCents: $this->amountCents($migration, $run),
+                // Counted from the rows once the queue has done with the migration, and not while it is at work.
+                moreContactDetails: $migration->status->isWorking() ? 0 : $this->runs->moreContactDetailsCount($run),
             );
         }
 
@@ -76,6 +78,7 @@ final class ImportMigrationReportService
             skipped: (int) $migration->runs->sum('skipped_count'),
             notImported: (int) $migration->runs->sum(fn (ImportRun $run): int => $run->errorCount()),
             listeners: $isChecked ? $this->notices->forRuns($migration->runs) : null,
+            moreContactDetails: array_sum(array_map(fn (MigrationRunReport $report): int => $report->moreContactDetails, $runs)),
         );
     }
 

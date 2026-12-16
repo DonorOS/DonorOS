@@ -15,6 +15,7 @@ use App\Services\Imports\Checks\CampaignRowCheck;
 use App\Services\Imports\Checks\ConstituentRowCheck;
 use App\Services\Imports\Checks\FundRowCheck;
 use App\Services\Imports\Checks\GiftRowCheck;
+use App\Services\Imports\Checks\NoteRowCheck;
 use App\Services\Imports\Data\RowFinding;
 use App\Services\Imports\ImportFieldCatalog;
 use App\Services\Imports\ImportRowCounts;
@@ -59,6 +60,7 @@ final class CheckImportRunAction
         private readonly CampaignRowCheck $campaigns,
         private readonly ConstituentRowCheck $constituents,
         private readonly GiftRowCheck $gifts,
+        private readonly NoteRowCheck $notes,
         private readonly ImportFieldCatalog $catalog,
         private readonly ImportRowKeys $keys,
         private readonly ImportRowCounts $counts,
@@ -224,7 +226,7 @@ final class CheckImportRunAction
             }
 
             $finding = $this->finding($run, $row, $columns, $width);
-            $legacyId = $finding->values[$legacyIdField] ?? null;
+            $legacyId = $finding->legacyId ?? $finding->values[$legacyIdField] ?? null;
 
             $row->forceFill([
                 'status' => $finding->status,
@@ -235,6 +237,7 @@ final class CheckImportRunAction
                 'gift_id' => $finding->giftId,
                 'fund_id' => $finding->fundId,
                 'campaign_id' => $finding->campaignId,
+                'interaction_id' => $finding->interactionId,
             ])->save();
 
             return $finding->status;
@@ -247,12 +250,14 @@ final class CheckImportRunAction
     private function finding(ImportRun $run, ImportRunRow $row, array $columns, int $width): RowFinding
     {
         $cells = $row->cells;
+        $fields = array_map(fn (int $column): string => $cells[$column] ?? '', $columns);
 
         if (array_filter(array_slice($cells, $width)) !== []) {
-            return RowFinding::issue('This row has more values than the file has columns. A value with a comma in it may be missing its quotation marks.');
-        }
+            $problem = 'This row has more values than the file has columns. A value with a comma in it may be missing its quotation marks.';
 
-        $fields = array_map(fn (int $column): string => $cells[$column] ?? '', $columns);
+            // A gift is imported whole, so the gift this row is part of waits with it.
+            return $run->type === ImportType::Gifts ? $this->gifts->unreadable($run, $row, $fields, $problem) : RowFinding::unread($problem);
+        }
 
         return $this->checkFor($run->type)->handle($run, $row, $fields);
     }
@@ -260,13 +265,14 @@ final class CheckImportRunAction
     /**
      * The check for one kind of import.
      */
-    private function checkFor(ImportType $type): FundRowCheck|CampaignRowCheck|ConstituentRowCheck|GiftRowCheck
+    private function checkFor(ImportType $type): FundRowCheck|CampaignRowCheck|ConstituentRowCheck|GiftRowCheck|NoteRowCheck
     {
         return match ($type) {
             ImportType::Funds => $this->funds,
             ImportType::Campaigns => $this->campaigns,
             ImportType::Constituents => $this->constituents,
             ImportType::Gifts => $this->gifts,
+            ImportType::Notes => $this->notes,
         };
     }
 }

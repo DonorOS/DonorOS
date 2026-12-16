@@ -13,8 +13,6 @@ use App\Enums\PaymentMethod;
 use App\Exceptions\InvariantViolationException;
 use App\Models\Campaign;
 use App\Models\Constituent;
-use App\Models\EmailAddress;
-use App\Models\ExternalReference;
 use App\Models\Fund;
 use App\Models\Gift;
 use App\Models\User;
@@ -23,24 +21,6 @@ use App\Models\User;
  * A file of historical gifts. Each row becomes a posted gift through
  * `RecordGiftAction`, given by a constituent already on file.
  */
-
-/**
- * A constituent an earlier import brought in, with a legacy ID and an
- * email address.
- *
- * @param  array<string, mixed>  $attributes
- */
-function importedDonor(string $legacyId, ?string $email = null, array $attributes = []): Constituent
-{
-    $donor = Constituent::factory()->create($attributes);
-    ExternalReference::factory()->create(['referenceable_type' => 'constituent', 'referenceable_id' => $donor->id, 'source' => 'legacy_import', 'external_id' => $legacyId]);
-
-    if ($email !== null) {
-        EmailAddress::factory()->primary()->create(['constituent_id' => $donor->id, 'email' => $email]);
-    }
-
-    return $donor;
-}
 
 beforeEach(function () {
     $this->general = defaultFund('General Operating Fund');
@@ -199,7 +179,11 @@ it('sets a gift aside with the reason, in plain words', function (string $row, s
 })->with([
     'no amount' => ['C-1001,,,,3/15/2024,,,,,,', 'This row has no amount.'],
     'an amount that is not one' => ['C-1001,,,ten dollars,3/15/2024,,,,,,', '"ten dollars" is not an amount.'],
-    'a negative amount' => ['C-1001,,,-50.00,3/15/2024,,,,,,', 'The amount must be more than zero. Record a refund as a reversal once the gift is imported.'],
+    'an amount of nothing' => ['C-1001,,,0.00,3/15/2024,,,,,,', 'The amount cannot be zero.'],
+    'a negative amount that names no gift' => [
+        'C-1001,,,-50.00,3/15/2024,,,,,,',
+        'A negative amount is a refund, and this row does not say which gift it refunds. Give that gift\'s legacy ID in a column matched to "Refund of: the gift\'s legacy ID".',
+    ],
     'no date' => ['C-1001,,,50,,,,,,,', 'This row has no gift date.'],
     'a date that is not one' => ['C-1001,,,50,sometime in March,,,,,,', '"sometime in March" is not a date DonorOS can read. Write it as 3/15/2024 or 2024-03-15.'],
     'a date that only fits the other order' => ['C-1001,,,50,25/03/2024,,,,,,', '"25/03/2024" is not a date DonorOS can read. Write it as 3/15/2024 or 2024-03-15.'],
@@ -219,12 +203,12 @@ it('sets a gift aside with the reason, in plain words', function (string $row, s
     ],
 ]);
 
-it('refuses a gift ID that the file uses twice', function () {
+it('takes rows that share a gift ID for one gift, and sets them aside when they are not', function () {
     $run = checkImport(ImportType::Gifts, "Donor ID,Gift ID,Amount,Date\nC-1001,G-1,100,3/15/2024\nC-1001,G-1,200,3/16/2024\n");
 
     expect(importRows($run))->toBe([
-        2 => ['new', null],
-        3 => ['issue', 'Gift ID "G-1" is also on row 2 of this file. Each gift needs an ID of its own.'],
+        2 => ['issue', 'Row 3, another part of this gift, has a problem. The parts of a gift are imported together, so this one is held back.'],
+        3 => ['issue', 'Gift ID "G-1" is also on row 2, with a different gift date. Rows that share a gift ID are the parts of one gift, and agree on its donor, date, and payment method.'],
     ]);
 });
 

@@ -296,7 +296,7 @@ it('checks a long file a slice at a time, and still knows the rows before', func
     'a gift ID used twice' => [
         ImportType::Gifts,
         "Donor ID,Gift ID,Amount,Date\nC-1001,G-1,25,3/1/2024\nC-1001,G-2,50,3/2/2024\nC-1001,G-1,75,3/3/2024\n",
-        ['issue', 'Gift ID "G-1" is also on row 2 of this file. Each gift needs an ID of its own.'],
+        ['issue', 'Gift ID "G-1" is also on row 2, with a different gift date. Rows that share a gift ID are the parts of one gift, and agree on its donor, date, and payment method.'],
     ],
     'a fund named twice' => [
         ImportType::Funds,

@@ -29,6 +29,7 @@ use App\Models\Gift;
 use App\Models\ImportMigration;
 use App\Models\ImportRun;
 use App\Models\ImportRunRow;
+use App\Models\Interaction;
 use App\Models\User;
 use Filament\Notifications\Notification;
 use Illuminate\Http\UploadedFile;
@@ -367,10 +368,68 @@ it('says how many gifts come in as already acknowledged', function () {
         ->assertSeeInOrder(['$100.00 on 3/15/2024', '$200.00 on 3/16/2024', '$300.00 on 3/17/2024'])
         ->assertDontSee('Fill in what is blank');
 
-    $page->callAction('import')->assertSee('Gifts created.');
+    $page->callAction('import')->assertSeeInOrder(['Imported', '3', 'Rows recorded as gifts and refunds.']);
 
     expect(Gift::query()->count())->toBe(3)
         ->and(Gift::query()->unacknowledged()->pluck('amount_cents')->all())->toBe([30000]);
+});
+
+it('says how many constituents have more email addresses or phone numbers than DonorOS keeps', function () {
+    $run = checkImport(ImportType::Constituents, "First Name,Last Name,Email,Email 2,Phone,Mobile\nAda,Lovelace,ada@example.org,ada@work.example,,\nGrace,Hopper,grace@example.org,,617-555-0101,617-555-0199\nAlan,Turing,alan@example.org,,,\n", by: $this->admin);
+
+    importPage($run, $this->admin)
+        ->assertSeeHtml('data-import-more-contact-details')
+        ->assertSeeInOrder(['2', 'constituents have', 'more than one email address or phone number', 'the first is imported and the others are left behind.']);
+
+    importPage(checkImport(ImportType::Constituents, "First Name,Last Name,Email,Email 2\nMary,Somerville,mary@example.org,\n", by: $this->admin), $this->admin)
+        ->assertDontSeeHtml('data-import-more-contact-details');
+});
+
+it('takes a file of notes from its dates to the constituent each note is about', function () {
+    $ada = Constituent::factory()->create(['first_name' => 'Ada', 'last_name' => 'Lovelace']);
+    ExternalReference::factory()->create(['referenceable_type' => 'constituent', 'referenceable_id' => $ada->id, 'source' => 'legacy_import', 'external_id' => 'C-1']);
+    $run = app(StartImportAction::class)->handle(ImportType::Notes, 'notes.csv', "Note ID,Donor ID,Date,Type,Subject,Note\nT-1,C-1,25/03/2024,Call,Thank-you call,Will give again in the spring.\n", $this->admin);
+
+    importPage($run, $this->admin)
+        ->assertSee('How the file writes dates')
+        ->assertDontSee('Where a row leaves a blank')
+        ->assertSchemaStateSet([
+            'mapping' => ['c0' => 'legacy_id', 'c1' => 'constituent_legacy_id', 'c2' => 'occurred_on', 'c3' => 'type', 'c4' => 'subject', 'c5' => 'body'],
+            'date_order' => ImportDateOrder::DayFirst,
+        ])
+        ->call('check')
+        ->assertHasNoFormErrors()
+        ->assertSeeInOrder(['New', '1', 'New notes to create.'])
+        ->assertSee('Thank-you call')
+        ->assertDontSee('Choose what happens to')
+        ->callAction('import')
+        ->assertHasNoActionErrors()
+        ->assertSeeInOrder(['Imported', '1', 'Notes created.'])
+        ->assertSeeHtml("/people/{$ada->id}")
+        ->assertSee('Logged for Ada Lovelace.');
+
+    expect(Interaction::query()->sole()->only(['constituent_id', 'subject', 'created_by']))->toBe(['constituent_id' => $ada->id, 'subject' => 'Thank-you call', 'created_by' => $this->admin->id])
+        ->and(Interaction::query()->sole()->occurred_at?->toDateString())->toBe('2024-03-25');
+});
+
+it('counts a gift split across rows once, and no refund, among the gifts already acknowledged', function () {
+    $donor = Constituent::factory()->create();
+    ExternalReference::factory()->create(['referenceable_type' => 'constituent', 'referenceable_id' => $donor->id, 'source' => 'legacy_import', 'external_id' => 'C-1']);
+
+    $run = checkImport(ImportType::Gifts, <<<'CSV'
+        Donor ID,Gift ID,Amount,Date,Acknowledged,Refund Of
+        C-1,G-1,100,3/15/2024,Yes,
+        C-1,G-1,50,3/15/2024,Yes,
+        C-1,G-2,25,3/16/2024,Yes,
+        ,R-1,-10,3/20/2024,,G-2
+        C-1,G-3,5,3/17/2024,No,
+        C-1,G-4,40,3/18/2024,Yes,
+        C-1,G-4,forty,3/18/2024,Yes,
+        CSV, by: $this->admin);
+
+    importPage($run, $this->admin)
+        ->assertSeeInOrder(['New', '5', 'New rows, to record as gifts and refunds.'])
+        ->assertSee('2 gifts come in as already acknowledged');
 });
 
 it('says which extensions will hear of each record before an import starts', function () {

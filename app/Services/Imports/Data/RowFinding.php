@@ -9,6 +9,7 @@ use App\Models\Campaign;
 use App\Models\Constituent;
 use App\Models\Fund;
 use App\Models\Gift;
+use App\Models\Interaction;
 
 /**
  * What the check found for one row: whether it is new, already on file, or
@@ -28,14 +29,26 @@ final readonly class RowFinding
         public ?int $giftId = null,
         public ?int $fundId = null,
         public ?int $campaignId = null,
+        public ?int $interactionId = null,
+        public ?string $legacyId = null,
     ) {}
+
+    /**
+     * A row that could not be read, so that it has no values. The legacy
+     * ID is kept when the row still gave one, for the rows that belong
+     * with it.
+     */
+    public static function unread(string $message, ?string $legacyId = null): self
+    {
+        return new self(ImportRowStatus::Issue, $message, null, legacyId: $legacyId);
+    }
 
     /**
      * A row that will create a record.
      *
      * @param  array<string, mixed>  $values
      */
-    public static function fresh(array $values, Campaign|Constituent|Fund|Gift|null ...$records): self
+    public static function fresh(array $values, Campaign|Constituent|Fund|Gift|Interaction|null ...$records): self
     {
         return self::about(ImportRowStatus::New, null, $values, $records);
     }
@@ -47,7 +60,7 @@ final readonly class RowFinding
      *
      * @param  array<string, mixed>  $values
      */
-    public static function lookAlike(string $note, array $values, Campaign|Constituent|Fund|Gift|null ...$records): self
+    public static function lookAlike(string $note, array $values, Campaign|Constituent|Fund|Gift|Interaction|null ...$records): self
     {
         return self::about(ImportRowStatus::New, $note, $values, $records);
     }
@@ -57,7 +70,7 @@ final readonly class RowFinding
      *
      * @param  array<string, mixed>  $values
      */
-    public static function onFile(string $message, array $values, Campaign|Constituent|Fund|Gift|null ...$records): self
+    public static function onFile(string $message, array $values, Campaign|Constituent|Fund|Gift|Interaction|null ...$records): self
     {
         return self::about(ImportRowStatus::Match, $message, $values, $records);
     }
@@ -67,14 +80,14 @@ final readonly class RowFinding
      *
      * @param  array<string, mixed>|null  $values
      */
-    public static function issue(string $message, ?array $values = null, Campaign|Constituent|Fund|Gift|null ...$records): self
+    public static function issue(string $message, ?array $values = null, Campaign|Constituent|Fund|Gift|Interaction|null ...$records): self
     {
         return self::about(ImportRowStatus::Issue, $message, $values, $records);
     }
 
     /**
      * @param  array<string, mixed>|null  $values
-     * @param  array<array-key, Campaign|Constituent|Fund|Gift|null>  $records
+     * @param  array<array-key, Campaign|Constituent|Fund|Gift|Interaction|null>  $records
      */
     private static function about(ImportRowStatus $status, ?string $message, ?array $values, array $records): self
     {
@@ -94,6 +107,7 @@ final readonly class RowFinding
             giftId: $ids[Gift::class] ?? null,
             fundId: $ids[Fund::class] ?? null,
             campaignId: $ids[Campaign::class] ?? null,
+            interactionId: $ids[Interaction::class] ?? null,
         );
     }
 }

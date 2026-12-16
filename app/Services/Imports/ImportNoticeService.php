@@ -9,6 +9,7 @@ use App\Enums\ImportType;
 use App\Events\ConstituentCreated;
 use App\Events\ConstituentUpdated;
 use App\Events\GiftPosted;
+use App\Events\GiftReversed;
 use App\Models\ImportRun;
 use App\Services\Extensions\ExtensionRegistry;
 use App\Services\Imports\Data\ImportNotice;
@@ -34,11 +35,12 @@ final class ImportNoticeService
 {
     /**
      * The events an import of each kind raises, one for each record it
-     * writes. Funds and campaigns raise none.
+     * writes: a gift is posted, and a refund reverses one. Funds,
+     * campaigns, and notes raise none.
      */
     private const array EVENTS = [
         ImportType::Constituents->value => [ConstituentCreated::class, ConstituentUpdated::class],
-        ImportType::Gifts->value => [GiftPosted::class],
+        ImportType::Gifts->value => [GiftPosted::class, GiftReversed::class],
     ];
 
     public function __construct(

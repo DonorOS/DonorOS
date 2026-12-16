@@ -166,6 +166,7 @@ return [
         'case Campaigns = \'campaigns\'',
         'case Constituents = \'constituents\'',
         'case Gifts = \'gifts\'',
+        'case Notes = \'notes\'',
         'getLabel(): string',
         'getDescription(): string',
         'noun(int $count = default): string',

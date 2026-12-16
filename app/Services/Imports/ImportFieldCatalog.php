@@ -19,6 +19,16 @@ use App\Services\Imports\Data\ImportField;
 final class ImportFieldCatalog
 {
     /**
+     * The field a second column of the same kind goes to. One email
+     * address and one phone number are imported for a constituent, and a
+     * row that has more says so here, so that they are counted.
+     */
+    private const array OVERFLOW = [
+        'email' => 'other_emails',
+        'phone' => 'other_phones',
+    ];
+
+    /**
      * @var array<string, list<ImportField>>
      */
     private array $fields = [];
@@ -37,6 +47,7 @@ final class ImportFieldCatalog
             ImportType::Campaigns => $this->campaignFields(),
             ImportType::Constituents => $this->constituentFields(),
             ImportType::Gifts => $this->giftFields(),
+            ImportType::Notes => $this->noteFields(),
         };
     }
 
@@ -75,7 +86,8 @@ final class ImportFieldCatalog
      * header is read as the name a field commonly goes by, and failing that
      * as a field's own key or label, so a file written with the keys needs
      * no matching. The headers a source says its system's own files use
-     * are read before any of these.
+     * are read before any of these. A second column of email addresses or
+     * of phone numbers is suggested as the field that counts them.
      *
      * @param  list<string>  $headers
      * @param  array<string, list<string>>  $presets  Headers by the key of the field each holds, as `ProvidesHeaderPresets` gives them.
@@ -107,6 +119,10 @@ final class ImportFieldCatalog
 
         foreach ($headers as $index => $header) {
             $field = $byAlias[$this->parser->key($header)] ?? null;
+
+            if ($field !== null && in_array($field, $mapping, true)) {
+                $field = in_array(self::OVERFLOW[$field] ?? null, $known, true) ? self::OVERFLOW[$field] : null;
+            }
 
             if ($field !== null && ! in_array($field, $mapping, true)) {
                 $mapping[$index] = $field;
@@ -165,6 +181,18 @@ final class ImportFieldCatalog
 
         if ($type === ImportType::Gifts && ! $has('constituent_legacy_id', 'email')) {
             throw new InvariantViolationException('Match a column that says who gave: the constituent\'s legacy ID, or their email address.');
+        }
+
+        if ($type === ImportType::Notes && ! $has('subject', 'body')) {
+            throw new InvariantViolationException('Match a column to the note itself, or to its subject.');
+        }
+
+        if ($type === ImportType::Notes && ! $has('occurred_on')) {
+            throw new InvariantViolationException('Match a column to the date of the note.');
+        }
+
+        if ($type === ImportType::Notes && ! $has('constituent_legacy_id', 'email')) {
+            throw new InvariantViolationException('Match a column that says whom a note is about: the constituent\'s legacy ID, or their email address.');
         }
     }
 
@@ -242,9 +270,16 @@ final class ImportFieldCatalog
                 'business', 'business name',
             ]),
             new ImportField('household_key', 'Household ID', ['household id', 'household number', 'household no', 'household', 'family id', 'hh id']),
-            new ImportField('email', 'Email', ['email', 'email address', 'primary email', 'home email', 'email 1', 'email1']),
+            new ImportField('email', 'Email', ['email', 'email address', 'primary email', 'home email', 'work email', 'email 1', 'email1']),
             new ImportField('phone', 'Phone', [
-                'phone', 'phone number', 'telephone', 'primary phone', 'home phone', 'mobile', 'mobile phone', 'cell', 'cell phone', 'phone 1', 'phone1',
+                'phone', 'phone number', 'telephone', 'primary phone', 'home phone', 'mobile', 'mobile phone', 'cell', 'cell phone', 'work phone',
+                'phone 1', 'phone1',
+            ]),
+            new ImportField('other_emails', 'More email addresses (counted, not imported)', [
+                'email 2', 'email2', 'second email', 'secondary email', 'other email', 'other emails', 'alternate email', 'alt email',
+            ]),
+            new ImportField('other_phones', 'More phone numbers (counted, not imported)', [
+                'phone 2', 'phone2', 'second phone', 'secondary phone', 'other phone', 'other phones', 'alternate phone', 'alt phone',
             ]),
             new ImportField('address_line1', 'Street address', [
                 'address', 'address 1', 'address line 1', 'street', 'street address', 'street 1', 'mailing address', 'home address', 'addr', 'addr 1',
@@ -312,6 +347,42 @@ final class ImportFieldCatalog
                 'acknowledged', 'acknowledgement sent', 'acknowledgment sent', 'acknowledgement', 'acknowledgment', 'ack', 'receipted',
                 'receipt sent', 'thanked', 'thank you sent', 'letter sent',
             ]),
+            new ImportField('anonymous', 'Anonymous', ['anonymous', 'is anonymous', 'anonymous gift', 'anon', 'give anonymously']),
+            new ImportField('soft_credit_legacy_id', 'Soft credit: the constituent\'s legacy ID', [
+                'soft credit id', 'soft credit constituent id', 'soft credit donor id', 'soft credit to', 'soft credit legacy id', 'credited to id',
+            ]),
+            new ImportField('soft_credit_amount', 'Soft credit amount', ['soft credit', 'soft credit amount', 'soft credit amt', 'credited amount']),
+            new ImportField('soft_credit_type', 'Kind of soft credit', ['soft credit type', 'soft credit kind', 'soft credit reason', 'credit type']),
+            new ImportField('refund_of_legacy_gift_id', 'Refund of: the gift\'s legacy ID', [
+                'refund of', 'refund of gift', 'refund of gift id', 'refunded gift id', 'reverses gift id',
+            ]),
+        ];
+    }
+
+    /**
+     * @return list<ImportField>
+     */
+    private function noteFields(): array
+    {
+        return [
+            new ImportField('legacy_id', 'Legacy ID', [
+                'id', 'legacy id', 'note id', 'interaction id', 'activity id', 'contact report id', 'record id', 'external id', 'old id',
+            ]),
+            new ImportField('constituent_legacy_id', 'Constituent\'s legacy ID', [
+                'constituent id', 'constituent number', 'constituent no', 'donor id', 'donor number', 'donor no', 'account id', 'account number',
+                'account no', 'contact id', 'customer id', 'member id',
+            ]),
+            new ImportField('email', 'Constituent\'s email', ['email', 'email address', 'donor email', 'primary email']),
+            new ImportField('first_name', 'First name', ['first name', 'first', 'fname', 'given name']),
+            new ImportField('last_name', 'Last name', ['last name', 'last', 'lname', 'surname']),
+            new ImportField('occurred_on', 'Date', [
+                'date', 'note date', 'contact date', 'interaction date', 'activity date', 'occurred', 'occurred on', 'date entered', 'created', 'created date',
+            ]),
+            new ImportField('type', 'Kind of contact', [
+                'type', 'kind', 'note type', 'interaction type', 'activity type', 'contact type', 'channel', 'method', 'category',
+            ]),
+            new ImportField('subject', 'Subject', ['subject', 'title', 'summary', 'topic', 'headline']),
+            new ImportField('body', 'Note', ['note', 'notes', 'body', 'text', 'description', 'details', 'comment', 'comments', 'content']),
         ];
     }
 }

@@ -17,6 +17,7 @@ use App\Models\Constituent;
 use App\Models\Fund;
 use App\Models\Gift;
 use App\Models\ImportRun;
+use App\Models\Interaction;
 use App\Models\User;
 use App\Services\Imports\ImportRunService;
 use Illuminate\Support\Facades\Queue;
@@ -30,7 +31,7 @@ use Tests\Fixtures\FakeImportSource;
 
 /**
  * What Northwind Records holds: two funds, two campaigns, three people,
- * and four gifts, one of them from someone it has no record of.
+ * four gifts, one of them from someone it has no record of, and two notes.
  *
  * @return array<string, list<array<string, mixed>>>
  */
@@ -55,6 +56,10 @@ function northwindRecords(): array
             ['legacy_gift_id' => 'G-2', 'constituent_legacy_id' => 'N-3', 'amount' => '50', 'gift_date' => '2024-04-01'],
             ['legacy_gift_id' => 'G-3', 'constituent_legacy_id' => 'N-404', 'amount' => '75.50', 'gift_date' => '2024-04-02'],
             ['legacy_gift_id' => 'G-4', 'constituent_legacy_id' => 'N-2', 'amount' => '10.10', 'gift_date' => '2024-12-31', 'fund_legacy_id' => 'F-2'],
+        ],
+        ImportType::Notes->value => [
+            ['legacy_id' => 'T-1', 'constituent_legacy_id' => 'N-1', 'occurred_on' => '2024-02-01', 'type' => 'call', 'subject' => 'Thanked for the pledge', 'body' => 'Will give again in the spring.'],
+            ['legacy_id' => 'T-2', 'constituent_legacy_id' => 'N-3', 'occurred_on' => '2024-05-05', 'body' => 'Met their new director.'],
         ],
     ];
 }
@@ -95,11 +100,12 @@ it('imports the same records however the rows arrive', function (Closure $import
         ['status' => ImportRunStatus::Finished, 'reference_source' => 'legacy_import:northwind', 'created_count' => 2, 'issue_count' => 0, 'failed_count' => 0],
         ['status' => ImportRunStatus::Finished, 'reference_source' => 'legacy_import:northwind', 'created_count' => 3, 'issue_count' => 0, 'failed_count' => 0],
         ['status' => ImportRunStatus::Finished, 'reference_source' => 'legacy_import:northwind', 'created_count' => 3, 'issue_count' => 1, 'failed_count' => 0],
+        ['status' => ImportRunStatus::Finished, 'reference_source' => 'legacy_import:northwind', 'created_count' => 2, 'issue_count' => 0, 'failed_count' => 0],
     ])
         ->and(importRows($runs[3])[$runs[3]->isFromSource() ? 3 : 4])
         ->toBe(['issue', 'No constituent has the legacy ID "N-404". Import constituents first, or correct the ID.']);
 
-    $legacyId = fn (Fund|Campaign|Constituent|Gift $record): ?string => $record->externalReferences()->where('source', 'legacy_import:northwind')->value('external_id');
+    $legacyId = fn (Fund|Campaign|Constituent|Gift|Interaction $record): ?string => $record->externalReferences()->where('source', 'legacy_import:northwind')->value('external_id');
 
     expect(Fund::query()->whereKeyNot($this->general->id)->orderBy('id')->get()->map(fn (Fund $fund): array => [$legacyId($fund), $fund->name, $fund->code, $fund->restriction->value, $fund->isArchived()])->all())->toBe([
         ['F-1', 'Building Fund', 'BLDG', 'restricted', false],
@@ -122,6 +128,10 @@ it('imports the same records however the rows arrive', function (Closure $import
             ['G-1', 'Ada Lovelace', 125_000, '2024-03-15', 'check', 'Building Fund', 'Spring Appeal', true],
             ['G-2', 'Analytical Engines Ltd', 5_000, '2024-04-01', 'other', 'General Operating Fund', null, true],
             ['G-4', 'Grace Hopper', 1_010, '2024-12-31', 'other', 'Scholarships', null, true],
+        ])
+        ->and(Interaction::query()->orderBy('id')->get()->map(fn (Interaction $note): array => [$legacyId($note), $note->constituent?->display_name, $note->type->value, $note->occurred_at?->toDateString(), $note->subject, $note->body])->all())->toBe([
+            ['T-1', 'Ada Lovelace', 'call', '2024-02-01', 'Thanked for the pledge', 'Will give again in the spring.'],
+            ['T-2', 'Analytical Engines Ltd', 'note', '2024-05-05', null, 'Met their new director.'],
         ]);
 })->with([
     'read from a source' => [fn (ImportType $type): ImportRun => app(StartSourceImportAction::class)->handle(FakeImportSource::KEY, $type)->refresh()],
@@ -163,8 +173,9 @@ it('creates nothing when a source is read a second time', function () {
         ['created_count' => 0, 'skipped_count' => 2],
         ['created_count' => 0, 'skipped_count' => 3],
         ['created_count' => 0, 'skipped_count' => 3],
+        ['created_count' => 0, 'skipped_count' => 2],
     ])
-        ->and([Fund::query()->count(), Campaign::query()->count(), Constituent::query()->count(), Gift::query()->count()])->toBe([3, 2, 3, 3]);
+        ->and([Fund::query()->count(), Campaign::query()->count(), Constituent::query()->count(), Gift::query()->count(), Interaction::query()->count()])->toBe([3, 2, 3, 3, 2]);
 });
 
 describe('starting', function () {
@@ -253,7 +264,8 @@ it('matches the columns of a file the system exported, when the file is said to 
 
     expect($run->mapping)->toBe($mapping);
 })->with([
-    'from Northwind Records' => ['legacy_import:northwind', [0 => 'legacy_id', 1 => 'first_name', 2 => 'last_name', 3 => 'email']],
+    // The system's own header takes the email address, and the second column of addresses is counted beside it.
+    'from Northwind Records' => ['legacy_import:northwind', [0 => 'legacy_id', 1 => 'first_name', 2 => 'last_name', 3 => 'email', 4 => 'other_emails']],
     'from nowhere in particular' => ['legacy_import', [4 => 'email']],
 ]);
 

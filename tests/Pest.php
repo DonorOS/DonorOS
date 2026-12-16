@@ -316,6 +316,24 @@ function defaultFund(string $name = 'General Fund'): Fund
 }
 
 /**
+ * A constituent an earlier import brought in, with a legacy ID and, when
+ * one is given, an email address.
+ *
+ * @param  array<string, mixed>  $attributes
+ */
+function importedDonor(string $legacyId, ?string $email = null, array $attributes = [], string $source = 'legacy_import'): Constituent
+{
+    $donor = Constituent::factory()->create($attributes);
+    $donor->externalReferences()->create(['source' => $source, 'external_id' => $legacyId]);
+
+    if ($email !== null) {
+        EmailAddress::factory()->primary()->create(['constituent_id' => $donor->id, 'email' => $email]);
+    }
+
+    return $donor;
+}
+
+/**
  * Upload a CSV file and have it checked, with its columns matched as the
  * importer suggests. The check runs at once, as the queue does in tests.
  * `$referenceSource` is the name the file's legacy IDs are kept under.

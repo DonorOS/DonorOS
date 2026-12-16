@@ -7,6 +7,7 @@ use App\Enums\ImportRunStatus;
 use App\Enums\ImportType;
 use App\Events\ConstituentCreated;
 use App\Events\GiftPosted;
+use App\Events\GiftReversed;
 use App\Events\ReceiptIssued;
 use App\Models\ImportRun;
 use App\Services\Extensions\ExtensionRegistry;
@@ -43,7 +44,15 @@ it('names the enabled extension that listens for every domain event', function (
 
 it('names no extension for records that raise no event', function (ImportType $type) {
     expect(app(ImportNoticeService::class)->listening($type))->toBe([]);
-})->with([ImportType::Funds, ImportType::Campaigns]);
+})->with([ImportType::Funds, ImportType::Campaigns, ImportType::Notes]);
+
+it('names an extension that listens only for the reversal a refund in a file of gifts raises', function () {
+    installSampleExtension();
+    Event::listen(GiftReversed::class, SampleListener::class);
+
+    expect(app(ImportNoticeService::class)->listening(ImportType::Gifts))->toBe(['Sample Extension'])
+        ->and(app(ImportNoticeService::class)->listening(ImportType::Constituents))->toBe([]);
+});
 
 it('names an extension that listens for an event the import raises, however it listens', function (Closure $listener) {
     installSampleExtension();

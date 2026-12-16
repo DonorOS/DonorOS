@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Imports;
 
 use App\Enums\PaymentMethod;
+use App\Enums\SoftCreditType;
 use App\Models\Campaign;
 use App\Models\Fund;
 use App\Models\ImportRun;
@@ -15,12 +16,29 @@ use Carbon\CarbonImmutable;
 /**
  * Reads one row of a gift file: the amount, the date, how it was paid, and
  * where it goes. Who gave it is found afterwards, by `ImportMatcher`.
+ *
+ * A row with a negative amount is a refund. It is read for its amount, its
+ * date, and the gift it refunds, and for nothing a refund takes from that
+ * gift: the donor, the payment method, and where the money went.
  */
 final class GiftRowInterpreter
 {
     private const int CHECK_NUMBER_LIMIT = 32;
 
     private const int LEGACY_ID_LIMIT = 255;
+
+    /**
+     * What a file may call each kind of soft credit, as the names are
+     * compared, beside the kind's own name.
+     */
+    private const array SOFT_CREDIT_TYPES = [
+        'daf' => SoftCreditType::DafAdvisor, 'donoradvisor' => SoftCreditType::DafAdvisor, 'advisor' => SoftCreditType::DafAdvisor,
+        'employer' => SoftCreditType::EmployerMatch, 'match' => SoftCreditType::EmployerMatch, 'matchinggift' => SoftCreditType::EmployerMatch,
+        'household' => SoftCreditType::HouseholdMember, 'spouse' => SoftCreditType::HouseholdMember, 'partner' => SoftCreditType::HouseholdMember,
+        'family' => SoftCreditType::HouseholdMember,
+        'peertopeer' => SoftCreditType::PeerToPeer, 'p2p' => SoftCreditType::PeerToPeer, 'fundraiser' => SoftCreditType::PeerToPeer,
+        'honoree' => SoftCreditType::Tribute, 'memorial' => SoftCreditType::Tribute,
+    ];
 
     /**
      * @var array<string, int>|null The id of each fund, by its name, code, and GL code as they are compared.
@@ -51,6 +69,16 @@ final class GiftRowInterpreter
         $field = fn (string $key): ?string => ($fields[$key] ?? '') === '' ? null : $fields[$key];
 
         $amountCents = $this->amount($field('amount'), $issues);
+        $refundOf = $field('refund_of_legacy_gift_id');
+
+        if ($amountCents !== null && $amountCents < 0) {
+            return $this->refund($field, $amountCents, $run, $issues);
+        }
+
+        if ($refundOf !== null) {
+            $issues[] = 'This row names a gift it refunds, and its amount is not negative. Write the amount of a refund with a minus sign.';
+        }
+
         $method = $this->paymentMethod($field('payment_method'), $run, $issues);
         $memo = $field('memo');
         $description = $field('asset_description') ?? ($method?->isNonCash() === true ? $memo : null);
@@ -81,6 +109,8 @@ final class GiftRowInterpreter
             $issues[] = 'The gift\'s legacy ID can be at most '.self::LEGACY_ID_LIMIT.' characters.';
         }
 
+        $softCredit = $this->softCredit($field, $amountCents, $issues);
+
         // A fund or campaign named by the ID it had before is found by that ID, when the check knows where the run's IDs are kept.
         $fundLegacyId = $field('fund_legacy_id');
         $campaignLegacyId = $field('campaign_legacy_id');
@@ -108,7 +138,143 @@ final class GiftRowInterpreter
             'fair_market_value_cents' => $benefitCents,
             'tax_deductible_cents' => $deductibleCents,
             'acknowledged' => $this->acknowledged($field('acknowledged'), $run, $issues),
+            'anonymous' => $this->flag($field('anonymous'), 'Anonymous', $issues),
+            ...$softCredit,
+            'refund_of_legacy_gift_id' => null,
         ], $issues);
+    }
+
+    /**
+     * Whether the row is a refund: its amount is negative.
+     *
+     * @param  array<string, mixed>  $values
+     */
+    public function isRefund(array $values): bool
+    {
+        return is_int($values['amount_cents'] ?? null) && $values['amount_cents'] < 0;
+    }
+
+    /**
+     * A refund. It gives the same values a gift does, and leaves blank
+     * each one that it takes from the gift it refunds.
+     *
+     * @param  callable(string): ?string  $field
+     * @param  list<string>  $issues
+     */
+    private function refund(callable $field, int $amountCents, ImportRun $run, array $issues): ParsedRow
+    {
+        $refundOf = $field('refund_of_legacy_gift_id');
+
+        if ($refundOf === null) {
+            $issues[] = 'A negative amount is a refund, and this row does not say which gift it refunds. Give that gift\'s legacy ID in a column matched to "Refund of: the gift\'s legacy ID".';
+        } elseif ($refundOf === $field('legacy_gift_id')) {
+            $issues[] = 'A refund needs an ID of its own, apart from the ID of the gift it refunds.';
+        }
+
+        if (mb_strlen((string) $refundOf) > self::LEGACY_ID_LIMIT || mb_strlen((string) $field('legacy_gift_id')) > self::LEGACY_ID_LIMIT) {
+            $issues[] = 'A legacy ID can be at most '.self::LEGACY_ID_LIMIT.' characters.';
+        }
+
+        return new ParsedRow([
+            'constituent_legacy_id' => null,
+            'email' => null,
+            'first_name' => null,
+            'last_name' => null,
+            'legacy_gift_id' => $field('legacy_gift_id'),
+            'amount_cents' => $amountCents,
+            'gift_date' => $this->date($field('gift_date'), $run, $issues),
+            'payment_method' => null,
+            'check_number' => null,
+            'fund_legacy_id' => null,
+            'fund_id' => null,
+            'campaign_legacy_id' => null,
+            'campaign_id' => null,
+            'memo' => $field('memo'),
+            'asset_description' => null,
+            'fair_market_value_cents' => 0,
+            'tax_deductible_cents' => null,
+            'acknowledged' => false,
+            'anonymous' => false,
+            'soft_credit_legacy_id' => null,
+            'soft_credit_type' => null,
+            'soft_credit_cents' => null,
+            'refund_of_legacy_gift_id' => $refundOf,
+        ], $issues);
+    }
+
+    /**
+     * The one constituent a row recognizes beside its donor, with the
+     * amount when the row gives one. Without an amount the credit is the
+     * row's own.
+     *
+     * @param  callable(string): ?string  $field
+     * @param  list<string>  $issues
+     * @return array{soft_credit_legacy_id: string|null, soft_credit_type: string|null, soft_credit_cents: int|null}
+     */
+    private function softCredit(callable $field, ?int $amountCents, array &$issues): array
+    {
+        $legacyId = $field('soft_credit_legacy_id');
+        $amount = $field('soft_credit_amount');
+        $type = $field('soft_credit_type');
+        $none = ['soft_credit_legacy_id' => null, 'soft_credit_type' => null, 'soft_credit_cents' => null];
+
+        if ($legacyId === null) {
+            if ($amount !== null) {
+                $issues[] = 'This row gives a soft credit amount and does not say whom it credits. Give the constituent\'s legacy ID.';
+            }
+
+            return $none;
+        }
+
+        if (mb_strlen($legacyId) > self::LEGACY_ID_LIMIT) {
+            $issues[] = 'A legacy ID can be at most '.self::LEGACY_ID_LIMIT.' characters.';
+        }
+
+        $cents = $amount === null ? null : $this->parser->money($amount);
+
+        if ($amount !== null && $cents === null) {
+            $issues[] = "\"{$amount}\" is not an amount.";
+        } elseif ($cents !== null && ($cents <= 0 || ($amountCents !== null && $cents > $amountCents))) {
+            $issues[] = 'The soft credit must be more than zero and no more than the amount.';
+            $cents = null;
+        }
+
+        $kind = SoftCreditType::Other;
+
+        if ($type !== null) {
+            $key = $this->parser->key($type);
+            $kind = self::SOFT_CREDIT_TYPES[$key] ?? null;
+
+            foreach ($kind === null ? SoftCreditType::cases() : [] as $case) {
+                if (in_array($key, [$this->parser->key($case->value), $this->parser->key($case->getLabel())], true)) {
+                    $kind = $case;
+                }
+            }
+
+            if ($kind === null) {
+                $issues[] = "\"{$type}\" is not a kind of soft credit DonorOS knows. Use DAF advisor, employer match, household member, peer-to-peer fundraiser, tribute, solicitor, or other.";
+            }
+        }
+
+        return ['soft_credit_legacy_id' => $legacyId, 'soft_credit_type' => $kind?->value, 'soft_credit_cents' => $cents];
+    }
+
+    /**
+     * @param  list<string>  $issues
+     */
+    private function flag(?string $value, string $label, array &$issues): bool
+    {
+        if ($value === null) {
+            return false;
+        }
+
+        $answer = $this->parser->boolean($value);
+
+        if ($answer === null) {
+            $issues[] = "\"{$value}\" under {$label} is not yes or no.";
+        }
+
+        return $answer ?? false;
     }
 
     /**
@@ -126,8 +292,8 @@ final class GiftRowInterpreter
 
         if ($cents === null) {
             $issues[] = "\"{$value}\" is not an amount.";
-        } elseif ($cents <= 0) {
-            $issues[] = 'The amount must be more than zero. Record a refund as a reversal once the gift is imported.';
+        } elseif ($cents === 0) {
+            $issues[] = 'The amount cannot be zero.';
 
             return null;
         }

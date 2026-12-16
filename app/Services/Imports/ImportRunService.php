@@ -12,6 +12,9 @@ use App\Services\Money\MoneyService;
 use App\Services\Organization\OrganizationSettingsService;
 use Carbon\CarbonImmutable;
 use Generator;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Str;
 
 /**
  * What the import pages show about a run: a few values from each column,
@@ -98,6 +101,12 @@ final class ImportRunService
             return is_string($values['name'] ?? null) ? $values['name'] : $this->firstCells($row);
         }
 
+        if ($run->type === ImportType::Notes) {
+            $words = $values['subject'] ?? $values['body'] ?? null;
+
+            return is_string($words) ? Str::limit($words, 60) : $this->firstCells($row);
+        }
+
         if (! is_int($values['amount_cents'] ?? null) || ! is_string($values['gift_date'] ?? null)) {
             return $this->firstCells($row);
         }
@@ -107,14 +116,44 @@ final class ImportRunService
     }
 
     /**
-     * How many rows that passed the check are gifts acknowledged before
-     * they were imported.
+     * How many gifts that passed the check were acknowledged before they
+     * were imported. A gift split across rows is one gift, and its first
+     * row says whether it was acknowledged.
      */
     public function acknowledgedCount(ImportRun $run): int
     {
-        return $run->type === ImportType::Gifts
-            ? $run->rows()->whereIn('status', ImportRowStatus::importableValues())->where('parsed->acknowledged', true)->count()
-            : 0;
+        if ($run->type !== ImportType::Gifts) {
+            return 0;
+        }
+
+        return $run->rows()
+            ->whereIn('status', ImportRowStatus::importableValues())
+            ->where('parsed->acknowledged', true)
+            ->where(fn (Builder $query) => $query
+                ->whereNull('source_id')
+                ->orWhereNotExists(fn (QueryBuilder $earlier) => $earlier
+                    ->from('import_run_rows as earlier')
+                    ->whereColumn('earlier.import_run_id', 'import_run_rows.import_run_id')
+                    ->whereColumn('earlier.source_id', 'import_run_rows.source_id')
+                    ->whereColumn('earlier.row_number', '<', 'import_run_rows.row_number')))
+            ->count();
+    }
+
+    /**
+     * How many constituents that passed the check have more than one
+     * email address or phone number where they come from. One of each is
+     * imported, and these rows say that more were left behind.
+     */
+    public function moreContactDetailsCount(ImportRun $run): int
+    {
+        if ($run->type !== ImportType::Constituents) {
+            return 0;
+        }
+
+        return $run->rows()
+            ->whereNotIn('status', [ImportRowStatus::Pending, ImportRowStatus::Issue, ImportRowStatus::Failed])
+            ->where(fn (Builder $query) => $query->where('parsed->other_emails', true)->orWhere('parsed->other_phones', true))
+            ->count();
     }
 
     /**

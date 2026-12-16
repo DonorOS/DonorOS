@@ -144,6 +144,7 @@ final class ViewImport extends Page implements HasTable
         $fields = app(ImportFieldCatalog::class)->options($run->type);
         $samples = $run->status === ImportRunStatus::Mapping ? app(ImportRunService::class)->samples($run) : [];
         $isGifts = $run->type === ImportType::Gifts;
+        $hasDates = in_array($run->type, [ImportType::Gifts, ImportType::Campaigns, ImportType::Notes], true);
 
         return $schema
             ->statePath('data')
@@ -160,7 +161,7 @@ final class ViewImport extends Page implements HasTable
                         ->all()),
                 Section::make($isGifts ? 'Where a row leaves a blank' : 'How the file writes dates')
                     ->description($isGifts ? 'What a gift takes when its row does not say.' : null)
-                    ->visible($isGifts || $run->type === ImportType::Campaigns)
+                    ->visible($hasDates)
                     ->schema([
                         Select::make('date_order')
                             ->label('Dates are written')
@@ -217,6 +218,7 @@ final class ViewImport extends Page implements HasTable
                         ImportType::Funds => 'Fund',
                         ImportType::Campaigns => 'Campaign',
                         ImportType::Constituents => 'Name',
+                        ImportType::Notes => 'Note',
                     })
                     ->state(fn (ImportRunRow $record, ImportRunService $imports): string => $imports->summary($this->run(), $record))
                     ->url(fn (ImportRunRow $record): ?string => match (true) {
@@ -396,6 +398,8 @@ final class ViewImport extends Page implements HasTable
             'noun' => $run->type->noun(2),
             'figures' => $this->figures($run),
             'acknowledgedCount' => $run->status === ImportRunStatus::Ready ? $imports->acknowledgedCount($run) : 0,
+            // Counted from the rows once the queue has done with them, and not while it is at work.
+            'moreContactDetails' => $run->status->isWorking() ? 0 : $imports->moreContactDetailsCount($run),
             'listeners' => $run->status === ImportRunStatus::Ready ? app(ImportNoticeService::class)->forRun($run) : null,
             'hasChoice' => count(DuplicatePolicy::for($run->type)) > 1,
             // A run of a migration is started, carried on, and discarded from the migration's page.
@@ -414,10 +418,12 @@ final class ViewImport extends Page implements HasTable
     {
         $figure = fn (string $label, int $count, string $note): array => ['label' => $label, 'value' => number_format($count), 'note' => $note];
         $noun = $run->type->noun(2);
+        // A gift may be several rows of its file, and a refund is a row of its own.
+        $isGifts = $run->type === ImportType::Gifts;
 
         if ($run->status === ImportRunStatus::Ready) {
             return [
-                $figure('New', $run->new_count, "New {$noun} to create."),
+                $figure('New', $run->new_count, $isGifts ? 'New rows, to record as gifts and refunds.' : "New {$noun} to create."),
                 $figure('Already on file', $run->match_count, match (true) {
                     $run->belongsToMigration() => 'Rows that are on file under the same legacy ID, which are passed over.',
                     count(DuplicatePolicy::for($run->type)) > 1 => 'Rows that match a record you have. You choose what happens to them.',
@@ -428,7 +434,7 @@ final class ViewImport extends Page implements HasTable
         }
 
         return [
-            $figure('Imported', $run->created_count, ucfirst($noun).' created.'),
+            $figure('Imported', $run->created_count, $isGifts ? 'Rows recorded as gifts and refunds.' : ucfirst($noun).' created.'),
             ...($run->type === ImportType::Constituents ? [$figure('Updated', $run->updated_count, 'Records on file that had a blank filled in.')] : []),
             $figure('Skipped', $run->skipped_count, 'Rows that were already on file.'),
             $figure('Not imported', $run->errorCount(), 'Rows with a problem, listed below with the reason.'),

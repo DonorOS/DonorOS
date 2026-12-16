@@ -101,6 +101,26 @@ it('shows what a checked migration would do before anything is imported', functi
         ->and(Gift::query()->count())->toBe(0);
 });
 
+it('says how many constituents have more email addresses or phone numbers than are brought over', function () {
+    $records = recordsOnThePage();
+    $records['constituents'][0]['other_emails'] = 'ada@work.example';
+    $records['constituents'][1]['other_phones'] = '617-555-0199';
+    FakeImportSource::install($records);
+
+    migrationPage(migrationOnThePage($this->admin), $this->admin)
+        ->assertSeeInOrder(['Constituents and households', '2 with more than one email or phone'])
+        ->assertSeeHtml('data-migration-more-contact-details')
+        ->assertSee('2 constituents have')
+        ->assertSee('more than one email address or phone number in Northwind Records.')
+        ->assertSee('the first is brought over and the others are left behind.');
+});
+
+it('leaves that out when every constituent has one of each', function () {
+    migrationPage(migrationOnThePage($this->admin), $this->admin)
+        ->assertDontSeeHtml('data-migration-more-contact-details')
+        ->assertDontSee('with more than one email or phone');
+});
+
 it('says which extensions will hear of the records before the import starts', function () {
     // Outbound Webhooks is enabled for the suite, and listens for every event.
     migrationPage(migrationOnThePage())

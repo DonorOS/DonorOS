@@ -146,6 +146,15 @@
                     @endforeach
                 </div>
 
+                @if ($moreContactDetails > 0)
+                    <p class="dos-card text-ink-soft max-w-3xl p-4 text-sm" role="note" data-import-more-contact-details>
+                        <span class="text-ink font-medium tabular-nums">{{ number_format($moreContactDetails) }}</span>
+                        {{ $moreContactDetails === 1 ? 'constituent has' : 'constituents have' }} more than one email address or phone number where
+                        {{ $moreContactDetails === 1 ? 'the record comes' : 'these records come' }} from.
+                        DonorOS keeps one of each for a constituent, so the first is imported and the others are left behind.
+                    </p>
+                @endif
+
                 @if ($run->status === ImportRunStatus::Ready)
                     <section class="dos-card flex max-w-3xl flex-col gap-4 p-5 text-sm">
                         @if ($migrationUrl !== null)

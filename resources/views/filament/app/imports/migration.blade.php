@@ -91,6 +91,14 @@
                             A record that is on file under the same ID from {{ $source }} is never brought in twice.
                         </p>
 
+                        @if ($report->moreContactDetails > 0)
+                            <p class="text-ink-soft" data-migration-more-contact-details>
+                                {{ number_format($report->moreContactDetails) }} {{ $report->moreContactDetails === 1 ? 'constituent has' : 'constituents have' }}
+                                more than one email address or phone number in {{ $source }}.
+                                DonorOS keeps one of each for a constituent, so the first is brought over and the others are left behind.
+                            </p>
+                        @endif
+
                         @if ($report->lookAlikes > 0)
                             <p class="text-ink-soft" data-migration-look-alikes>
                                 {{ number_format($report->lookAlikes) }} {{ $report->lookAlikes === 1 ? 'constituent looks' : 'constituents look' }} like someone on file.

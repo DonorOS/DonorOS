@@ -9,6 +9,7 @@ use App\Models\Campaign;
 use App\Models\Constituent;
 use App\Models\Fund;
 use App\Models\Gift;
+use App\Models\Interaction;
 
 /**
  * What became of one row of an import, and the records it names: the one it
@@ -23,9 +24,10 @@ final readonly class ImportRowOutcome
         public ?int $giftId = null,
         public ?int $fundId = null,
         public ?int $campaignId = null,
+        public ?int $interactionId = null,
     ) {}
 
-    public static function created(string $message, Campaign|Constituent|Fund|Gift|null ...$records): self
+    public static function created(string $message, Campaign|Constituent|Fund|Gift|Interaction|null ...$records): self
     {
         return self::about(ImportRowStatus::Created, $message, $records);
     }
@@ -35,7 +37,7 @@ final readonly class ImportRowOutcome
         return new self(ImportRowStatus::Updated, $message, $constituent->id);
     }
 
-    public static function skipped(string $message, Campaign|Constituent|Fund|Gift|null ...$records): self
+    public static function skipped(string $message, Campaign|Constituent|Fund|Gift|Interaction|null ...$records): self
     {
         return self::about(ImportRowStatus::Skipped, $message, $records);
     }
@@ -46,7 +48,7 @@ final readonly class ImportRowOutcome
     }
 
     /**
-     * @param  array<array-key, Campaign|Constituent|Fund|Gift|null>  $records
+     * @param  array<array-key, Campaign|Constituent|Fund|Gift|Interaction|null>  $records
      */
     private static function about(ImportRowStatus $status, string $message, array $records): self
     {
@@ -65,6 +67,7 @@ final readonly class ImportRowOutcome
             giftId: $ids[Gift::class] ?? null,
             fundId: $ids[Fund::class] ?? null,
             campaignId: $ids[Campaign::class] ?? null,
+            interactionId: $ids[Interaction::class] ?? null,
         );
     }
 }

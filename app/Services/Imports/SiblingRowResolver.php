@@ -70,6 +70,31 @@ final class SiblingRowResolver
         return $row === null ? null : new SiblingRow($type, $row->row_number, $passed !== null);
     }
 
+    /**
+     * Whether a record a row names, which is not on file, is waiting among
+     * the rows of the same migration: true when its row passed the check,
+     * and the reason when that row has a problem or no row holds it. Null
+     * when the migration brings over no records of that kind, or the run
+     * is in no migration.
+     *
+     * @param  string  $as  What the record is to the row: its donor, its fund.
+     * @param  string  $what  What the row is: a gift, a note.
+     */
+    public function waiting(ImportRun $run, ImportType $type, mixed $legacyId, string $as, string $what): true|string|null
+    {
+        if (! is_string($legacyId) || ! $this->brings($run, $type)) {
+            return null;
+        }
+
+        $row = $this->find($run, $type, $legacyId);
+
+        return match (true) {
+            $row === null => "The {$as}, \"{$legacyId}\", is not among the {$type->noun(2)} of this migration, and is not on file.",
+            $row->passed => true,
+            default => "The {$as}, \"{$legacyId}\", is on row {$row->rowNumber} of the {$type->noun(2)}, and that row has a problem. This {$what} can be imported once that row is.",
+        };
+    }
+
     private function run(ImportRun $run, ImportType $type): ?int
     {
         if ($run->import_migration_id === null) {

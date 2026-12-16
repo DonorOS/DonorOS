@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Actions\Gifts\ReverseGiftAction;
 use App\Enums\GiftStatus;
+use App\Enums\ImportType;
 use App\Enums\ReversalReason;
 use App\Enums\SoftCreditType;
 use App\Models\Campaign;
@@ -115,6 +116,41 @@ it('keeps the memo of a posted reversal frozen', function () {
     );
 
     $this->assertDatabaseHas('gifts', ['id' => $reversal->id, 'memo' => 'Refunded at the request of the donor']);
+});
+
+it('freezes a gift and a refund that an import recorded, as it freezes any other', function () {
+    defaultFund('General Operating Fund');
+    $building = Fund::factory()->create(['name' => 'Building Fund']);
+    importedDonor('C-1');
+
+    // One gift from two rows, to two funds, and a part refund of it.
+    runImport(checkImport(ImportType::Gifts, "Donor ID,Gift ID,Amount,Date,Fund,Refund Of\nC-1,G-1,100,3/15/2024,Building Fund,\nC-1,G-1,50,3/15/2024,,\n,R-1,-30,4/1/2024,,G-1\n"));
+
+    [$gift, $refund] = Gift::query()->orderBy('id')->get()->all();
+    $before = DB::table('gift_designations')->orderBy('id')->get(['gift_id', 'fund_id', 'amount_cents'])->map(fn (object $line): array => (array) $line)->all();
+
+    expect([$gift->amount_cents, $refund->amount_cents, $refund->reverses_gift_id])->toBe([15_000, -3_000, $gift->id]);
+
+    expectDatabaseToRefuse(
+        fn () => DB::table('gifts')->where('id', $gift->id)->update(['amount_cents' => 14_000, 'tax_deductible_cents' => 14_000]),
+        "posted gift {$gift->id} is immutable; record a reversal instead",
+    );
+    expectDatabaseToRefuse(
+        fn () => DB::table('gifts')->where('id', $refund->id)->update(['gift_date' => '2024-05-01']),
+        "posted gift {$refund->id} is immutable; record a reversal instead",
+    );
+    expectDatabaseToRefuse(
+        fn () => DB::table('gift_designations')->where('gift_id', $gift->id)->where('fund_id', $building->id)->update(['amount_cents' => 9_000]),
+        "designations of posted gift {$gift->id} are immutable",
+    );
+    expectDatabaseToRefuse(
+        fn () => DB::table('gift_designations')->where('gift_id', $refund->id)->delete(),
+        "designations of posted gift {$refund->id} are immutable",
+    );
+    expectDatabaseToRefuse(fn () => DB::table('gifts')->where('id', $refund->id)->delete(), "posted gift {$refund->id} cannot be deleted");
+
+    expect(DB::table('gift_designations')->orderBy('id')->get(['gift_id', 'fund_id', 'amount_cents'])->map(fn (object $line): array => (array) $line)->all())->toBe($before)
+        ->and((int) DB::table('gifts')->sum('amount_cents'))->toBe(12_000);
 });
 
 it('lets custom fields on a posted gift be edited', function () {

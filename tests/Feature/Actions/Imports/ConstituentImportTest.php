@@ -12,8 +12,10 @@ use App\Models\Constituent;
 use App\Models\EmailAddress;
 use App\Models\ExternalReference;
 use App\Models\Household;
+use App\Models\ImportRunRow;
 use App\Models\OrganizationSetting;
 use App\Models\PhoneNumber;
+use App\Services\Imports\ImportRunService;
 use App\Services\Organization\OrganizationSettingsService;
 
 /*
@@ -281,6 +283,32 @@ it('says when a record on file has nothing blank to fill in', function () {
 
     expect(importRows($run))->toBe([2 => ['skipped', 'Already on file as Ada Lovelace, with nothing blank to fill in.']])
         ->and($run->only(['updated_count', 'skipped_count']))->toBe(['updated_count' => 0, 'skipped_count' => 1]);
+});
+
+it('imports one email address and one phone number, and counts the constituents who have more', function () {
+    $run = checkImport(ImportType::Constituents, <<<'CSV'
+        First Name,Last Name,Email,Email 2,Home Phone,Mobile
+        Ada,Lovelace,ada@example.org,ada@work.example,617-555-0100,617-555-0199
+        Grace,Hopper,grace@example.org,,617-555-0101,
+        Mary,Somerville,,mary@work.example,,
+        ,,nameless@example.org,nameless@work.example,,
+        CSV);
+
+    // The second column of each kind is matched to the field that counts it.
+    expect($run->mapping)->toBe([0 => 'first_name', 1 => 'last_name', 2 => 'email', 3 => 'other_emails', 4 => 'phone', 5 => 'other_phones'])
+        ->and($run->rows()->orderBy('row_number')->get()->map(fn (ImportRunRow $row): array => [$row->parsed['other_emails'] ?? null, $row->parsed['other_phones'] ?? null])->all())
+        ->toBe([[true, true], [null, null], [true, null], [true, null]])
+        // A row with a problem brings nothing over, so it leaves nothing behind.
+        ->and(app(ImportRunService::class)->moreContactDetailsCount($run))->toBe(2);
+
+    $run = runImport($run);
+    $ada = Constituent::query()->where('first_name', 'Ada')->sole();
+
+    expect($ada->emailAddresses()->pluck('email')->all())->toBe(['ada@example.org'])
+        ->and($ada->phoneNumbers()->count())->toBe(1)
+        ->and(Constituent::query()->where('first_name', 'Mary')->sole()->emailAddresses()->count())->toBe(0)
+        ->and(app(ImportRunService::class)->moreContactDetailsCount($run))->toBe(2)
+        ->and(app(ImportRunService::class)->moreContactDetailsCount(checkImport(ImportType::Gifts, "Donor ID,Amount,Date\nC-1,5,3/15/2024\n")))->toBe(0);
 });
 
 it('treats a row that repeats an earlier row of the file as already on file', function () {

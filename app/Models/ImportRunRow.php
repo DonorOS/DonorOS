@@ -27,13 +27,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $gift_id
  * @property int|null $fund_id
  * @property int|null $campaign_id
+ * @property int|null $interaction_id
  * @property-read ImportRun $run
  * @property-read Constituent|null $constituent
  * @property-read Gift|null $gift
  * @property-read Fund|null $fund
  * @property-read Campaign|null $campaign
+ * @property-read Interaction|null $interaction
  */
-#[Fillable(['import_run_id', 'row_number', 'cells', 'parsed', 'status', 'message', 'constituent_id', 'gift_id', 'fund_id', 'campaign_id'])]
+#[Fillable(['import_run_id', 'row_number', 'cells', 'parsed', 'status', 'message', 'constituent_id', 'gift_id', 'fund_id', 'campaign_id', 'interaction_id'])]
 class ImportRunRow extends Model
 {
     /** @use HasFactory<ImportRunRowFactory> */
@@ -101,6 +103,14 @@ class ImportRunRow extends Model
     public function campaign(): BelongsTo
     {
         return $this->belongsTo(Campaign::class);
+    }
+
+    /**
+     * @return BelongsTo<Interaction, $this>
+     */
+    public function interaction(): BelongsTo
+    {
+        return $this->belongsTo(Interaction::class);
     }
 
     /**
