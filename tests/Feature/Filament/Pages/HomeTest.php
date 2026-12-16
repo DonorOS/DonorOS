@@ -20,10 +20,12 @@ use App\Jobs\BuildMatchKeys;
 use App\Models\Campaign;
 use App\Models\Constituent;
 use App\Models\Fund;
+use App\Models\Household;
 use App\Models\Interaction;
 use App\Models\OrganizationSetting;
 use App\Models\RecurringPlan;
 use App\Models\User;
+use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Queue;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -105,17 +107,61 @@ it('queues failed and past-due recurring gifts with open tasks, most urgent firs
         ->assertDontSee('Already handled');
 });
 
-it('completes a task from the queue', function () {
-    $task = Interaction::factory()->task()->create(['subject' => 'Send a renewal letter', 'due_on' => '2026-12-19']);
+it('completes a task from the queue, names it in the notice, and offers to undo it', function () {
+    $grace = Constituent::factory()->create(['first_name' => 'Grace', 'last_name' => 'Vance']);
+    $task = Interaction::factory()->task()->create(['constituent_id' => $grace->id, 'subject' => 'Send a renewal letter', 'due_on' => '2026-12-19']);
 
     openHome()
         ->assertSee('Send a renewal letter')
         ->callAction('completeTask', arguments: ['task' => $task->id])
-        ->assertNotified('Task completed')
+        ->assertNotified(taskCompletedNotice($task, 'Send a renewal letter · Grace Vance'))
         ->assertDontSee('Send a renewal letter')
         ->assertSee('Nothing needs attention today.');
 
     expect($task->refresh()->completed_at?->toDateTimeString())->toBe('2026-12-12 10:00:00');
+});
+
+it('puts a completed task back in the queue from the Undo on its notice', function () {
+    $grace = Constituent::factory()->create(['first_name' => 'Grace', 'last_name' => 'Vance']);
+    $task = Interaction::factory()->task()->create(['constituent_id' => $grace->id, 'subject' => 'Send a renewal letter', 'due_on' => '2026-12-19']);
+
+    openHome()
+        ->callAction('completeTask', arguments: ['task' => $task->id])
+        ->assertSee('Nothing needs attention today.')
+        ->dispatch('undo-complete-task', task: $task->id)
+        ->assertNotified(Notification::make()->success()->title('Task reopened')->body('Send a renewal letter · Grace Vance'))
+        ->assertSeeInOrder(['Send a renewal letter', 'Due Dec 19', 'Grace Vance', 'Complete'])
+        ->assertDontSee('Nothing needs attention today.');
+
+    expect($task->refresh()->completed_at)->toBeNull();
+});
+
+it('names whom a completed task concerns', function (Closure $concerning, ?string $subject, string $notice) {
+    $task = Interaction::factory()->task()->state($concerning())->create(['subject' => $subject]);
+
+    openHome()
+        ->callAction('completeTask', arguments: ['task' => $task->id])
+        ->assertNotified(taskCompletedNotice($task, $notice));
+})->with([
+    'a person' => [fn () => ['constituent_id' => Constituent::factory()->create(['first_name' => 'Ada', 'last_name' => 'Lovelace'])->id], 'Call to thank', 'Call to thank · Ada Lovelace'],
+    'a household' => [fn () => ['constituent_id' => null, 'household_id' => Household::factory()->create(['name' => 'The Lovelace Household'])->id], 'Invite to the gala', 'Invite to the gala · The Lovelace Household'],
+    'a gift' => [fn () => ['constituent_id' => null, 'gift_id' => recordGift(Constituent::factory()->create(['first_name' => 'Hugo', 'last_name' => 'Voss']), 5_000)->id], 'Send a photo of the bench', 'Send a photo of the bench · Hugo Voss'],
+    'no subject' => [fn () => ['constituent_id' => Constituent::factory()->create(['first_name' => 'Ada', 'last_name' => 'Lovelace'])->id], null, 'Ada Lovelace'],
+    'words that look like markup' => [fn () => ['constituent_id' => Constituent::factory()->create(['first_name' => 'Ada', 'last_name' => 'Lovelace'])->id], 'Thank <b>both</b> & renew', 'Thank &lt;b&gt;both&lt;/b&gt; &amp; renew · Ada Lovelace'],
+]);
+
+it('animates the queue only when a task leaves it or comes back', function () {
+    $ada = Constituent::factory()->create();
+    $task = Interaction::factory()->task()->create(['constituent_id' => $ada->id]);
+
+    $page = openHome()->mountAction('logOutreach', ['constituent' => $ada->id, 'subject' => 'Follow up']);
+    expect($page->effects['transition'] ?? null)->toBe(['skip' => true]);
+
+    $page->unmountAction()->callAction('completeTask', arguments: ['task' => $task->id]);
+    expect($page->effects)->not->toHaveKey('transition');
+
+    $page->dispatch('undo-complete-task', task: $task->id);
+    expect($page->effects)->not->toHaveKey('transition');
 });
 
 it('logs outreach about an item in the queue to the donor\'s timeline', function () {

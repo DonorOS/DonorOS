@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Filament\Pages;
 
 use App\Actions\Constituents\BuildMatchKeysAction;
-use App\Actions\Interactions\CompleteTaskAction;
 use App\Actions\Interactions\Data\InteractionData;
 use App\Actions\Interactions\LogInteractionAction;
 use App\Actions\Organization\DismissGettingStartedAction;
@@ -13,6 +12,7 @@ use App\Enums\Ability;
 use App\Enums\InteractionType;
 use App\Enums\StewardshipCueType;
 use App\Filament\Clusters\CampaignsAndFunds\Resources\GivingPages\GivingPageResource;
+use App\Filament\Concerns\CompletesTasks;
 use App\Filament\Concerns\ReportsInvariantViolations;
 use App\Filament\Extensions\ExtensionParts;
 use App\Filament\Pages\Reports\ExpiringCards;
@@ -23,7 +23,6 @@ use App\Filament\Resources\Constituents\ConstituentResource;
 use App\Filament\Resources\GiftBatches\GiftBatchResource;
 use App\Filament\Resources\Gifts\GiftResource;
 use App\Models\Constituent;
-use App\Models\Interaction;
 use App\Models\User;
 use App\Services\Dashboard\HomeDashboardService;
 use App\Services\DataHealth\Data\DataHealthFinding;
@@ -52,6 +51,7 @@ use Livewire\Attributes\On;
  */
 final class Home extends Page
 {
+    use CompletesTasks;
     use ReportsInvariantViolations;
 
     protected static ?string $title = 'Home';
@@ -61,6 +61,12 @@ final class Home extends Page
     protected static ?int $navigationSort = 1;
 
     protected string $view = 'filament.app.home';
+
+    /**
+     * Whether a task left the stewardship queue or came back to it during
+     * this request.
+     */
+    private bool $queueChanged = false;
 
     public static function getRoutePath(Panel $panel): string
     {
@@ -91,21 +97,21 @@ final class Home extends Page
     #[On('gift-recorded')]
     public function refreshDashboard(): void {}
 
-    public function completeTaskAction(): Action
+    /**
+     * The queue's rows fade in and out, and the rest move into place, only
+     * when a task is completed or reopened. Every other update of the page,
+     * such as opening a modal, is shown at once.
+     */
+    public function rendering(): void
     {
-        return Action::make('completeTask')
-            ->authorize(Ability::ManageConstituents)
-            ->label('Complete')
-            ->icon(Heroicon::OutlinedCheckCircle)
-            ->link()
-            ->size('sm')
-            ->action(function (array $arguments, Action $action, CompleteTaskAction $complete): void {
-                $task = Interaction::query()->whereKey($arguments['task'] ?? null)->firstOrFail();
+        if (! $this->queueChanged) {
+            $this->skipTransition();
+        }
+    }
 
-                $this->attempt($action, fn () => $complete->handle($task));
-
-                Notification::make()->success()->title('Task completed')->send();
-            });
+    protected function taskChanged(): void
+    {
+        $this->queueChanged = true;
     }
 
     public function dismissGettingStartedAction(): Action

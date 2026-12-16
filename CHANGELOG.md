@@ -47,6 +47,7 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 - A recurring gift paid through Stripe gains the month its card expires with its next charge, or with the next change to its subscription. Until then it is not listed under Expiring Cards.
 - The sample data of the demo nonprofit gives every monthly gift a card with a month it expires: one that expired last month and one that expires this month, on gifts that are still being paid.
 - The `year-end-stewardship-audit` prompt also reads the data health checks, for the donors a receipt cannot reach and the pairs that would each be sent a statement.
+- Completing a task, on Home or on a profile, names the task and whom it concerns, and the notice offers Undo while it shows. On Home, the task's row fades out of the stewardship queue as the rows below move up, so it is clear which one went.
 
 ### Fixed
 

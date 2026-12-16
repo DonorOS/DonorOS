@@ -24,6 +24,7 @@ use App\Models\Tag;
 use App\Models\User;
 use App\Services\Giving\Data\Period;
 use App\Services\Giving\RevenueService;
+use Filament\Notifications\Notification;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
@@ -220,7 +221,7 @@ it('saves a note written in the household view to the household', function () {
 it('opens a task with a due date from the composer and completes it from the timeline', function () {
     $this->travelTo('2026-12-12 10:00:00');
     $staff = User::factory()->create();
-    $ada = Constituent::factory()->create();
+    $ada = Constituent::factory()->create(['first_name' => 'Ada', 'last_name' => 'Lovelace']);
 
     $page = viewProfile($ada, staff: $staff)
         ->fillForm(['type' => InteractionType::Task->value, 'subject' => 'Send a renewal letter', 'due_on' => '2026-12-19'], 'composer')
@@ -234,10 +235,17 @@ it('opens a task with a due date from the composer and completes it from the tim
         ->and($task->due_on?->toDateString())->toBe('2026-12-19');
 
     $page->callAction('completeTask', arguments: ['task' => $task->id])
-        ->assertNotified('Task completed')
+        ->assertNotified(taskCompletedNotice($task, 'Send a renewal letter · Ada Lovelace'))
         ->assertSee('Completed Dec 12, 2026');
 
     expect($task->refresh()->completed_at?->toDateTimeString())->toBe('2026-12-12 10:00:00');
+
+    $page->dispatch('undo-complete-task', task: $task->id)
+        ->assertNotified(Notification::make()->success()->title('Task reopened')->body('Send a renewal letter · Ada Lovelace'))
+        ->assertSeeInOrder(['Send a renewal letter', 'Due Dec 19, 2026', 'Complete'])
+        ->assertDontSee('Completed Dec 12, 2026');
+
+    expect($task->refresh()->completed_at)->toBeNull();
 });
 
 it('needs something written, and a due date for a task', function (array $note, array $errors) {

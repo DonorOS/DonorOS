@@ -106,11 +106,11 @@
             </div>
 
             @if ($queue->isEmpty())
-                <div class="dos-card text-ink-muted p-8 text-center text-sm">Nothing needs attention today.</div>
+                <div wire:transition="stewardship-queue" class="dos-card text-ink-muted p-8 text-center text-sm">Nothing needs attention today.</div>
             @else
-                <ul class="dos-card divide-hairline flex flex-col divide-y">
+                <ul wire:transition="stewardship-queue" class="dos-card divide-hairline flex flex-col divide-y">
                     @foreach ($queue as $item)
-                        <li wire:key="{{ $item->key }}" class="flex gap-3 p-4">
+                        <li wire:key="{{ $item->key }}" wire:transition class="flex gap-3 p-4">
                             <span @class([
                                 'flex size-8 shrink-0 items-center justify-center rounded-full',
                                 'bg-warning-500/12 text-warning-600 dark:text-warning-400' => $item->type === StewardshipItemType::RecurringPlan,

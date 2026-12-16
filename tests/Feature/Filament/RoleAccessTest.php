@@ -120,7 +120,19 @@ it('shows finance a profile without the means to change it', function () {
     $page->assertActionHidden('changeHouseholdRole', ['member' => $william->id])
         ->assertActionHidden('removeHouseholdMember', ['member' => $william->id])
         ->assertActionHidden('completeTask', ['task' => $task->id])
+        ->assertActionHidden('reopenTask', ['task' => $task->id])
         ->assertActionVisible('annualStatement');
+});
+
+it('refuses finance an Undo of a completed task that is asked for directly', function () {
+    $ada = Constituent::factory()->create();
+    $task = Interaction::factory()->task()->create(['constituent_id' => $ada->id, 'completed_at' => '2026-12-12 10:00:00']);
+
+    Livewire::actingAs(staff(UserRole::Finance))->test(ViewConstituent::class, ['record' => $ada->id])
+        ->dispatch('undo-complete-task', task: $task->id)
+        ->assertActionNotMounted();
+
+    expect($task->refresh()->completed_at)->not->toBeNull();
 });
 
 it('refuses finance a change to a person that is asked for directly', function () {
@@ -259,6 +271,14 @@ it('shows a viewer Home without a way into its records or its work', function ()
     $page->call('mountAction', 'completeTask', ['task' => $task->id])->assertActionNotMounted();
 
     expect($task->refresh()->completed_at)->toBeNull();
+
+    $done = Interaction::factory()->task()->create(['constituent_id' => $ada->id, 'completed_at' => '2026-12-12 10:00:00']);
+
+    $page->assertActionHidden('reopenTask', ['task' => $done->id])
+        ->dispatch('undo-complete-task', task: $done->id)
+        ->assertActionNotMounted();
+
+    expect($done->refresh()->completed_at)->not->toBeNull();
 });
 
 it('shows finance the stewardship queue to read, and development staff to work', function () {
@@ -273,6 +293,7 @@ it('shows finance the stewardship queue to read, and development staff to work',
 
     Livewire::actingAs(staff(UserRole::Development))->test(Home::class)
         ->assertActionVisible('completeTask', ['task' => $task->id])
+        ->assertActionVisible('reopenTask', ['task' => $task->id])
         ->assertActionVisible('logOutreach', ['constituent' => $ada->id]);
 });
 

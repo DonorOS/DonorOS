@@ -22,6 +22,7 @@ use App\Models\Fund;
 use App\Models\Gift;
 use App\Models\ImportRun;
 use App\Models\ImportRunRow;
+use App\Models\Interaction;
 use App\Models\OrganizationSetting;
 use App\Models\PhoneNumber;
 use App\Models\Receipt;
@@ -30,6 +31,8 @@ use App\Services\Constituents\MatchKeyService;
 use App\Services\Organization\OrganizationSettingsService;
 use App\Services\Payments\PaymentGatewayManager;
 use Database\Seeders\DemoNonprofitSeeder;
+use Filament\Actions\Action;
+use Filament\Notifications\Notification;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -344,4 +347,24 @@ function importRows(ImportRun $run): array
     return $run->rows()->orderBy('row_number')->get()
         ->mapWithKeys(fn (ImportRunRow $row): array => [$row->row_number => [$row->status->value, $row->message]])
         ->all();
+}
+
+/**
+ * The notice shown when a task is completed: the task's subject and whom it
+ * concerns, and an Undo that reopens it.
+ */
+function taskCompletedNotice(Interaction $task, string $description): Notification
+{
+    return Notification::make()
+        ->success()
+        ->title('Task completed')
+        ->body($description)
+        ->seconds(10)
+        ->actions([
+            Action::make('undoCompleteTask')
+                ->label('Undo')
+                ->link()
+                ->dispatch('undo-complete-task', ['task' => $task->id])
+                ->close(),
+        ]);
 }

@@ -220,3 +220,19 @@
 @utility dos-link {
     @apply text-primary-600 dark:text-primary-400 font-medium hover:underline;
 }
+
+/*
+ * Rows that move
+ *
+ * A list marked with wire:transition animates its rows when one leaves or
+ * returns, as the stewardship queue on Home does. While that runs, the top
+ * bar and the notices are lifted with the rows, so that a row scrolled under
+ * the top bar is never drawn above it.
+ */
+html:active-view-transition .fi-topbar-ctn {
+    view-transition-name: dos-topbar;
+}
+
+html:active-view-transition .fi-no {
+    view-transition-name: dos-notifications;
+}

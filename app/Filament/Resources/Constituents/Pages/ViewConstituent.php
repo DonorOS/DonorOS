@@ -10,7 +10,6 @@ use App\Actions\Constituents\MergeConstituentsAction;
 use App\Actions\Constituents\SyncPrimaryContactAction;
 use App\Actions\Constituents\UpdateConstituentAction;
 use App\Actions\Households\ManageHouseholdMembersAction;
-use App\Actions\Interactions\CompleteTaskAction;
 use App\Actions\Interactions\Data\InteractionData;
 use App\Actions\Interactions\LogInteractionAction;
 use App\Contracts\Extensions\ContributesToConstituentProfile;
@@ -23,6 +22,7 @@ use App\Enums\InteractionType;
 use App\Enums\ProfileScope;
 use App\Enums\TimelineFilter;
 use App\Exceptions\InvariantViolationException;
+use App\Filament\Concerns\CompletesTasks;
 use App\Filament\Concerns\ManagesReceipts;
 use App\Filament\Extensions\ExtensionParts;
 use App\Filament\Forms\ConstituentSelect;
@@ -34,7 +34,6 @@ use App\Filament\Resources\Constituents\Schemas\ConstituentFormState;
 use App\Models\Address;
 use App\Models\Constituent;
 use App\Models\Household;
-use App\Models\Interaction;
 use App\Models\Receipt;
 use App\Models\User;
 use App\Services\Extensions\ExtensionRegistry;
@@ -80,6 +79,7 @@ use Livewire\Attributes\Url;
  */
 final class ViewConstituent extends Page
 {
+    use CompletesTasks;
     use InteractsWithRecord;
     use ManagesReceipts;
 
@@ -230,23 +230,6 @@ final class ViewConstituent extends Page
      */
     #[On('gift-recorded')]
     public function refreshProfile(): void {}
-
-    public function completeTaskAction(): Action
-    {
-        return Action::make('completeTask')
-            ->authorize(Ability::ManageConstituents)
-            ->label('Complete')
-            ->icon(Heroicon::OutlinedCheckCircle)
-            ->link()
-            ->size('sm')
-            ->action(function (array $arguments, Action $action, CompleteTaskAction $complete): void {
-                $task = Interaction::query()->whereKey($arguments['task'] ?? null)->firstOrFail();
-
-                $this->attempt($action, fn () => $complete->handle($task));
-
-                Notification::make()->success()->title('Task completed')->send();
-            });
-    }
 
     public function changeHouseholdRoleAction(): Action
     {
