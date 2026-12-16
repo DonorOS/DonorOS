@@ -8,6 +8,7 @@ use App\Mcp\Prompts\DonorMeetingBriefPrompt;
 use App\Mcp\Prompts\HelloDonorOsPrompt;
 use App\Mcp\Prompts\LybuntOutreachPlanPrompt;
 use App\Mcp\Prompts\PrepCheckBatchFromNotesPrompt;
+use App\Mcp\Prompts\WeeklyStewardshipReviewPrompt;
 use App\Mcp\Prompts\YearEndStewardshipAuditPrompt;
 use App\Mcp\Resources\BatchResource;
 use App\Mcp\Resources\ConventionsResource;
@@ -139,8 +140,36 @@ it('audits the year that statements cover', function (): void {
 
     DonorOsServer::prompt(YearEndStewardshipAuditPrompt::class)
         ->assertOk()
-        ->assertSee(['audit for 2026', 'from "2026-01-01" to "2026-12-31"', 'Receipts are issued by a person in DonorOS']);
+        ->assertSee(['audit for 2026', 'from "2026-01-01" to "2026-12-31"', 'get_data_health', 'check "cannot-be-receipted"', 'Receipts are issued by a person in DonorOS']);
     DonorOsServer::prompt(YearEndStewardshipAuditPrompt::class, ['year' => '2025'])
         ->assertOk()
         ->assertSee('audit for 2025');
 });
+
+it('reviews the week from the stewardship cues, and logs a contact only once the person agrees', function (): void {
+    Passport::actingAs(User::factory()->create(), ['mcp:read', 'mcp:write']);
+
+    DonorOsServer::prompt(WeeklyStewardshipReviewPrompt::class)
+        ->assertOk()
+        ->assertSee([
+            'Call get_stewardship_cues with no arguments',
+            'A receipt or a year-end statement that lists the gift does',
+            'Never ask for a card or bank account number',
+            'Call log_donor_note only once I agree, one donor at a time',
+            'Never log a contact that has not happened',
+            'Nothing is sent, and no task is created',
+        ]);
+});
+
+it('reviews the week without offering to log a note where the connection cannot', function (User $user, array $scopes): void {
+    Passport::actingAs($user, $scopes);
+
+    DonorOsServer::prompt(WeeklyStewardshipReviewPrompt::class)
+        ->assertOk()
+        ->assertSee(['Call get_stewardship_cues with no arguments', 'This connection does not record notes', 'remind me to log the contact'])
+        ->assertDontSee('Call log_donor_note');
+})->with([
+    'a connection that only reads' => [fn () => User::factory()->create(), ['mcp:read']],
+    'a viewer' => [fn () => User::factory()->viewer()->create(), ['mcp:read', 'mcp:write']],
+    'finance, who may not change a constituent' => [fn () => User::factory()->finance()->create(), ['mcp:read', 'mcp:write']],
+]);

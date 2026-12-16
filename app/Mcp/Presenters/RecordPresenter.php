@@ -13,6 +13,8 @@ use App\Models\GiftBatch;
 use App\Models\GiftDesignation;
 use App\Models\Interaction;
 use App\Models\RecurringPlan;
+use App\Services\Constituents\Data\DuplicatePair;
+use App\Services\Constituents\Data\DuplicateRecord;
 use App\Services\Gifts\Data\FundSubtotal;
 use App\Services\Gifts\GiftBatchSummaryService;
 use App\Services\Mcp\Data\Page;
@@ -79,6 +81,48 @@ final class RecordPresenter
             'last_gift_on' => $lastGift === null ? null : substr((string) $lastGift, 0, 10),
             'archived' => $donor->archived_at !== null,
             'url' => $this->donorUrl($donor->id),
+        ];
+    }
+
+    /**
+     * A constituent in a list to work through: how to reach them, and what
+     * they have asked not to receive.
+     *
+     * @return array<string, mixed>
+     */
+    public function outreachRow(Constituent $donor): array
+    {
+        return [
+            ...$this->donorRow($donor),
+            'do_not_email' => $donor->do_not_email,
+            'do_not_mail' => $donor->do_not_mail,
+            'do_not_call' => $donor->do_not_call,
+        ];
+    }
+
+    /**
+     * Two records that may be one constituent, with what they share.
+     *
+     * @return array<string, mixed>
+     */
+    public function duplicatePair(DuplicatePair $pair): array
+    {
+        $currency = $this->organization->currency();
+
+        return [
+            'confidence' => $pair->confidence->value,
+            'shared' => $pair->reasons,
+            'records' => array_map(fn (DuplicateRecord $record): array => [
+                'id' => $record->constituent->id,
+                'name' => $record->constituent->display_name,
+                'type' => $record->constituent->type->value,
+                'emails' => $record->emails,
+                'phones' => $record->phones,
+                'mailing_address' => $record->addressLines === [] ? null : implode(', ', $record->addressLines),
+                ...$this->money('lifetime_giving', $record->lifetimeCents, $currency),
+                'last_gift_on' => $record->lastGiftOn?->toDateString(),
+                'url' => $this->donorUrl($record->constituent->id),
+            ], [$pair->first, $pair->second]),
         ];
     }
 

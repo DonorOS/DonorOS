@@ -51,6 +51,14 @@ final class DataHealthService
         return array_map(fn (string $check): DataHealthCheck => $this->container->make($check), self::CHECKS);
     }
 
+    /**
+     * @return list<string>
+     */
+    public function keys(): array
+    {
+        return array_map(fn (DataHealthCheck $check): string => $check->key(), $this->checks());
+    }
+
     public function find(string $key): ?DataHealthCheck
     {
         return array_find($this->checks(), fn (DataHealthCheck $check): bool => $check->key() === $key);

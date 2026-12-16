@@ -113,7 +113,8 @@ The **Playbook & Commands** tab has a card for each ready-made request your role
 | `lybunt-outreach-plan` | A plan to win back donors who gave last fiscal year but not yet this one, grouped by what they gave, with a draft message for each group | Read | All |
 | `board-giving-snapshot` | A one-page summary for a board meeting: revenue against the year before, donors gained and kept, and the funds and campaigns that raised it | Read | All |
 | `prep-check-batch-from-notes` | Turns deposit notes into an unposted batch of draft gifts, each matched to a donor and checked with you | Draft | Admin, Development, Finance |
-| `year-end-stewardship-audit` | A checklist before year-end receipts and appeals: unthanked gifts, donors who cannot be reached, unposted batches, and lapsed donors | Read | Admin, Development, Finance |
+| `year-end-stewardship-audit` | A checklist before year-end receipts and appeals: unthanked gifts, donors who cannot be reached, unposted batches, records to put right, and lapsed donors | Read | Admin, Development, Finance |
+| `weekly-stewardship-review` | Who is worth getting in touch with this week, and what to say: first-time donors not yet receipted, last year's donors who have not given yet, and recurring gifts that failed. Logs a note only when you say a contact happened | Read | All |
 
 ## Tools
 
@@ -129,6 +130,8 @@ An AI chooses among these itself. The tab's reference lists each with its argume
 | `get_batch_detail` | One batch's balance, totals by fund, possible duplicate checks, and gifts | Read | Admin, Development, Finance |
 | `get_giving_summary` | Revenue, gift count, donors gained and kept, and revenue by fund and campaign for a period, against a year earlier | Read | All |
 | `find_lapsed_donors` | LYBUNT and SYBUNT donors, largest first, with their contact details | Read | All |
+| `get_stewardship_cues` | The donors worth getting in touch with now, as the Home page counts them, or one cue's donors with their contact details | Read | All |
+| `get_data_health` | What each check of the records on file found, or one check's records. Likely duplicates come as pairs, with what the two share | Read | Admin, Development, Finance |
 | `list_funds_and_campaigns` | Funds and campaigns, with what each raised | Read | All |
 | `create_donor` | Adds a person or an organization. Refuses an email address already on file | Draft | Admin, Development |
 | `update_donor_contact` | Sets a constituent's primary email, phone, or mailing address | Draft | Admin, Development |

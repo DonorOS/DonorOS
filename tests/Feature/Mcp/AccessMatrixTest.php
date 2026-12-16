@@ -9,6 +9,7 @@ use App\Mcp\Prompts\DonorMeetingBriefPrompt;
 use App\Mcp\Prompts\HelloDonorOsPrompt;
 use App\Mcp\Prompts\LybuntOutreachPlanPrompt;
 use App\Mcp\Prompts\PrepCheckBatchFromNotesPrompt;
+use App\Mcp\Prompts\WeeklyStewardshipReviewPrompt;
 use App\Mcp\Prompts\YearEndStewardshipAuditPrompt;
 use App\Mcp\Resources\BatchResource;
 use App\Mcp\Resources\ConventionsResource;
@@ -19,8 +20,10 @@ use App\Mcp\Tools\AddGiftToDraftBatchTool;
 use App\Mcp\Tools\CreateDonorTool;
 use App\Mcp\Tools\FindLapsedDonorsTool;
 use App\Mcp\Tools\GetBatchDetailTool;
+use App\Mcp\Tools\GetDataHealthTool;
 use App\Mcp\Tools\GetDonorProfileTool;
 use App\Mcp\Tools\GetGivingSummaryTool;
+use App\Mcp\Tools\GetStewardshipCuesTool;
 use App\Mcp\Tools\ListBatchesTool;
 use App\Mcp\Tools\ListDonorNotesTool;
 use App\Mcp\Tools\ListFundsAndCampaignsTool;
@@ -64,6 +67,8 @@ function expectedAccess(): array
         ListGiftsTool::class => ['tier' => 'read', 'roles' => $recordKeepers],
         GetGivingSummaryTool::class => ['tier' => 'read', 'roles' => $everyone],
         FindLapsedDonorsTool::class => ['tier' => 'read', 'roles' => $everyone],
+        GetStewardshipCuesTool::class => ['tier' => 'read', 'roles' => $everyone],
+        GetDataHealthTool::class => ['tier' => 'read', 'roles' => $recordKeepers],
         ListFundsAndCampaignsTool::class => ['tier' => 'read', 'roles' => $everyone],
         ListBatchesTool::class => ['tier' => 'read', 'roles' => $recordKeepers],
         GetBatchDetailTool::class => ['tier' => 'read', 'roles' => $recordKeepers],
@@ -84,6 +89,7 @@ function expectedAccess(): array
         BoardGivingSnapshotPrompt::class => ['tier' => 'read', 'roles' => $everyone],
         PrepCheckBatchFromNotesPrompt::class => ['tier' => 'draft', 'roles' => $recordKeepers],
         YearEndStewardshipAuditPrompt::class => ['tier' => 'read', 'roles' => $recordKeepers],
+        WeeklyStewardshipReviewPrompt::class => ['tier' => 'read', 'roles' => $everyone],
     ];
 }
 

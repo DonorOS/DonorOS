@@ -13,6 +13,8 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 - A First-Time Donors view under Views & Reports: donors whose first gift came in the last twelve months and is not yet on a receipt, whoever has waited longest first.
 - Worth a look, on Home beside the stewardship queue: first-time donors not yet receipted, donors who gave last fiscal year and not yet this year, and recurring gifts that failed or are past due. Each is a live count that opens its pinned view and says what takes a donor off it. None creates a task.
 - Data health on Home, for anyone who may view constituents: what each check found, with a way into its list.
+- Two read tools for an AI connection: `get_stewardship_cues`, for the cues and the donors behind each, and `get_data_health`, for what each check found and its records, with likely duplicates as pairs. Neither changes a record.
+- A `weekly-stewardship-review` prompt, which walks the cues and drafts a message for each group. Where the connection may draft, it logs a note with `log_donor_note` only once you say a contact happened and have seen the note.
 
 #### Extensions
 
@@ -30,6 +32,7 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 
 - An extension's own tests run with the extension enabled, wherever it is installed from. `phpunit.xml` no longer has to name it.
 - Settings, under Extensions, states the version of DonorOS that is running.
+- The `year-end-stewardship-audit` prompt also reads the data health checks, for the donors a receipt cannot reach and the pairs that would each be sent a statement.
 
 ### Fixed
 

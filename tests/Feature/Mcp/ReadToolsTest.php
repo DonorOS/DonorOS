@@ -7,8 +7,10 @@ use App\Enums\InteractionType;
 use App\Mcp\Servers\DonorOsServer;
 use App\Mcp\Tools\FindLapsedDonorsTool;
 use App\Mcp\Tools\GetBatchDetailTool;
+use App\Mcp\Tools\GetDataHealthTool;
 use App\Mcp\Tools\GetDonorProfileTool;
 use App\Mcp\Tools\GetGivingSummaryTool;
+use App\Mcp\Tools\GetStewardshipCuesTool;
 use App\Mcp\Tools\ListBatchesTool;
 use App\Mcp\Tools\ListDonorNotesTool;
 use App\Mcp\Tools\ListFundsAndCampaignsTool;
@@ -20,6 +22,7 @@ use App\Models\Fund;
 use App\Models\GiftBatch;
 use App\Models\Interaction;
 use App\Models\OrganizationSetting;
+use App\Models\RecurringPlan;
 use App\Models\User;
 use Laravel\Mcp\Server\Testing\TestResponse;
 use Laravel\Passport\Passport;
@@ -276,4 +279,175 @@ it('lists batches and shows one against its tally', function (): void {
         ->and($detail['by_fund'][0])->toMatchArray(['fund' => 'Food Pantry', 'total_cents' => 25_000])
         ->and($detail['gifts'][0]['status'])->toBe('draft')
         ->and($detail['what_happens_next'])->toContain('No AI connection can post a batch');
+});
+
+it('counts what each check of the records on file found, with where a person reviews it', function (): void {
+    Constituent::factory()->create(['first_name' => 'Cher', 'last_name' => null]);
+    personOnFile('Elena', 'Morales', email: 'elena@example.org');
+    personOnFile('Elena', 'Morales', email: 'elena@example.org');
+    buildMatchKeys();
+
+    $health = structured(DonorOsServer::tool(GetDataHealthTool::class));
+
+    expect($health['still_comparing_for_duplicates'])->toBeFalse()
+        ->and($health['review_url'])->toBe(route('filament.app.pages.data-health'))
+        ->and(array_column($health['checks'], 'count', 'check'))->toBe([
+            'likely-duplicates' => 1,
+            'cannot-be-receipted' => 0,
+            'deceased-with-open-items' => 0,
+            'no-way-to-reach' => 1,
+            'incomplete-name' => 1,
+            'dormant' => 0,
+        ])
+        ->and($health['checks'][0])->toMatchArray([
+            'label' => 'Likely duplicates',
+            'counted_in' => 'pairs',
+            'review_url' => route('filament.app.pages.data-health.duplicates'),
+        ])
+        ->and($health['checks'][4])->toMatchArray([
+            'label' => 'Incomplete name',
+            'counted_in' => 'records',
+            'review_url' => route('filament.app.pages.data-health', ['check' => 'incomplete-name']),
+        ]);
+});
+
+it('lists one check\'s records fifty to a page, each with what is particular to it', function (): void {
+    $this->travelTo('2026-12-12 10:00:00');
+    $donor = Constituent::factory()->create(['first_name' => null, 'last_name' => 'Abbott', 'do_not_call' => true]);
+    Constituent::factory()->count(50)->create(['first_name' => 'Cher', 'last_name' => null]);
+    Constituent::factory()->create(['first_name' => 'Ada', 'last_name' => 'Lovelace']);
+    recordGift($donor, 12_500, giftDate: '2026-03-01');
+
+    $first = structured(DonorOsServer::tool(GetDataHealthTool::class, ['check' => 'incomplete-name']));
+    $second = structured(DonorOsServer::tool(GetDataHealthTool::class, ['check' => 'incomplete-name', 'page' => 2]));
+
+    expect($first)->toMatchArray([
+        'check' => 'incomplete-name',
+        'label' => 'Incomplete name',
+        'total' => 51,
+        'page' => 1,
+        'per_page' => 50,
+        'has_more' => true,
+        'next_page' => 2,
+        'review_url' => route('filament.app.pages.data-health', ['check' => 'incomplete-name']),
+    ])
+        ->and($first['records'])->toHaveCount(50)
+        ->and($first['records'][0])->toMatchArray([
+            'id' => $donor->id,
+            'name' => 'Abbott',
+            'finding' => 'No first name',
+            'do_not_call' => true,
+            'lifetime_giving_cents' => 12_500,
+            'lifetime_giving_formatted' => '$125.00',
+            'last_gift_on' => '2026-03-01',
+            'url' => route('filament.app.resources.people.view', ['record' => $donor]),
+        ])
+        ->and($second['records'])->toHaveCount(1)
+        ->and($second['records'][0]['finding'])->toBe('No last name')
+        ->and($second)->toMatchArray(['has_more' => false, 'next_page' => null]);
+});
+
+it('lists likely duplicates as pairs with what the two share, and merges nothing', function (): void {
+    $first = personOnFile('Elena', 'Morales', email: 'elena@example.org', phone: '(503) 555-0142');
+    $second = personOnFile('Elena', 'Morales', email: 'elena@example.org');
+    personOnFile('Marco', 'Diaz', email: 'family@example.org');
+    personOnFile('Rosa', 'Diaz', email: 'family@example.org');
+    buildMatchKeys();
+
+    $duplicates = structured(DonorOsServer::tool(GetDataHealthTool::class, ['check' => 'likely-duplicates']));
+
+    expect($duplicates)->toMatchArray([
+        'check' => 'likely-duplicates',
+        'total' => 1,
+        'still_comparing_for_duplicates' => false,
+        'review_url' => route('filament.app.pages.data-health.duplicates'),
+    ])
+        ->and($duplicates['pairs'])->toHaveCount(1)
+        ->and($duplicates['pairs'][0])->toMatchArray(['confidence' => 'likely', 'shared' => ['Same name and email address']])
+        ->and(array_column($duplicates['pairs'][0]['records'], 'id'))->toBe([$first->id, $second->id])
+        ->and($duplicates['pairs'][0]['records'][0])->toMatchArray([
+            'name' => 'Elena Morales',
+            'emails' => ['elena@example.org'],
+            'phones' => ['(503) 555-0142'],
+            'lifetime_giving_cents' => 0,
+            'url' => route('filament.app.resources.people.view', ['record' => $first]),
+        ])
+        ->and(Constituent::query()->count())->toBe(4);
+
+    $this->assertDatabaseCount('duplicate_dismissals', 0);
+});
+
+it('refuses a check or a cue it does not know', function (): void {
+    DonorOsServer::tool(GetDataHealthTool::class, ['check' => 'everything'])->assertHasErrors(['The selected check is invalid.']);
+    DonorOsServer::tool(GetStewardshipCuesTool::class, ['cue' => 'thanked'])->assertHasErrors(['The selected cue is invalid.']);
+});
+
+it('gives each stewardship cue with how many it concerns and what clears it', function (): void {
+    $this->travelTo('2026-12-12 10:00:00');
+    recordGift(Constituent::factory()->create(), 5_000, giftDate: '2026-10-01');
+    recordGift(Constituent::factory()->create(), 5_000, giftDate: '2026-11-01');
+    acknowledge(recordGift(Constituent::factory()->create(), 5_000, giftDate: '2025-06-01'));
+
+    $cues = structured(DonorOsServer::tool(GetStewardshipCuesTool::class))['cues'];
+
+    expect(array_column($cues, 'count', 'cue'))->toBe(['first-time-donors' => 2, 'lapsed-donors' => 1, 'recurring-attention' => 0])
+        ->and($cues[0])->toMatchArray([
+            'label' => 'First-time donors not yet receipted',
+            'sentence' => '2 first-time donors are not yet receipted',
+            'cleared_by' => 'A receipt or a year-end statement that lists the gift takes them off this list. A call or a note does not.',
+            'review_url' => route('filament.app.pages.reports.first-time-donors'),
+        ])
+        ->and($cues[1]['review_url'])->toBe(route('filament.app.pages.reports.lybunt'))
+        ->and($cues[2]['review_url'])->toBe(route('filament.app.pages.reports.recurring-attention'));
+});
+
+it('lists the donors behind a cue with how to reach them and what they gave', function (): void {
+    $this->travelTo('2026-12-12 10:00:00');
+    $october = Constituent::factory()->create(['first_name' => 'Ada', 'last_name' => 'Lovelace', 'do_not_email' => true]);
+    $september = Constituent::factory()->create(['first_name' => 'Grace', 'last_name' => 'Hopper']);
+    EmailAddress::factory()->for($september)->create(['email' => 'grace@example.org', 'is_primary' => true]);
+    recordGift($october, 12_500, giftDate: '2026-10-01');
+    recordGift($september, 5_000, giftDate: '2026-09-01');
+    $lapsed = Constituent::factory()->create();
+    acknowledge(recordGift($lapsed, 30_000, giftDate: '2025-06-01'));
+    $twoPlans = Constituent::factory()->create();
+    RecurringPlan::factory()->failed()->create(['constituent_id' => $twoPlans->id]);
+    RecurringPlan::factory()->pastDue()->create(['constituent_id' => $twoPlans->id]);
+
+    $firstTime = structured(DonorOsServer::tool(GetStewardshipCuesTool::class, ['cue' => 'first-time-donors']));
+    $lapsedDonors = structured(DonorOsServer::tool(GetStewardshipCuesTool::class, ['cue' => 'lapsed-donors']));
+    $recurring = structured(DonorOsServer::tool(GetStewardshipCuesTool::class, ['cue' => 'recurring-attention']));
+
+    expect($firstTime)->toMatchArray(['cue' => 'first-time-donors', 'count' => 2, 'total' => 2, 'currency' => 'USD', 'has_more' => false])
+        ->and(array_column($firstTime['donors'], 'id'))->toBe([$september->id, $october->id])
+        ->and($firstTime['donors'][0])->toMatchArray([
+            'name' => 'Grace Hopper',
+            'email' => 'grace@example.org',
+            'first_gift_on' => '2026-09-01',
+            'gave_last_twelve_months_cents' => 5_000,
+            'gave_last_twelve_months_formatted' => '$50.00',
+            'do_not_email' => false,
+            'url' => route('filament.app.resources.people.view', ['record' => $september]),
+        ])
+        ->and($firstTime['donors'][1]['do_not_email'])->toBeTrue()
+        ->and($lapsedDonors['donors'][0])->toMatchArray(['id' => $lapsed->id, 'gave_last_fiscal_year_cents' => 30_000, 'last_gift_on' => '2025-06-01'])
+        ->and($recurring)->toMatchArray(['count' => 2, 'total' => 1, 'sentence' => '2 recurring gifts failed or are past due'])
+        ->and($recurring['donors'][0])->toMatchArray(['id' => $twoPlans->id, 'recurring_gifts_needing_attention' => 2]);
+});
+
+it('pages a cue\'s donors without repeating or skipping one', function (): void {
+    $this->travelTo('2026-12-12 10:00:00');
+
+    foreach (Constituent::factory()->count(53)->create() as $donor) {
+        recordGift($donor, 5_000, giftDate: '2026-10-01');
+    }
+
+    $first = structured(DonorOsServer::tool(GetStewardshipCuesTool::class, ['cue' => 'first-time-donors']));
+    $second = structured(DonorOsServer::tool(GetStewardshipCuesTool::class, ['cue' => 'first-time-donors', 'page' => 2]));
+    $ids = [...array_column($first['donors'], 'id'), ...array_column($second['donors'], 'id')];
+
+    expect($first)->toMatchArray(['total' => 53, 'page' => 1, 'per_page' => 50, 'has_more' => true, 'next_page' => 2])
+        ->and($first['donors'])->toHaveCount(50)
+        ->and($second['donors'])->toHaveCount(3)
+        ->and(array_unique($ids))->toHaveCount(53);
 });

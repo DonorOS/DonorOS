@@ -10,6 +10,7 @@ use App\Mcp\Prompts\DonorOsPrompt;
 use App\Mcp\Prompts\HelloDonorOsPrompt;
 use App\Mcp\Prompts\LybuntOutreachPlanPrompt;
 use App\Mcp\Prompts\PrepCheckBatchFromNotesPrompt;
+use App\Mcp\Prompts\WeeklyStewardshipReviewPrompt;
 use App\Mcp\Prompts\YearEndStewardshipAuditPrompt;
 use App\Mcp\Resources\BatchResource;
 use App\Mcp\Resources\ConventionsResource;
@@ -21,8 +22,10 @@ use App\Mcp\Tools\CreateDonorTool;
 use App\Mcp\Tools\DonorOsTool;
 use App\Mcp\Tools\FindLapsedDonorsTool;
 use App\Mcp\Tools\GetBatchDetailTool;
+use App\Mcp\Tools\GetDataHealthTool;
 use App\Mcp\Tools\GetDonorProfileTool;
 use App\Mcp\Tools\GetGivingSummaryTool;
+use App\Mcp\Tools\GetStewardshipCuesTool;
 use App\Mcp\Tools\ListBatchesTool;
 use App\Mcp\Tools\ListDonorNotesTool;
 use App\Mcp\Tools\ListFundsAndCampaignsTool;
@@ -110,6 +113,8 @@ final class DonorOsServer extends Server
         ListGiftsTool::class,
         GetGivingSummaryTool::class,
         FindLapsedDonorsTool::class,
+        GetStewardshipCuesTool::class,
+        GetDataHealthTool::class,
         ListFundsAndCampaignsTool::class,
         ListBatchesTool::class,
         GetBatchDetailTool::class,
@@ -140,6 +145,7 @@ final class DonorOsServer extends Server
         BoardGivingSnapshotPrompt::class,
         PrepCheckBatchFromNotesPrompt::class,
         YearEndStewardshipAuditPrompt::class,
+        WeeklyStewardshipReviewPrompt::class,
     ];
 
     protected array $tools = self::TOOLS;

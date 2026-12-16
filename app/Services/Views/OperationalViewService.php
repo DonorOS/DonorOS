@@ -121,17 +121,17 @@ final class OperationalViewService
 
     /**
      * The constituents whose recurring plans those are, each listed once.
-     * `period_cents` is what they gave in the last twelve months.
+     * `period_cents` is what they gave in the last twelve months, and
+     * `troubled_plans_count` how many of their plans need attention.
      *
      * @return Builder<Constituent>
      */
     public function donorsOfTroubledRecurringPlans(): Builder
     {
-        $plans = RecurringPlan::query()
-            ->whereIn('status', [RecurringPlanStatus::Failed, RecurringPlanStatus::PastDue])
-            ->select('constituent_id');
+        $troubled = fn (Builder $plan): Builder => $plan->whereIn('status', [RecurringPlanStatus::Failed, RecurringPlanStatus::PastDue]);
 
-        return $this->withGivingColumns(Constituent::query()->whereIn('constituents.id', $plans), $this->lastTwelveMonths());
+        return $this->withGivingColumns(Constituent::query()->whereHas('recurringPlans', $troubled), $this->lastTwelveMonths())
+            ->withCount(['recurringPlans as troubled_plans_count' => $troubled]);
     }
 
     /**
