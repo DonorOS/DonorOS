@@ -14,6 +14,9 @@ use Carbon\CarbonImmutable;
  */
 final readonly class SubscriptionChanged implements GatewayNotification
 {
+    /**
+     * @param  CarbonImmutable|null  $paymentMethodExpiresOn  Any day of the month the card on file expires in, when the gateway says. Never a card number, or any other detail of a card.
+     */
     public function __construct(
         public string $subscriptionId,
         public ?RecurringPlanStatus $status = null,
@@ -21,5 +24,6 @@ final readonly class SubscriptionChanged implements GatewayNotification
         public ?RecurringFrequency $frequency = null,
         public ?CarbonImmutable $nextChargeOn = null,
         public ?CarbonImmutable $canceledAt = null,
+        public ?CarbonImmutable $paymentMethodExpiresOn = null,
     ) {}
 }

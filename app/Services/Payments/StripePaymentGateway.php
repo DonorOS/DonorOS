@@ -77,6 +77,45 @@ final class StripePaymentGateway implements PaymentGateway
     ];
 
     /**
+     * Why a charge failed, in this driver's words, by the decline code or
+     * error code Stripe gives. A code that is not here is "The payment was
+     * declined". A card reported lost or stolen is said to be declined and
+     * nothing more.
+     */
+    private const array DECLINE_REASONS = [
+        'insufficient_funds' => 'Insufficient funds',
+        'expired_card' => 'The card has expired',
+        'card_declined' => 'The card was declined',
+        'generic_decline' => 'The card was declined',
+        'do_not_honor' => 'The card was declined',
+        'transaction_not_allowed' => 'The card was declined',
+        'card_not_supported' => 'The card was declined',
+        'restricted_card' => 'The card was declined',
+        'lost_card' => 'The card was declined',
+        'stolen_card' => 'The card was declined',
+        'pickup_card' => 'The card was declined',
+        'fraudulent' => 'The card was declined',
+        'card_velocity_exceeded' => 'The card has reached its limit',
+        'withdrawal_count_limit_exceeded' => 'The card has reached its limit',
+        'incorrect_cvc' => 'The card details were not accepted',
+        'invalid_cvc' => 'The card details were not accepted',
+        'incorrect_number' => 'The card details were not accepted',
+        'invalid_number' => 'The card details were not accepted',
+        'invalid_expiry_month' => 'The card details were not accepted',
+        'invalid_expiry_year' => 'The card details were not accepted',
+        'incorrect_zip' => 'The card details were not accepted',
+        'authentication_required' => 'The bank asked the donor to confirm the payment',
+        'payment_intent_authentication_failure' => 'The bank asked the donor to confirm the payment',
+        'processing_error' => 'The bank could not process the payment',
+        'issuer_not_available' => 'The bank could not process the payment',
+        'try_again_later' => 'The bank could not process the payment',
+        'reenter_transaction' => 'The bank could not process the payment',
+        'account_closed' => 'The bank account is closed',
+        'no_account' => 'The bank account could not be found',
+        'debit_not_authorized' => 'The bank refused the debit',
+    ];
+
+    /**
      * @param  int  $feeBasisPoints  Stripe's share of a card payment, in hundredths of a percent.
      * @param  int  $feeFixedCents  Stripe's fixed charge for a card payment.
      */
@@ -403,6 +442,7 @@ final class StripePaymentGateway implements PaymentGateway
             ...(array) (data_get($invoice, 'parent.subscription_details.metadata') ?? data_get($invoice, 'subscription_details.metadata') ?? []),
             ...(array) ($invoice['metadata'] ?? []),
         ];
+        $method = $this->methodOfInvoice($invoice);
 
         return new InstallmentPaid(
             paymentId: (string) ($invoice['id'] ?? ''),
@@ -416,7 +456,7 @@ final class StripePaymentGateway implements PaymentGateway
                 name: $this->text($invoice['customer_name'] ?? null),
             ),
             frequency: $this->frequencyOfLine($line),
-            paymentMethod: $this->methodOfInvoice($invoice),
+            paymentMethod: $method,
             nextChargeOn: is_int($periodEnd) ? $this->at($periodEnd) : null,
             fundId: $this->metadataId(['metadata' => $metadata], 'fund_id'),
             campaignId: $this->metadataId(['metadata' => $metadata], 'campaign_id'),
@@ -425,6 +465,7 @@ final class StripePaymentGateway implements PaymentGateway
                 $invoice['charge'] ?? data_get($invoice, 'payments.data.0.payment.charge'),
             ),
             details: GivingDetails::fromMetadata($metadata),
+            paymentMethodExpiresOn: $method === PaymentMethod::Card ? $this->cardExpiryOf($subscriptionId) : null,
         );
     }
 
@@ -444,6 +485,7 @@ final class StripePaymentGateway implements PaymentGateway
             attemptCount: max(1, (int) ($invoice['attempt_count'] ?? 1)),
             failedAt: $event->occurredAt,
             nextAttemptAt: is_int($nextAttempt) ? $this->at($nextAttempt) : null,
+            reason: $this->declineOf($invoice),
         );
     }
 
@@ -459,9 +501,10 @@ final class StripePaymentGateway implements PaymentGateway
         $status = $event->type === 'customer.subscription.deleted'
             ? RecurringPlanStatus::Canceled
             : $this->planStatus($subscription);
+        $subscriptionId = (string) ($subscription['id'] ?? '');
 
         return new SubscriptionChanged(
-            subscriptionId: (string) ($subscription['id'] ?? ''),
+            subscriptionId: $subscriptionId,
             status: $status,
             amountCents: is_int($unitAmount) ? $unitAmount * max(1, (int) ($item['quantity'] ?? 1)) : null,
             frequency: $interval === null
@@ -471,7 +514,75 @@ final class StripePaymentGateway implements PaymentGateway
             canceledAt: $status === RecurringPlanStatus::Canceled
                 ? (is_int($ended) ? $this->at($ended) : $event->occurredAt)
                 : null,
+            paymentMethodExpiresOn: $status === RecurringPlanStatus::Canceled || $subscriptionId === ''
+                ? null
+                : $this->cardExpiryOf($subscriptionId),
         );
+    }
+
+    /**
+     * The month the card a subscription charges expires in, as that month's
+     * last day. The card is the subscription's default payment method, or
+     * its customer's when the subscription names none.
+     *
+     * No event carries it, so the subscription is read from Stripe. Null
+     * when Stripe cannot show the subscription or it charges no card: the
+     * month is worth having, and nothing is held up for it.
+     */
+    private function cardExpiryOf(string $subscriptionId): ?CarbonImmutable
+    {
+        try {
+            $subscription = $this->ask(fn (StripeClient $stripe): array => $stripe->subscriptions
+                ->retrieve($subscriptionId, ['expand' => ['default_payment_method', 'customer.invoice_settings.default_payment_method']])
+                ->toArray());
+        } catch (GatewayUnavailableException) {
+            return null;
+        }
+
+        $method = data_get($subscription, 'default_payment_method')
+            ?? data_get($subscription, 'customer.invoice_settings.default_payment_method');
+        $month = data_get($method, 'card.exp_month');
+        $year = data_get($method, 'card.exp_year');
+
+        return is_int($month) && is_int($year) && $month >= 1 && $month <= 12 && $year >= 2000 && $year <= 2999
+            ? CarbonImmutable::parse(sprintf('%04d-%02d-01', $year, $month))->endOfMonth()->startOfDay()
+            : null;
+    }
+
+    /**
+     * Why an invoice's payment failed, in this driver's own words for
+     * Stripe's code. Stripe's message is never used: it can describe the
+     * card.
+     *
+     * A failed invoice does not say why, so its payment is read from Stripe.
+     * Null when Stripe cannot show one that failed.
+     *
+     * @param  array<string, mixed>  $invoice
+     */
+    private function declineOf(array $invoice): ?string
+    {
+        $invoiceId = $this->id($invoice['id'] ?? null);
+        $paymentIntent = $invoice['payment_intent'] ?? data_get($invoice, 'payments.data.0.payment.payment_intent');
+
+        try {
+            if (is_string($paymentIntent) && $paymentIntent !== '') {
+                $paymentIntent = $this->ask(fn (StripeClient $stripe): array => $stripe->paymentIntents->retrieve($paymentIntent)->toArray());
+            } elseif (! is_array($paymentIntent) && $invoiceId !== null) {
+                $payments = data_get($this->ask(fn (StripeClient $stripe): array => $stripe->invoicePayments
+                    ->all(['invoice' => $invoiceId, 'limit' => 5, 'expand' => ['data.payment.payment_intent']])
+                    ->toArray()), 'data');
+                $paymentIntent = collect(is_array($payments) ? $payments : [])
+                    ->map(fn (mixed $payment): mixed => data_get($payment, 'payment.payment_intent'))
+                    ->first(fn (mixed $intent): bool => is_array(data_get($intent, 'last_payment_error')));
+            }
+        } catch (GatewayUnavailableException) {
+            return null;
+        }
+
+        $code = $this->text(data_get($paymentIntent, 'last_payment_error.decline_code'))
+            ?? $this->text(data_get($paymentIntent, 'last_payment_error.code'));
+
+        return $code === null ? null : (self::DECLINE_REASONS[$code] ?? 'The payment was declined');
     }
 
     /**

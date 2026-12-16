@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Actions\Gifts\Data\DesignationData;
 use App\Enums\PledgeStatus;
 use App\Filament\Pages\Reports\ActiveDonors;
+use App\Filament\Pages\Reports\ExpiringCards;
 use App\Filament\Pages\Reports\FirstTimeDonors;
 use App\Filament\Pages\Reports\Lybunt;
 use App\Filament\Pages\Reports\MajorDonors;
@@ -42,6 +43,7 @@ it('lists the pinned views with how many records are in each', function () {
     recordGift($major, 150_000, giftDate: '2026-06-01');
     RecurringPlan::factory()->failed()->create();
     RecurringPlan::factory()->pastDue()->create();
+    RecurringPlan::factory()->cardExpires('2026-12-31')->create();
     Pledge::factory()->count(3)->create();
 
     $this->actingAs(User::factory()->create())
@@ -53,6 +55,7 @@ it('lists the pinned views with how many records are in each', function () {
             '>1<', 'First-Time Donors', 'Donors whose first gift came in the last twelve months and is not yet on a receipt.',
             '>1<', 'LYBUNT', 'Donors who gave last fiscal year but not yet this one.',
             '>2<', 'Failed &amp; Past-Due Recurring',
+            '>1<', 'Expiring Cards', 'Active recurring gifts whose card has expired or expires within 60 days.',
             '>2<', 'Unacknowledged Gifts',
             '>3<', 'Open Pledges',
         ], false)
@@ -197,6 +200,46 @@ it('exports the recurring gifts that need attention', function () {
         ->assertFileDownloaded('failed-past-due-recurring-2026-12-12.csv', implode("\n", [
             'Donor,Amount,Currency,Frequency,Status,Reason,Attempts,"Last failed",Email,Phone',
             '"Louis Calloway",25.00,USD,Monthly,Failed,expired_card,4,2026-12-01,,',
+            '',
+        ]));
+});
+
+it('lists the active recurring gifts whose card has expired or is about to, the soonest first', function () {
+    $louis = Constituent::factory()->create(['first_name' => 'Louis', 'last_name' => 'Calloway']);
+    EmailAddress::factory()->create(['constituent_id' => $louis->id, 'email' => 'louis@example.org', 'is_primary' => true]);
+    $soon = RecurringPlan::factory()->cardExpires('2027-01-31')->create([
+        'constituent_id' => $louis->id,
+        'amount_cents' => 2_500,
+        'next_charge_on' => '2027-01-05',
+    ]);
+    $expired = RecurringPlan::factory()->cardExpires('2026-11-30')->create();
+    $later = RecurringPlan::factory()->cardExpires('2029-06-30')->create();
+    $failed = RecurringPlan::factory()->cardExpires('2026-12-31')->failed()->create();
+    $unknown = RecurringPlan::factory()->create();
+
+    openView(ExpiringCards::class)
+        ->assertCanSeeTableRecords([$expired, $soon], inOrder: true)
+        ->assertCanNotSeeTableRecords([$later, $failed, $unknown])
+        ->assertTableColumnFormattedStateSet('amount_cents', '$25.00', record: $soon)
+        ->assertTableColumnFormattedStateSet('payment_method_expires_on', 'Jan 2027', record: $soon)
+        ->assertTableColumnFormattedStateSet('payment_method_expires_on', 'Nov 2026', record: $expired)
+        ->assertTableColumnFormattedStateSet('next_charge_on', 'Jan 5, 2027', record: $soon)
+        ->assertTableColumnStateSet('constituent.primaryEmail.email', 'louis@example.org', record: $soon);
+});
+
+it('exports the recurring gifts whose card is expiring, with the month and nothing else of the card', function () {
+    $louis = Constituent::factory()->create(['first_name' => 'Louis', 'last_name' => 'Calloway']);
+    RecurringPlan::factory()->cardExpires('2027-01-31')->create([
+        'constituent_id' => $louis->id,
+        'amount_cents' => 2_500,
+        'next_charge_on' => '2027-01-05',
+    ]);
+
+    openView(ExpiringCards::class)
+        ->callAction('export')
+        ->assertFileDownloaded('expiring-cards-2026-12-12.csv', implode("\n", [
+            'Donor,Amount,Currency,Frequency,"Card expires","Next charge",Email,Phone',
+            '"Louis Calloway",25.00,USD,Monthly,2027-01,2027-01-05,,',
             '',
         ]));
 });

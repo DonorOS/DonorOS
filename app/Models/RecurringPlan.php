@@ -33,6 +33,7 @@ use Illuminate\Support\Carbon;
  * @property RecurringFrequency $frequency
  * @property RecurringPlanStatus $status
  * @property PaymentMethod $payment_method
+ * @property CarbonImmutable|null $payment_method_expires_on
  * @property string|null $processor
  * @property string|null $processor_subscription_id
  * @property CarbonImmutable $started_on
@@ -61,6 +62,7 @@ use Illuminate\Support\Carbon;
     'frequency',
     'status',
     'payment_method',
+    'payment_method_expires_on',
     'processor',
     'processor_subscription_id',
     'started_on',
@@ -144,6 +146,7 @@ class RecurringPlan extends Model
             'frequency' => RecurringFrequency::class,
             'status' => RecurringPlanStatus::class,
             'payment_method' => PaymentMethod::class,
+            'payment_method_expires_on' => DateOnly::class,
             'started_on' => DateOnly::class,
             'next_charge_on' => DateOnly::class,
             'failure_count' => 'integer',

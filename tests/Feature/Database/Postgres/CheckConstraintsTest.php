@@ -91,6 +91,10 @@ it('refuses a row that breaks a rule of the schema', function (string $constrain
     'a recurring plan for nothing' => ['recurring_plans_amount_positive', fn () => RecurringPlan::factory()->create(['amount_cents' => 0])],
     'a negative failure count' => ['recurring_plans_failure_count_non_negative', fn () => RecurringPlan::factory()->create(['failure_count' => -1])],
     'a plan with a processor and no subscription' => ['recurring_plans_processor_pair', fn () => RecurringPlan::factory()->create(['processor_subscription_id' => null])],
+    'a card\'s expiry on a plan paid another way' => ['recurring_plans_expiry_only_for_card', fn () => RecurringPlan::factory()->create([
+        'payment_method' => PaymentMethod::Ach,
+        'payment_method_expires_on' => '2027-03-31',
+    ])],
     'a draft gift with a posting time' => ['gifts_posted_state', fn () => Gift::factory()->create(['posted_at' => now()])],
     'a gift of zero' => ['gifts_amounts', fn () => Gift::factory()->create(['amount_cents' => 0])],
     'a negative gift' => ['gifts_amounts', fn () => Gift::factory()->create(['amount_cents' => -5_000])],

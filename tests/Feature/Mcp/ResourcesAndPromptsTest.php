@@ -155,6 +155,8 @@ it('reviews the week from the stewardship cues, and logs a contact only once the
             'Call get_stewardship_cues with no arguments',
             'A receipt or a year-end statement that lists the gift does',
             'Never ask for a card or bank account number',
+            'Expiring cards (expiring-cards)',
+            'Never ask for a card number, and never suggest they send one by email or read one out',
             'Call log_donor_note only once I agree, one donor at a time',
             'Never log a contact that has not happened',
             'Nothing is sent, and no task is created',

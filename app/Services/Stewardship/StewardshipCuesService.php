@@ -51,7 +51,8 @@ final class StewardshipCuesService
     /**
      * The donors behind a cue, with `period_cents`, `lifetime_cents`, and
      * `last_gift_on` as the pinned views carry them. A donor with two
-     * recurring gifts that need attention is listed once.
+     * recurring gifts that need attention, or two with a card that is
+     * expiring, is listed once.
      *
      * @return Builder<Constituent>
      */
@@ -61,6 +62,7 @@ final class StewardshipCuesService
             StewardshipCueType::FirstTimeDonors => $this->views->firstTimeDonorsNotReceipted(),
             StewardshipCueType::LapsedDonors => $this->views->lybunt(),
             StewardshipCueType::RecurringAttention => $this->views->donorsOfTroubledRecurringPlans(),
+            StewardshipCueType::ExpiringCards => $this->views->donorsWithExpiringCards(),
         };
     }
 
@@ -70,6 +72,7 @@ final class StewardshipCuesService
             StewardshipCueType::FirstTimeDonors => $this->views->firstTimeDonorsNotReceipted()->count(),
             StewardshipCueType::LapsedDonors => $this->views->lybuntCount(),
             StewardshipCueType::RecurringAttention => $this->views->troubledRecurringPlans()->count(),
+            StewardshipCueType::ExpiringCards => $this->views->plansWithExpiringCards()->count(),
         });
     }
 }

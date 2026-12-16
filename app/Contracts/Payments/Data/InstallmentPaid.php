@@ -19,6 +19,7 @@ final readonly class InstallmentPaid implements GatewayNotification
      * @param  PaymentMethod|null  $paymentMethod  Null when the gateway does not say. The plan's own is then used.
      * @param  list<string>  $references  The gateway's other identifiers for the same charge.
      * @param  GivingDetails|null  $details  What the donor said on a giving page, when the subscription came from one.
+     * @param  CarbonImmutable|null  $paymentMethodExpiresOn  Any day of the month the card on file expires in, when the gateway says. Null leaves what the plan has. Never a card number, or any other detail of a card.
      */
     public function __construct(
         public string $paymentId,
@@ -34,5 +35,6 @@ final readonly class InstallmentPaid implements GatewayNotification
         public ?int $campaignId = null,
         public array $references = [],
         public ?GivingDetails $details = null,
+        public ?CarbonImmutable $paymentMethodExpiresOn = null,
     ) {}
 }

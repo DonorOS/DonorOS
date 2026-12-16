@@ -213,6 +213,13 @@ The name holds up to 32 lowercase letters, digits, and underscores. It is stored
 
 The driver holds everything specific to its provider, and turns the provider's events into the notifications in `App\Contracts\Payments\Data`. It never stores a card or bank account number, and never records a gift itself: the core does that when the driver reports a payment. A webhook whose signature fails throws `App\Exceptions\InvalidWebhookException`, and a gateway that cannot be reached throws `App\Exceptions\GatewayUnavailableException`.
 
+Two things a driver may report, and may leave out:
+
+- **The month a card expires.** `InstallmentPaid` and `SubscriptionChanged` take `paymentMethodExpiresOn`, any day of that month, for a recurring gift paid by card. The core keeps the last day of the month, and lists the gift under Expiring Cards when that day is within 60 days. Leave it null when your gateway does not show the month: the plan keeps what it has. Never work it out from anything but the gateway's answer.
+- **Why a charge failed.** `InstallmentFailed` takes `reason`: a few words of your own for the gateway's code, such as "Insufficient funds". Staff read it beside the gift. Map the codes you know to phrases you wrote, and give one general phrase for the rest. Never pass the gateway's own message, which can name the card, or any part of its payload. The core keeps one line of at most 120 characters, and keeps none that holds eight or more digits.
+
+If either means another request to the gateway, let that request fail quietly: a gift is recorded whether or not the month could be read.
+
 ### The conformance suite
 
 Every gateway passes one suite, `Tests\Fixtures\Payments\GatewayConformance`. It holds a driver to what the core relies on and cannot check for itself:

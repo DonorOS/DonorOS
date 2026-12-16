@@ -7,6 +7,7 @@ namespace App\Actions\Payments;
 use App\Actions\Payments\Data\WebhookOutcome;
 use App\Contracts\Payments\Data\InstallmentFailed;
 use App\Contracts\Payments\Data\SubscriptionChanged;
+use App\Enums\PaymentMethod;
 use App\Enums\RecurringPlanStatus;
 use App\Events\RecurringPlanCanceled;
 use App\Events\RecurringPlanPaymentFailed;
@@ -29,6 +30,16 @@ use Illuminate\Support\Facades\DB;
  */
 final class UpdateRecurringPlanAction
 {
+    /**
+     * The most characters of a driver's reason that are kept.
+     */
+    private const int REASON_LENGTH = 120;
+
+    /**
+     * How many digits make a reason one that is not kept.
+     */
+    private const int REASON_DIGITS = 8;
+
     public function __construct(
         private readonly DomainEventDispatcher $events,
     ) {}
@@ -63,9 +74,7 @@ final class UpdateRecurringPlanAction
                 'status' => $willRetry ? RecurringPlanStatus::PastDue : RecurringPlanStatus::Failed,
                 'failure_count' => $failure->attemptCount,
                 'last_failed_at' => $failure->failedAt,
-                'last_failure_reason' => $failure->nextAttemptAt === null
-                    ? 'No further attempts are scheduled'
-                    : 'Next attempt on '.$failure->nextAttemptAt->format('M j, Y'),
+                'last_failure_reason' => $this->describe($failure),
             ])->save();
 
             $this->events->raise(RecurringPlanPaymentFailed::from($plan, $willRetry));
@@ -114,6 +123,10 @@ final class UpdateRecurringPlanAction
                 $plan->forceFill(['failure_count' => 0, 'last_failed_at' => null, 'last_failure_reason' => null]);
             }
 
+            if ($subscription->paymentMethodExpiresOn !== null && $plan->payment_method === PaymentMethod::Card) {
+                $plan->forceFill(['payment_method_expires_on' => $subscription->paymentMethodExpiresOn->endOfMonth()->toDateString()]);
+            }
+
             if (! $plan->isDirty()) {
                 return WebhookOutcome::skipped('The plan is already up to date.');
             }
@@ -128,6 +141,36 @@ final class UpdateRecurringPlanAction
                 "Updated {$plan->constituent->display_name}'s recurring plan: ".mb_strtolower($status->getLabel()).'.',
             );
         });
+    }
+
+    /**
+     * Why the charge failed, when the driver says, and what the gateway
+     * does next.
+     */
+    private function describe(InstallmentFailed $failure): string
+    {
+        $next = $failure->nextAttemptAt === null
+            ? 'No further attempts are scheduled'
+            : 'Next attempt on '.$failure->nextAttemptAt->format('M j, Y');
+        $reason = $this->reason($failure->reason);
+
+        return $reason === null ? $next : "{$reason}. {$next}";
+    }
+
+    /**
+     * A driver's reason as it is kept: one line, without the full stop a
+     * sentence ends with. A reason that holds enough digits to be an account
+     * number is not kept at all, whatever the driver meant by it.
+     */
+    private function reason(?string $reason): ?string
+    {
+        $reason = rtrim(trim((string) preg_replace('/[\p{C}\s]+/u', ' ', (string) $reason)), '. ');
+
+        if ($reason === '' || preg_match_all('/\d/', $reason) >= self::REASON_DIGITS) {
+            return null;
+        }
+
+        return rtrim(mb_substr($reason, 0, self::REASON_LENGTH));
     }
 
     /**

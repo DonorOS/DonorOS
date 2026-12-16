@@ -11,6 +11,7 @@ use App\Enums\SoftCreditType;
 use App\Filament\Pages\DataHealth;
 use App\Filament\Pages\Duplicates;
 use App\Filament\Pages\Home;
+use App\Filament\Pages\Reports\ExpiringCards;
 use App\Filament\Pages\Reports\FirstTimeDonors;
 use App\Filament\Pages\Reports\Lybunt;
 use App\Filament\Pages\Reports\RecurringAttention;
@@ -205,6 +206,19 @@ it('cues the donors worth a look beside the queue, each with its list and what c
         ], false)
         ->assertSeeHtml('href="'.FirstTimeDonors::getUrl().'"')
         ->assertSeeHtml('href="'.Lybunt::getUrl().'"')
+        ->assertDontSeeHtml('data-cue="recurring-attention"');
+});
+
+it('cues a recurring gift whose card is about to expire, before its charge fails', function () {
+    RecurringPlan::factory()->cardExpires('2027-01-31')->create();
+    RecurringPlan::factory()->cardExpires('2029-06-30')->create();
+
+    openHome()
+        ->assertSeeInOrder([
+            'data-cue="expiring-cards"', '1 recurring gift is paid by a card that has expired or expires within 60 days',
+            'A newer card takes it off this list once the gateway reports it',
+        ], false)
+        ->assertSeeHtml('href="'.ExpiringCards::getUrl().'"')
         ->assertDontSeeHtml('data-cue="recurring-attention"');
 });
 

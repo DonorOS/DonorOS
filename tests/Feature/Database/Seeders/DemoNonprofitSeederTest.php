@@ -92,6 +92,7 @@ it('seeds one example of everything Data Health finds, and donors for every cue'
             'first-time-donors' => 2,
             'lapsed-donors' => 27,
             'recurring-attention' => 4,
+            'expiring-cards' => 2,
         ]);
 });
 

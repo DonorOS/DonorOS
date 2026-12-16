@@ -68,7 +68,7 @@ function invoicePaidBy(FakeStripe $stripe, string $type): FakeStripe
 }
 
 it('starts a recurring plan and posts its first gift when a subscription invoice is paid', function () {
-    $stripe = connectStripe();
+    $stripe = connectStripeWithSubscription();
     defaultFund('General Fund');
     $fund = Fund::factory()->create(['name' => 'Scholarship Fund']);
     $campaign = Campaign::factory()->create();
@@ -115,11 +115,11 @@ it('starts a recurring plan and posts its first gift when a subscription invoice
         ->toBe(['fund_id' => $fund->id, 'campaign_id' => $campaign->id, 'amount_cents' => 2_500])
         ->and($gift->externalReferences()->pluck('external_id')->all())->toBe(['pi_5'])
         ->and(PaymentWebhookEvent::query()->sole()->summary)->toBe('Recorded a $25.00 monthly gift from Ada Lovelace to Scholarship Fund.')
-        ->and($stripe->sent())->toBe([]);
+        ->and($stripe->sent())->toBe(['GET /v1/subscriptions/sub_1']);
 });
 
 it('posts each later invoice as a gift of the same plan', function () {
-    connectStripe();
+    connectStripeWithSubscription();
     $plan = adasPlan();
 
     stripeSends('invoice.paid', StripeEvents::invoice(['id' => 'in_2']), 'evt_2')->assertJson(['status' => 'processed']);
@@ -133,7 +133,7 @@ it('posts each later invoice as a gift of the same plan', function () {
 });
 
 it('posts an invoice once when a second event reports it', function () {
-    connectStripe();
+    connectStripeWithSubscription();
     adasPlan();
 
     stripeSends('invoice.paid', StripeEvents::invoice(), 'evt_1')->assertJson(['status' => 'processed']);
@@ -145,7 +145,7 @@ it('posts an invoice once when a second event reports it', function () {
 });
 
 it('records the amount that was paid, which may differ from the plan', function () {
-    connectStripe();
+    connectStripeWithSubscription();
     $plan = adasPlan();
 
     stripeSends('invoice.paid', StripeEvents::invoice(['amount_paid' => 4_000]))->assertJson(['status' => 'processed']);
@@ -155,7 +155,7 @@ it('records the amount that was paid, which may differ from the plan', function 
 });
 
 it('gives to the default fund, and says so, when the fund of the plan has been archived', function () {
-    connectStripe();
+    connectStripeWithSubscription();
     $default = defaultFund('General Fund');
     $plan = adasPlan([
         'fund_id' => Fund::factory()->archived()->create(['name' => 'Capital Campaign']),
@@ -172,7 +172,7 @@ it('gives to the default fund, and says so, when the fund of the plan has been a
 });
 
 it('clears a failure when the next payment succeeds', function () {
-    connectStripe();
+    connectStripeWithSubscription();
     $plan = adasPlan(['status' => RecurringPlanStatus::PastDue, 'failure_count' => 2, 'last_failed_at' => '2026-12-08 09:00:00', 'last_failure_reason' => 'card_declined']);
 
     expect(plansNeedingStewardship())->toHaveCount(1);
@@ -187,7 +187,7 @@ it('clears a failure when the next payment succeeds', function () {
 });
 
 it('records a late payment for a canceled plan and leaves the plan canceled', function () {
-    connectStripe();
+    connectStripeWithSubscription();
     $plan = adasPlan(['status' => RecurringPlanStatus::Canceled, 'canceled_at' => '2026-12-01 09:00:00', 'next_charge_on' => null]);
 
     stripeSends('invoice.paid', StripeEvents::invoice())->assertJson(['status' => 'processed']);
@@ -197,7 +197,7 @@ it('records a late payment for a canceled plan and leaves the plan canceled', fu
 });
 
 it('understands a subscription invoice in the shape earlier API versions send', function () {
-    connectStripe();
+    connectStripeWithSubscription();
     defaultFund();
 
     stripeSends('invoice.paid', StripeEvents::invoice([
@@ -222,7 +222,7 @@ it('understands a subscription invoice in the shape earlier API versions send', 
 });
 
 it('reads how often a plan recurs from the period the invoice covers', function (int $days, RecurringFrequency $expected) {
-    connectStripe();
+    connectStripeWithSubscription();
     defaultFund();
 
     stripeSends('invoice.paid', StripeEvents::invoice([
@@ -254,7 +254,8 @@ it('asks Stripe nothing about a subscription charge that could only be made by b
 });
 
 it('records a subscription charge by the method it was paid with, whatever else the invoice allowed', function (?array $allowed, string $used, PaymentMethod $expected) {
-    $stripe = invoicePaidBy(connectStripe(), $used);
+    $stripe = invoicePaidBy(connectStripeWithSubscription(), $used);
+    $forTheCard = ['method' => 'GET', 'path' => '/v1/subscriptions/sub_1', 'params' => ['expand' => ['default_payment_method', 'customer.invoice_settings.default_payment_method']]];
     defaultFund();
 
     stripeSends('invoice.paid', StripeEvents::invoice(['payment_settings' => ['payment_method_types' => $allowed]]))
@@ -265,6 +266,7 @@ it('records a subscription charge by the method it was paid with, whatever else 
         ->and($stripe->requests)->toBe([
             ['method' => 'GET', 'path' => '/v1/invoice_payments', 'params' => ['invoice' => 'in_1', 'status' => 'paid', 'limit' => 1]],
             ['method' => 'GET', 'path' => '/v1/payment_intents/pi_1', 'params' => ['expand' => ['latest_charge']]],
+            ...($expected === PaymentMethod::Card ? [$forTheCard] : []),
         ]);
 })->with([
     'a card, where a bank account was allowed too' => [['card', 'us_bank_account'], 'card', PaymentMethod::Card],
@@ -273,7 +275,7 @@ it('records a subscription charge by the method it was paid with, whatever else 
 ]);
 
 it('follows a donor who moves a plan from a card to a bank account', function () {
-    invoicePaidBy(connectStripe(), 'us_bank_account');
+    invoicePaidBy(connectStripeWithSubscription(), 'us_bank_account');
     $plan = adasPlan(['payment_method' => PaymentMethod::Card]);
 
     stripeSends('invoice.paid', StripeEvents::invoice(['payment_settings' => ['payment_method_types' => ['card', 'us_bank_account']]]))
@@ -324,7 +326,7 @@ it('keeps to the method of the plan when Stripe has no charge to show for an inv
 ]);
 
 it('records nothing for an invoice that is not a paid subscription charge', function (array $invoice, string $reason) {
-    connectStripe();
+    connectStripeWithSubscription();
     defaultFund();
 
     stripeSends('invoice.paid', StripeEvents::invoice($invoice))
@@ -339,7 +341,7 @@ it('records nothing for an invoice that is not a paid subscription charge', func
 ]);
 
 it('marks the plan past due, and puts it in the stewardship queue, while Stripe will try the payment again', function () {
-    connectStripe();
+    connectStripeWithSubscription()->respondWithList('GET /v1/invoice_payments');
     $plan = adasPlan();
 
     expect(plansNeedingStewardship())->toBe([]);
@@ -364,7 +366,7 @@ it('marks the plan past due, and puts it in the stewardship queue, while Stripe 
 });
 
 it('marks the plan failed once Stripe has given up', function () {
-    connectStripe();
+    connectStripeWithSubscription()->respondWithList('GET /v1/invoice_payments');
     $plan = adasPlan(['status' => RecurringPlanStatus::PastDue, 'failure_count' => 3]);
 
     stripeSends('invoice.payment_failed', StripeEvents::invoice(['status' => 'open', 'amount_paid' => 0, 'attempt_count' => 4, 'next_payment_attempt' => null]))
@@ -377,7 +379,7 @@ it('marks the plan failed once Stripe has given up', function () {
 });
 
 it('leaves a failure that arrives after its charge was paid', function () {
-    connectStripe();
+    connectStripeWithSubscription()->respondWithList('GET /v1/invoice_payments');
     $plan = adasPlan();
 
     stripeSends('invoice.paid', StripeEvents::invoice(), 'evt_2')->assertJson(['status' => 'processed']);
@@ -392,7 +394,7 @@ it('leaves a failure that arrives after its charge was paid', function () {
 });
 
 it('leaves a failed payment that has no plan to mark', function (Closure $arrange, array $invoice, string $reason) {
-    connectStripe();
+    connectStripeWithSubscription()->respondWithList('GET /v1/invoice_payments');
     $arrange();
 
     stripeSends('invoice.payment_failed', StripeEvents::invoice(['status' => 'open', 'amount_paid' => 0, ...$invoice]))
@@ -411,7 +413,7 @@ it('leaves a failed payment that has no plan to mark', function (Closure $arrang
 ]);
 
 it('follows a subscription that changes', function (array $subscription, array $expected) {
-    connectStripe();
+    connectStripeWithSubscription();
     $plan = adasPlan();
 
     stripeSends('customer.subscription.updated', StripeEvents::subscription($subscription))
@@ -438,7 +440,7 @@ it('follows a subscription that changes', function (array $subscription, array $
 ]);
 
 it('moves the next charge date with the subscription', function () {
-    connectStripe();
+    connectStripeWithSubscription();
     $plan = adasPlan();
 
     stripeSends('customer.subscription.updated', StripeEvents::subscription())->assertJson(['status' => 'processed']);
@@ -447,7 +449,7 @@ it('moves the next charge date with the subscription', function () {
 });
 
 it('keeps a stopped plan stopped while Stripe still reports it past due', function () {
-    connectStripe();
+    connectStripeWithSubscription();
     $plan = adasPlan(['status' => RecurringPlanStatus::Failed, 'failure_count' => 4, 'next_charge_on' => '2027-01-10']);
 
     stripeSends('customer.subscription.updated', StripeEvents::subscription(['status' => 'past_due']))
@@ -458,7 +460,7 @@ it('keeps a stopped plan stopped while Stripe still reports it past due', functi
 });
 
 it('does not reopen a canceled plan when an earlier event arrives late', function () {
-    connectStripe();
+    connectStripeWithSubscription();
     $plan = adasPlan(['status' => RecurringPlanStatus::Canceled, 'canceled_at' => '2026-12-09 15:00:00', 'next_charge_on' => null]);
 
     stripeSends('customer.subscription.updated', StripeEvents::subscription())
@@ -470,7 +472,7 @@ it('does not reopen a canceled plan when an earlier event arrives late', functio
 });
 
 it('resumes a paused plan', function () {
-    connectStripe();
+    connectStripeWithSubscription();
     $plan = adasPlan(['status' => RecurringPlanStatus::Paused]);
 
     stripeSends('customer.subscription.resumed', StripeEvents::subscription())->assertJson(['status' => 'processed']);
@@ -480,7 +482,7 @@ it('resumes a paused plan', function () {
 });
 
 it('cancels the plan when the subscription ends', function () {
-    connectStripe();
+    connectStripeWithSubscription();
     $plan = adasPlan(['status' => RecurringPlanStatus::PastDue, 'failure_count' => 2]);
 
     stripeSends('customer.subscription.deleted', StripeEvents::subscription([
@@ -497,7 +499,7 @@ it('cancels the plan when the subscription ends', function () {
 });
 
 it('leaves a subscription it has no plan for until its first payment', function () {
-    connectStripe();
+    connectStripeWithSubscription();
 
     stripeSends('customer.subscription.updated', StripeEvents::subscription())
         ->assertExactJson(['received' => true, 'status' => 'skipped', 'duplicate' => false]);

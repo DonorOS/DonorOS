@@ -135,6 +135,8 @@ Settings then shows whether Stripe is connected in test or live mode, the endpoi
 
 If donors may add the processing fee to a gift, set `STRIPE_FEE_BASIS_POINTS` and `STRIPE_FEE_FIXED_CENTS` to your Stripe rate. The defaults, 290 and 30, are 2.9% and 30 cents.
 
+For a recurring gift, DonorOS also asks Stripe which month the donor's card expires, and why a charge failed. It keeps the month and a short reason, and nothing else of the card. A recurring gift that was already running when you upgraded gains its month with its next charge, and can be listed under Expiring Cards from then.
+
 ### More than one gateway
 
 An extension can add another gateway. `DONOROS_PAYMENT_GATEWAY` names the one the giving pages hand a donor to, and is `stripe` unless you set it.

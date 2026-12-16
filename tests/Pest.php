@@ -242,6 +242,18 @@ function connectStripe(string $secret = 'sk_test_donoros', ?string $webhookSecre
 }
 
 /**
+ * Connect Stripe with subscription sub_1 on file. The driver reads the
+ * subscription for the card it charges, when a card charge of it is paid and
+ * when it changes.
+ *
+ * @param  array<string, mixed>  $subscription  Fields of the subscription, such as its `default_payment_method`.
+ */
+function connectStripeWithSubscription(array $subscription = []): FakeStripe
+{
+    return connectStripe()->respond('GET /v1/subscriptions/sub_1', StripeEvents::subscription($subscription));
+}
+
+/**
  * Choose Northwind Pay, a gateway from outside the core, as the one in use,
  * as an installation does with DONOROS_PAYMENT_GATEWAY.
  */

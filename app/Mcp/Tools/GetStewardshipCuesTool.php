@@ -28,7 +28,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 #[Name('get_stewardship_cues')]
 #[Title('Get stewardship cues')]
 #[Description(<<<'TEXT'
-    The donors worth getting in touch with now: first-time donors from the last twelve months not yet receipted, donors who gave last fiscal year and not yet this one, and recurring gifts that failed or are past due. With no cue, each cue with how many it concerns and what takes a donor off it. With a cue, a page of its donors with their contact details, what they have asked not to receive, and what they gave. A cue is a live count: nothing is stored, and no task is created. A first-time donor leaves their cue when a person issues a receipt that lists the gift, not when they are called.
+    The donors worth getting in touch with now: first-time donors from the last twelve months not yet receipted, donors who gave last fiscal year and not yet this one, recurring gifts that failed or are past due, and active recurring gifts whose card has expired or expires within 60 days. With no cue, each cue with how many it concerns and what takes a donor off it. With a cue, a page of its donors with their contact details, what they have asked not to receive, and what they gave. A cue is a live count: nothing is stored, and no task is created. A first-time donor leaves their cue when a person issues a receipt that lists the gift, not when they are called.
     TEXT)]
 #[IsReadOnly]
 #[IsIdempotent]
@@ -91,6 +91,7 @@ final class GetStewardshipCuesTool extends DonorOsTool
                 ...match ($cue->type) {
                     StewardshipCueType::FirstTimeDonors => ['first_gift_on' => substr((string) $donor->getAttribute('first_gift_on'), 0, 10)],
                     StewardshipCueType::RecurringAttention => ['recurring_gifts_needing_attention' => (int) $donor->getAttribute('troubled_plans_count')],
+                    StewardshipCueType::ExpiringCards => ['recurring_gifts_with_an_expiring_card' => (int) $donor->getAttribute('expiring_cards_count')],
                     StewardshipCueType::LapsedDonors => [],
                 },
             ])->all(),
@@ -113,6 +114,7 @@ final class GetStewardshipCuesTool extends DonorOsTool
                 StewardshipCueType::FirstTimeDonors => 'filament.app.pages.reports.first-time-donors',
                 StewardshipCueType::LapsedDonors => 'filament.app.pages.reports.lybunt',
                 StewardshipCueType::RecurringAttention => 'filament.app.pages.reports.recurring-attention',
+                StewardshipCueType::ExpiringCards => 'filament.app.pages.reports.expiring-cards',
             }),
         ];
     }

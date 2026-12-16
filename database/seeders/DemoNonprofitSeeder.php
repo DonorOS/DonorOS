@@ -772,7 +772,8 @@ class DemoNonprofitSeeder extends Seeder
 
     /**
      * Twenty-one monthly card donors. Most plans are active. A few are past
-     * due, failed, canceled, or paused, with the gifts to match.
+     * due, failed, canceled, or paused, with the gifts to match. Two of the
+     * active plans are paid by a card that needs a word with the donor.
      */
     private function seedMonthlyGiving(): void
     {
@@ -810,7 +811,7 @@ class DemoNonprofitSeeder extends Seeder
                 continue;
             }
 
-            $plan = $this->at($this->moment($start), function () use ($n, $donor, $fund, $amountCents, $start): RecurringPlan {
+            $plan = $this->at($this->moment($start), function () use ($n, $status, $donor, $fund, $amountCents, $start): RecurringPlan {
                 // One donor has promised three years of monthly gifts.
                 $pledge = $n === 3 ? Pledge::create([
                     'constituent_id' => $donor->id,
@@ -831,6 +832,7 @@ class DemoNonprofitSeeder extends Seeder
                     'amount_cents' => $amountCents,
                     'frequency' => RecurringFrequency::Monthly,
                     'payment_method' => PaymentMethod::Card,
+                    'payment_method_expires_on' => $this->cardExpiry($n, $status),
                     'processor' => 'stripe',
                     'processor_subscription_id' => sprintf('sub_demo_%04d', $n + 1),
                     'started_on' => $start->format('Y-m-d'),
@@ -858,13 +860,13 @@ class DemoNonprofitSeeder extends Seeder
                     'next_charge_on' => $this->today->addDays(2)->format('Y-m-d'),
                     'failure_count' => 1,
                     'last_failed_at' => $lastAttempt->setTime(6, 0),
-                    'last_failure_reason' => 'card_declined',
+                    'last_failure_reason' => 'The card was declined. Next attempt on '.$this->today->addDays(2)->format('M j, Y'),
                 ],
                 RecurringPlanStatus::Failed => [
                     'status' => $status,
                     'failure_count' => 4,
                     'last_failed_at' => $lastAttempt->setTime(6, 0),
-                    'last_failure_reason' => 'expired_card',
+                    'last_failure_reason' => 'The card has expired. No further attempts are scheduled',
                 ],
                 RecurringPlanStatus::Canceled => ['status' => $status, 'canceled_at' => $lastPaid->addDays(12)->setTime(15, 30)],
                 RecurringPlanStatus::Paused => ['status' => $status],
@@ -874,6 +876,25 @@ class DemoNonprofitSeeder extends Seeder
                 $this->troubledPlans[] = [$plan, $donor];
             }
         }
+    }
+
+    /**
+     * The last day of the month a monthly donor's card expires in. Of the
+     * active plans, one has a card that expired last month and one a card
+     * that expires this month. A plan that stopped has a card that expired
+     * before its charges began to fail. Every other card has a year or more
+     * left.
+     */
+    private function cardExpiry(int $n, RecurringPlanStatus $status): string
+    {
+        $month = match (true) {
+            $status === RecurringPlanStatus::Failed => $this->today->subMonthsNoOverflow(4),
+            $n === 2 => $this->today->subMonthNoOverflow(),
+            $n === 7 => $this->today,
+            default => $this->today->addMonthsNoOverflow(14 + $n * 3),
+        };
+
+        return $month->endOfMonth()->format('Y-m-d');
     }
 
     /**

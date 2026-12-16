@@ -7,6 +7,7 @@ namespace App\Filament\Pages;
 use App\Enums\Ability;
 use App\Filament\Concerns\RequiresAbility;
 use App\Filament\Pages\Reports\ActiveDonors;
+use App\Filament\Pages\Reports\ExpiringCards;
 use App\Filament\Pages\Reports\FirstTimeDonors;
 use App\Filament\Pages\Reports\Lybunt;
 use App\Filament\Pages\Reports\MajorDonors;
@@ -37,6 +38,7 @@ final class ViewsAndReports extends Page
         FirstTimeDonors::class,
         Lybunt::class,
         RecurringAttention::class,
+        ExpiringCards::class,
         UnacknowledgedGifts::class,
         OpenPledges::class,
     ];

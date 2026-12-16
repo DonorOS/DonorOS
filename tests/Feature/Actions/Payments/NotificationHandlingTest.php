@@ -177,6 +177,56 @@ describe('a subscription charge that was paid', function () {
     });
 });
 
+describe('the card a subscription charges', function () {
+    it('is kept by the month it expires, as that month\'s last day', function () {
+        northwindSends(FakeGateway::INSTALLMENT_PAID, NorthwindEvents::installment(['card_expires' => '2027-03']));
+
+        expect(northwindPlan()->payment_method_expires_on->toDateString())->toBe('2027-03-31');
+    });
+
+    it('follows the latest month a paid charge reports, and stays as it is when a charge reports none', function () {
+        northwindSends(FakeGateway::INSTALLMENT_PAID, NorthwindEvents::installment(['card_expires' => '2027-03']));
+        northwindSends(FakeGateway::INSTALLMENT_PAID, NorthwindEvents::installment(['payment_id' => 'nwi_2']), 'nwe_2');
+
+        expect(northwindPlan()->payment_method_expires_on->toDateString())->toBe('2027-03-31');
+
+        northwindSends(FakeGateway::INSTALLMENT_PAID, NorthwindEvents::installment(['payment_id' => 'nwi_3', 'card_expires' => '2028-02']), 'nwe_3');
+
+        expect(northwindPlan()->payment_method_expires_on->toDateString())->toBe('2028-02-29');
+    });
+
+    it('follows a subscription that changes to a newer card', function () {
+        northwindSends(FakeGateway::INSTALLMENT_PAID, NorthwindEvents::installment(['card_expires' => '2027-03']));
+
+        northwindSends(FakeGateway::SUBSCRIPTION_CHANGED, NorthwindEvents::subscription(['card_expires' => '2029-11']), 'nwe_2')
+            ->assertJson(['status' => 'processed']);
+
+        expect(northwindPlan()->payment_method_expires_on->toDateString())->toBe('2029-11-30');
+    });
+
+    it('has no expiry once a charge is paid another way', function () {
+        northwindSends(FakeGateway::INSTALLMENT_PAID, NorthwindEvents::installment(['card_expires' => '2027-03']));
+
+        northwindSends(FakeGateway::INSTALLMENT_PAID, NorthwindEvents::installment(['payment_id' => 'nwi_2', 'method' => 'ach']), 'nwe_2');
+
+        expect(northwindPlan()->only(['payment_method', 'payment_method_expires_on']))->toBe([
+            'payment_method' => PaymentMethod::Ach,
+            'payment_method_expires_on' => null,
+        ]);
+    });
+
+    it('is given no expiry while the plan is not paid by card', function () {
+        northwindSends(FakeGateway::INSTALLMENT_PAID, NorthwindEvents::installment(['method' => 'ach', 'card_expires' => '2027-03']));
+        northwindSends(FakeGateway::SUBSCRIPTION_CHANGED, NorthwindEvents::subscription(['amount_cents' => 4_500, 'card_expires' => '2029-11']), 'nwe_2')
+            ->assertJson(['status' => 'processed']);
+
+        expect(northwindPlan()->only(['amount_cents', 'payment_method_expires_on']))->toBe([
+            'amount_cents' => 4_500,
+            'payment_method_expires_on' => null,
+        ]);
+    });
+});
+
 describe('a subscription charge that failed', function () {
     beforeEach(function () {
         northwindSends(FakeGateway::INSTALLMENT_PAID, NorthwindEvents::installment());
@@ -209,6 +259,31 @@ describe('a subscription charge that failed', function () {
             'No further attempts are scheduled',
             'A payment from Grace Hopper failed for the last time. The plan has stopped.',
         ],
+    ]);
+
+    it('keeps why the charge failed, as the driver put it, before what happens next', function (string $given, string $kept) {
+        northwindSends(FakeGateway::INSTALLMENT_FAILED, NorthwindEvents::failedInstallment(['reason' => $given]), 'nwe_2')
+            ->assertJson(['status' => 'processed']);
+
+        expect(northwindPlan()->last_failure_reason)->toBe($kept);
+    })->with([
+        'a few words' => ['Insufficient funds', 'Insufficient funds. Next attempt on Jan 13, 2027'],
+        'a sentence over several lines' => ["The card\r\n  has\texpired. ", 'The card has expired. Next attempt on Jan 13, 2027'],
+        'more than a line holds' => [str_repeat('Declined by the bank ', 8), rtrim(mb_substr(str_repeat('Declined by the bank ', 8), 0, 120)).'. Next attempt on Jan 13, 2027'],
+        'characters that are not text' => ["Declined\u{0000}\u{0007} by\u{200B} the bank", 'Declined by the bank. Next attempt on Jan 13, 2027'],
+    ]);
+
+    it('keeps no reason that could hold an account number, or that says nothing', function (string $given) {
+        northwindSends(FakeGateway::INSTALLMENT_FAILED, NorthwindEvents::failedInstallment(['reason' => $given]), 'nwe_2')
+            ->assertJson(['status' => 'processed']);
+
+        expect(northwindPlan()->last_failure_reason)->toBe('Next attempt on Jan 13, 2027');
+    })->with([
+        'a card number' => ['The card 4242 4242 4242 4242 was declined'],
+        'a bank account number' => ['Account 000123456789 is closed'],
+        'eight digits, however they are spaced' => ['Declined: 12-34 56/78'],
+        'nothing but space' => ["  \n "],
+        'nothing but a full stop' => ['.'],
     ]);
 
     it('is cleared when the same charge is paid on a later attempt', function () {

@@ -323,7 +323,7 @@ dataset('core actions', [
         ]]];
     }],
     'a recurring payment that fails' => [function (Closure $listen): array {
-        connectStripe();
+        connectStripe()->respondWithList('GET /v1/invoice_payments');
         $plan = RecurringPlan::factory()->create(['processor_subscription_id' => 'sub_1', 'amount_cents' => 2_500]);
         $listen();
 
@@ -441,7 +441,7 @@ it('raises nothing for a batch that fails part of the way through', function () 
 });
 
 it('starts a recurring plan with its donor, its first gift, and the plan', function () {
-    connectStripe();
+    connectStripeWithSubscription();
     defaultFund();
     $seen = domainEvents();
 
@@ -472,7 +472,7 @@ it('starts a recurring plan with its donor, its first gift, and the plan', funct
 });
 
 it('raises nothing for a gateway event that a rule refuses', function () {
-    connectStripe();
+    connectStripeWithSubscription();
     $seen = domainEvents();
 
     stripeSends('invoice.paid', StripeEvents::invoice(['billing_reason' => 'subscription_create']))

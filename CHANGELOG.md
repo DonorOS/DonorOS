@@ -11,7 +11,9 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 - A review of possible duplicates: two records that share a name with an email address, a phone number, or a street address, or a similar name in one postal code, shown side by side with what they share. A person merges the pair into the record they choose to keep, or sets it aside as two different records. Nothing is merged on its own.
 - Data Health, reached from People & Households: six checks of the records on file, each with a count, the list behind it, and a CSV export. They are likely duplicates, this year's donors whom a receipt could reach neither by email nor by mail, constituents marked deceased with a recurring gift, a pledge, or a task still open, constituents with no way to be reached, people with half a name, and records nothing has happened with for three years.
 - A First-Time Donors view under Views & Reports: donors whose first gift came in the last twelve months and is not yet on a receipt, whoever has waited longest first.
-- Worth a look, on Home beside the stewardship queue: first-time donors from the last twelve months not yet receipted, donors who gave last fiscal year and not yet this year, and recurring gifts that failed or are past due. Each is a live count that opens its pinned view and says what takes a donor off it. None creates a task.
+- Worth a look, on Home beside the stewardship queue: first-time donors from the last twelve months not yet receipted, donors who gave last fiscal year and not yet this year, recurring gifts that failed or are past due, and recurring gifts paid by a card that is expiring. Each is a live count that opens its pinned view and says what takes a donor off it. None creates a task.
+- An Expiring Cards view under Views & Reports: active recurring gifts paid by a card that has expired or expires within 60 days, the soonest first, so that a donor can be asked for a new card before a charge fails. DonorOS keeps the month a card expires, as the gateway reports it, and nothing else of the card.
+- Why a recurring charge failed, in a few plain words beside when the gateway will try again, such as "Insufficient funds" or "The card has expired". The gateway's own message is never kept.
 - Data health on Home, for anyone who may view constituents: what each check found, with a way into its list.
 - Two read tools for an AI connection: `get_stewardship_cues`, for the cues and the donors behind each, and `get_data_health`, for what each check found and its records, with likely duplicates as pairs. Neither changes a record.
 - A `weekly-stewardship-review` prompt, which walks the cues and drafts a message for each group. Where the connection may draft, it logs a note with `log_donor_note` only once you say a contact happened and have seen the note.
@@ -32,6 +34,7 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 
 - Settings lists every connected payment gateway, the one the giving pages use first, each with its own webhook endpoint and connection test. The webhook activity names the gateway an event came from once more than one is involved. An organization that moves to another gateway still receives the recurring gifts that began on the one it left.
 - A conformance suite that every payment gateway passes, for the author of a driver: a webhook is verified before it is read, an amount is an integer number of cents, an event is recorded once, and no secret is shown. [Building an extension](docs/building-extensions.md) describes it.
+- For the author of a driver: `InstallmentPaid` and `SubscriptionChanged` take an optional `paymentMethodExpiresOn`, the month a recurring gift's card expires, and `InstallmentFailed` an optional `reason`. A driver that gives neither works as before.
 
 ### Changed
 
@@ -41,6 +44,8 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 - Settings, under Extensions, states the version of DonorOS that is running.
 - The sample data of the demo nonprofit holds an example of everything Data Health finds: two pairs of likely duplicates, a couple who share an email address and are not a pair, a person with half a name, one with no way to be reached, and a monthly donor marked deceased whose gift still runs. No two of its records share a phone number by chance.
 - After an upgrade, the worker compares the constituents already on file for duplicates, once, in short jobs. Data Health says so until it has finished.
+- A recurring gift paid through Stripe gains the month its card expires with its next charge, or with the next change to its subscription. Until then it is not listed under Expiring Cards.
+- The sample data of the demo nonprofit gives every monthly gift a card with a month it expires: one that expired last month and one that expires this month, on gifts that are still being paid.
 - The `year-end-stewardship-audit` prompt also reads the data health checks, for the donors a receipt cannot reach and the pairs that would each be sent a statement.
 
 ### Fixed

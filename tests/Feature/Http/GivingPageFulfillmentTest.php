@@ -65,7 +65,7 @@ function givingInvoice(array $metadata, array $fields = []): array
 }
 
 beforeEach(function () {
-    connectStripe();
+    connectStripeWithSubscription();
     $this->general = defaultFund('General Fund');
 });
 

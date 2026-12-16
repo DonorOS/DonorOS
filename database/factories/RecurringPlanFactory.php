@@ -9,6 +9,7 @@ use App\Enums\RecurringFrequency;
 use App\Enums\RecurringPlanStatus;
 use App\Models\Constituent;
 use App\Models\RecurringPlan;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -61,6 +62,17 @@ class RecurringPlanFactory extends Factory
             'last_failed_at' => now(),
             'last_failure_reason' => 'expired_card',
             'next_charge_on' => null,
+        ]);
+    }
+
+    /**
+     * Paid by a card that expires in the month of the given day.
+     */
+    public function cardExpires(string $on): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'payment_method' => PaymentMethod::Card,
+            'payment_method_expires_on' => CarbonImmutable::parse($on)->endOfMonth()->format('Y-m-d'),
         ]);
     }
 

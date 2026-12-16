@@ -390,7 +390,7 @@ it('gives each stewardship cue with how many it concerns and what clears it', fu
 
     $cues = structured(DonorOsServer::tool(GetStewardshipCuesTool::class))['cues'];
 
-    expect(array_column($cues, 'count', 'cue'))->toBe(['first-time-donors' => 2, 'lapsed-donors' => 1, 'recurring-attention' => 0])
+    expect(array_column($cues, 'count', 'cue'))->toBe(['first-time-donors' => 2, 'lapsed-donors' => 1, 'recurring-attention' => 0, 'expiring-cards' => 0])
         ->and($cues[0])->toMatchArray([
             'label' => 'First-time donors not yet receipted',
             'sentence' => '2 first-time donors from the last twelve months are not yet receipted',
@@ -398,7 +398,8 @@ it('gives each stewardship cue with how many it concerns and what clears it', fu
             'review_url' => route('filament.app.pages.reports.first-time-donors'),
         ])
         ->and($cues[1]['review_url'])->toBe(route('filament.app.pages.reports.lybunt'))
-        ->and($cues[2]['review_url'])->toBe(route('filament.app.pages.reports.recurring-attention'));
+        ->and($cues[2]['review_url'])->toBe(route('filament.app.pages.reports.recurring-attention'))
+        ->and($cues[3]['review_url'])->toBe(route('filament.app.pages.reports.expiring-cards'));
 });
 
 it('lists the donors behind a cue with how to reach them and what they gave', function (): void {
@@ -433,6 +434,25 @@ it('lists the donors behind a cue with how to reach them and what they gave', fu
         ->and($lapsedDonors['donors'][0])->toMatchArray(['id' => $lapsed->id, 'gave_last_fiscal_year_cents' => 30_000, 'last_gift_on' => '2025-06-01'])
         ->and($recurring)->toMatchArray(['count' => 2, 'total' => 1, 'sentence' => '2 recurring gifts failed or are past due'])
         ->and($recurring['donors'][0])->toMatchArray(['id' => $twoPlans->id, 'recurring_gifts_needing_attention' => 2]);
+});
+
+it('lists the donors whose recurring gifts are paid by an expiring card, and nothing of the card', function (): void {
+    $this->travelTo('2026-12-12 10:00:00');
+    $twoCards = Constituent::factory()->create(['first_name' => 'Louis', 'last_name' => 'Calloway']);
+    RecurringPlan::factory()->cardExpires('2026-12-31')->create(['constituent_id' => $twoCards->id]);
+    RecurringPlan::factory()->cardExpires('2027-01-31')->create(['constituent_id' => $twoCards->id]);
+    RecurringPlan::factory()->cardExpires('2029-06-30')->create();
+
+    $expiring = structured(DonorOsServer::tool(GetStewardshipCuesTool::class, ['cue' => 'expiring-cards']));
+
+    expect($expiring)->toMatchArray([
+        'count' => 2,
+        'total' => 1,
+        'sentence' => '2 recurring gifts are paid by cards that have expired or expire within 60 days',
+        'review_url' => route('filament.app.pages.reports.expiring-cards'),
+    ])
+        ->and($expiring['donors'][0])->toMatchArray(['id' => $twoCards->id, 'name' => 'Louis Calloway', 'recurring_gifts_with_an_expiring_card' => 2])
+        ->and(json_encode($expiring))->not->toContain('2026-12-31')->not->toContain('expires_on');
 });
 
 it('pages a cue\'s donors without repeating or skipping one', function (): void {

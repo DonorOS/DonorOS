@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services\Views;
 
+use App\Enums\PaymentMethod;
 use App\Enums\PledgeStatus;
 use App\Enums\RecurringPlanStatus;
+use App\Enums\StewardshipCueType;
 use App\Models\Constituent;
 use App\Models\Gift;
 use App\Models\Pledge;
@@ -15,6 +17,7 @@ use App\Services\Giving\LybuntService;
 use App\Services\Organization\OrganizationSettingsService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 
 /**
  * The queries behind the pinned operational views. Each returns a query, so
@@ -135,6 +138,35 @@ final class OperationalViewService
     }
 
     /**
+     * Active recurring plans paid by a card that has expired, or expires
+     * within `StewardshipCueType::CARD_EXPIRY_DAYS` days, as the gateway
+     * last reported it. A plan whose charge has failed is in
+     * `troubledRecurringPlans()`, not here.
+     *
+     * @return Builder<RecurringPlan>
+     */
+    public function plansWithExpiringCards(): Builder
+    {
+        return $this->withExpiringCard(RecurringPlan::query())
+            ->with(['constituent.primaryEmail', 'constituent.primaryPhone', 'fund']);
+    }
+
+    /**
+     * The constituents whose recurring plans those are, each listed once.
+     * `period_cents` is what they gave in the last twelve months, and
+     * `expiring_cards_count` how many of their plans have such a card.
+     *
+     * @return Builder<Constituent>
+     */
+    public function donorsWithExpiringCards(): Builder
+    {
+        $expiring = fn (Builder $plan): Builder => $this->withExpiringCard($plan);
+
+        return $this->withGivingColumns(Constituent::query()->whereHas('recurringPlans', $expiring), $this->lastTwelveMonths())
+            ->withCount(['recurringPlans as expiring_cards_count' => $expiring]);
+    }
+
+    /**
      * Gifts that stand and have no receipt in force.
      *
      * @return Builder<Gift>
@@ -211,5 +243,22 @@ final class OperationalViewService
             ->withGiving('lifetime_cents', Period::allTime(), $currency)
             ->withLastGiftOn()
             ->with(['primaryEmail', 'primaryPhone']);
+    }
+
+    /**
+     * Keep the plans that are charging a card which has expired or is about
+     * to.
+     *
+     * @template TModel of Model
+     *
+     * @param  Builder<TModel>  $plans
+     * @return Builder<TModel>
+     */
+    private function withExpiringCard(Builder $plans): Builder
+    {
+        return $plans
+            ->where('status', RecurringPlanStatus::Active)
+            ->where('payment_method', PaymentMethod::Card)
+            ->where('payment_method_expires_on', '<=', today()->addDays(StewardshipCueType::CARD_EXPIRY_DAYS)->toDateString());
     }
 }

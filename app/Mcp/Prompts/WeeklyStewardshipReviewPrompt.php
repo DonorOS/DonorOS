@@ -48,10 +48,10 @@ final class WeeklyStewardshipReviewPrompt extends DonorOsPrompt
     {
         $logging = app(McpAccess::class)->permits(McpTier::Draft, [Ability::ManageConstituents])
             ? <<<'TEXT'
-                7. Keep the record. When I tell you I have called, written to, or met someone, offer to record it. Show me the note first: who, what kind of contact, and what was said. Call log_donor_note only once I agree, one donor at a time. Never log a contact that has not happened, and never log one I have not seen.
+                8. Keep the record. When I tell you I have called, written to, or met someone, offer to record it. Show me the note first: who, what kind of contact, and what was said. Call log_donor_note only once I agree, one donor at a time. Never log a contact that has not happened, and never log one I have not seen.
                 TEXT
             : <<<'TEXT'
-                7. Keep the record. This connection does not record notes. When I tell you I have reached someone, remind me to log the contact on their profile in DonorOS, and give me their link.
+                8. Keep the record. This connection does not record notes. When I tell you I have reached someone, remind me to log the contact on their profile in DonorOS, and give me their link.
                 TEXT;
 
         return Response::text(<<<TEXT
@@ -62,7 +62,8 @@ final class WeeklyStewardshipReviewPrompt extends DonorOsPrompt
             3. First-time donors (first-time-donors): these are donors whose first gift came in the last twelve months. List them in the order they have waited, with their first gift date. Suggest a personal welcome for each: a call or a handwritten note for the largest gifts, an email for the rest. Tell me plainly that a welcome does not take them off this list. A receipt or a year-end statement that lists the gift does, and a person issues those in DonorOS.
             4. Last year's donors (lapsed-donors): give the count and what they gave last fiscal year in all, then the ten who gave most. For those ten, read get_donor_profile if you can, and give each a one-line reason to reach out that is grounded in their record.
             5. Recurring gifts (recurring-attention): list each donor with how many of their recurring gifts need attention. Suggest a short, kind message asking them to update how they give. Never ask for a card or bank account number, and never suggest they send one by email.
-            6. Draft one short message for each group. Thank them, and say what their giving makes possible in general terms. Never mention a tier, an amount you have not been given, or that they have lapsed. Leave anyone marked do_not_call, do_not_email, or do_not_mail out of that channel, and say how many that leaves out.
+            6. Expiring cards (expiring-cards): these recurring gifts are still being paid, by a card that has expired or expires within 60 days. List each donor with how many of their recurring gifts that is. Suggest a short, friendly message asking them to update their card before the next gift. Never ask for a card number, and never suggest they send one by email or read one out.
+            7. Draft one short message for each group. Thank them, and say what their giving makes possible in general terms. Never mention a tier, an amount you have not been given, or that they have lapsed. Leave anyone marked do_not_call, do_not_email, or do_not_mail out of that channel, and say how many that leaves out.
             {$logging}
 
             Nothing is sent, and no task is created. Use only the figures the tools return.

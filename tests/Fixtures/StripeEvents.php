@@ -199,6 +199,55 @@ final class StripeEvents
     }
 
     /**
+     * Payment method pm_1: a card that expires in March 2027.
+     *
+     * @param  array<string, mixed>  $card
+     * @return array<string, mixed>
+     */
+    public static function cardPaymentMethod(array $card = []): array
+    {
+        return [
+            'id' => 'pm_1',
+            'object' => 'payment_method',
+            'type' => 'card',
+            'customer' => 'cus_1',
+            'card' => ['brand' => 'visa', 'last4' => '4242', 'exp_month' => 3, 'exp_year' => 2027, ...$card],
+        ];
+    }
+
+    /**
+     * Payment intent pi_1 after its card was refused, as Stripe lists it
+     * among the payments of invoice in_1.
+     *
+     * @param  array<string, mixed>  $error  Fields of the payment's last error.
+     * @return array<string, mixed>
+     */
+    public static function failedInvoicePayment(array $error = []): array
+    {
+        return [
+            'id' => 'inpay_1',
+            'object' => 'invoice_payment',
+            'invoice' => 'in_1',
+            'status' => 'open',
+            'payment' => [
+                'type' => 'payment_intent',
+                'payment_intent' => self::paymentIntent([
+                    'status' => 'requires_payment_method',
+                    'amount_received' => 0,
+                    'latest_charge' => 'ch_1',
+                    'last_payment_error' => [
+                        'type' => 'card_error',
+                        'code' => 'card_declined',
+                        'decline_code' => 'insufficient_funds',
+                        'message' => 'Your card ending in 4242 has insufficient funds.',
+                        ...$error,
+                    ],
+                ]),
+            ],
+        ];
+    }
+
+    /**
      * A dispute over charge ch_1 for its full $50.00.
      *
      * @param  array<string, mixed>  $fields

@@ -19,6 +19,7 @@ use App\Models\RecurringPlan;
 use App\Services\Events\DomainEventDispatcher;
 use App\Services\Money\MoneyService;
 use App\Services\Payments\GatewayDesignationService;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -74,6 +75,7 @@ final class RecordInstallmentAction
                 $donor = $this->resolveDonor->handle($provider, $installment->donor, $installment->details);
                 $notes[] = $this->giving->keepAddress($donor, $installment->details);
 
+                $method = $installment->paymentMethod ?? PaymentMethod::Card;
                 $plan = RecurringPlan::create([
                     'constituent_id' => $donor->id,
                     'fund_id' => $designation->fund->id,
@@ -83,7 +85,8 @@ final class RecordInstallmentAction
                     'currency' => $installment->currency,
                     'frequency' => $installment->frequency,
                     'status' => RecurringPlanStatus::Active,
-                    'payment_method' => $installment->paymentMethod ?? PaymentMethod::Card,
+                    'payment_method' => $method,
+                    'payment_method_expires_on' => $this->expiry($method, $installment->paymentMethodExpiresOn, null),
                     'processor' => $provider,
                     'processor_subscription_id' => $installment->subscriptionId,
                     'started_on' => $installment->paidAt->toDateString(),
@@ -92,9 +95,11 @@ final class RecordInstallmentAction
 
                 $this->events->raise(RecurringPlanCreated::from($plan));
             } else {
+                $method = $installment->paymentMethod ?? $plan->payment_method;
                 $plan->forceFill([
                     'status' => $plan->status === RecurringPlanStatus::Canceled ? $plan->status : RecurringPlanStatus::Active,
-                    'payment_method' => $installment->paymentMethod ?? $plan->payment_method,
+                    'payment_method' => $method,
+                    'payment_method_expires_on' => $this->expiry($method, $installment->paymentMethodExpiresOn, $plan->payment_method_expires_on),
                     'next_charge_on' => $installment->nextChargeOn?->toDateString() ?? $plan->next_charge_on?->toDateString(),
                     'failure_count' => 0,
                     'last_failed_at' => null,
@@ -130,5 +135,19 @@ final class RecordInstallmentAction
                 ...array_filter($notes),
             ]));
         });
+    }
+
+    /**
+     * The day the plan's card is good through: the last day of the month the
+     * gateway reported, or what the plan has when it reported none. Only a
+     * card has one, so a charge paid another way clears it.
+     */
+    private function expiry(PaymentMethod $method, ?CarbonImmutable $reported, ?CarbonImmutable $onFile): ?string
+    {
+        if ($method !== PaymentMethod::Card) {
+            return null;
+        }
+
+        return ($reported?->endOfMonth() ?? $onFile)?->toDateString();
     }
 }

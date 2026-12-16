@@ -78,10 +78,10 @@ return [
         '__construct(int $amountCents, string $currency, App\Models\Fund $fund, ?App\Models\Campaign $campaign = default, ?App\Enums\RecurringFrequency $frequency = default)',
     ],
     'App\Contracts\Payments\Data\InstallmentFailed' => [
-        '__construct(string $paymentId, string $subscriptionId, int $attemptCount, Carbon\CarbonImmutable $failedAt, ?Carbon\CarbonImmutable $nextAttemptAt = default)',
+        '__construct(string $paymentId, string $subscriptionId, int $attemptCount, Carbon\CarbonImmutable $failedAt, ?Carbon\CarbonImmutable $nextAttemptAt = default, ?string $reason = default)',
     ],
     'App\Contracts\Payments\Data\InstallmentPaid' => [
-        '__construct(string $paymentId, string $subscriptionId, int $amountCents, string $currency, Carbon\CarbonImmutable $paidAt, App\Contracts\Payments\Data\GatewayDonor $donor, App\Enums\RecurringFrequency $frequency, ?App\Enums\PaymentMethod $paymentMethod = default, ?Carbon\CarbonImmutable $nextChargeOn = default, ?int $fundId = default, ?int $campaignId = default, array $references = default, ?App\Contracts\Payments\Data\GivingDetails $details = default)',
+        '__construct(string $paymentId, string $subscriptionId, int $amountCents, string $currency, Carbon\CarbonImmutable $paidAt, App\Contracts\Payments\Data\GatewayDonor $donor, App\Enums\RecurringFrequency $frequency, ?App\Enums\PaymentMethod $paymentMethod = default, ?Carbon\CarbonImmutable $nextChargeOn = default, ?int $fundId = default, ?int $campaignId = default, array $references = default, ?App\Contracts\Payments\Data\GivingDetails $details = default, ?Carbon\CarbonImmutable $paymentMethodExpiresOn = default)',
     ],
     'App\Contracts\Payments\Data\NothingToRecord' => [
         '__construct(string $reason)',
@@ -93,7 +93,7 @@ return [
         '__construct(string $paymentId, int $amountCents, string $currency, Carbon\CarbonImmutable $paidAt, App\Enums\PaymentMethod $paymentMethod, App\Contracts\Payments\Data\GatewayDonor $donor, ?int $fundId = default, ?int $campaignId = default, array $references = default, ?App\Contracts\Payments\Data\GivingDetails $details = default)',
     ],
     'App\Contracts\Payments\Data\SubscriptionChanged' => [
-        '__construct(string $subscriptionId, ?App\Enums\RecurringPlanStatus $status = default, ?int $amountCents = default, ?App\Enums\RecurringFrequency $frequency = default, ?Carbon\CarbonImmutable $nextChargeOn = default, ?Carbon\CarbonImmutable $canceledAt = default)',
+        '__construct(string $subscriptionId, ?App\Enums\RecurringPlanStatus $status = default, ?int $amountCents = default, ?App\Enums\RecurringFrequency $frequency = default, ?Carbon\CarbonImmutable $nextChargeOn = default, ?Carbon\CarbonImmutable $canceledAt = default, ?Carbon\CarbonImmutable $paymentMethodExpiresOn = default)',
     ],
     'App\Contracts\Payments\Data\WebhookEvent' => [
         '__construct(string $provider, string $id, string $type, bool $livemode, Carbon\CarbonImmutable $occurredAt, array $object, string $payloadHash)',

@@ -195,6 +195,7 @@ final class FakeGateway implements PaymentGateway
                 nextChargeOn: $this->date($data['next_charge_on'] ?? null),
                 fundId: $this->id($data['fund_id'] ?? null),
                 campaignId: $this->id($data['campaign_id'] ?? null),
+                paymentMethodExpiresOn: $this->month($data['card_expires'] ?? null),
             ),
             self::INSTALLMENT_FAILED => new InstallmentFailed(
                 paymentId: (string) $data['payment_id'],
@@ -202,6 +203,7 @@ final class FakeGateway implements PaymentGateway
                 attemptCount: (int) $data['attempt'],
                 failedAt: $event->occurredAt,
                 nextAttemptAt: $this->date($data['next_attempt_at'] ?? null),
+                reason: is_string($data['reason'] ?? null) ? $data['reason'] : null,
             ),
             self::SUBSCRIPTION_CHANGED => new SubscriptionChanged(
                 subscriptionId: (string) $data['subscription_id'],
@@ -210,6 +212,7 @@ final class FakeGateway implements PaymentGateway
                 frequency: RecurringFrequency::tryFrom((string) ($data['frequency'] ?? '')),
                 nextChargeOn: $this->date($data['next_charge_on'] ?? null),
                 canceledAt: $this->date($data['canceled_at'] ?? null),
+                paymentMethodExpiresOn: $this->month($data['card_expires'] ?? null),
             ),
             self::PAYMENT_RETURNED => new PaymentReturned(
                 paymentIds: [(string) $data['payment_id']],
@@ -300,5 +303,14 @@ final class FakeGateway implements PaymentGateway
     private function date(mixed $value): ?CarbonImmutable
     {
         return is_string($value) ? CarbonImmutable::parse($value) : null;
+    }
+
+    /**
+     * A card's expiry as Northwind Pay writes it, such as `2027-03`: the
+     * first day of that month. The core keeps the last.
+     */
+    private function month(mixed $value): ?CarbonImmutable
+    {
+        return is_string($value) ? CarbonImmutable::parse($value.'-01') : null;
     }
 }

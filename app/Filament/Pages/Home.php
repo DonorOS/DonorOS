@@ -15,6 +15,7 @@ use App\Enums\StewardshipCueType;
 use App\Filament\Clusters\CampaignsAndFunds\Resources\GivingPages\GivingPageResource;
 use App\Filament\Concerns\ReportsInvariantViolations;
 use App\Filament\Extensions\ExtensionParts;
+use App\Filament\Pages\Reports\ExpiringCards;
 use App\Filament\Pages\Reports\FirstTimeDonors;
 use App\Filament\Pages\Reports\Lybunt;
 use App\Filament\Pages\Reports\RecurringAttention;
@@ -205,6 +206,7 @@ final class Home extends Page
                 StewardshipCueType::FirstTimeDonors => FirstTimeDonors::getUrl(),
                 StewardshipCueType::LapsedDonors => Lybunt::getUrl(),
                 StewardshipCueType::RecurringAttention => RecurringAttention::getUrl(),
+                StewardshipCueType::ExpiringCards => ExpiringCards::getUrl(),
             },
         ], app(StewardshipCuesService::class)->waiting());
     }
