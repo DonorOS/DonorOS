@@ -210,7 +210,8 @@ function expectDatabaseToRefuse(Closure $statement, ?string $because = null, str
  */
 function pdfText(string $pdf): string
 {
-    preg_match_all('~/Filter\s*/FlateDecode.*?>>\s*stream\r?\n(.*?)\r?\nendstream~s', $pdf, $streams);
+    // dompdf ends a stream with one line feed. A carriage return before it is the stream's own last byte.
+    preg_match_all('~/Filter\s*/FlateDecode.*?>>\s*stream\n(.*?)\nendstream~s', $pdf, $streams);
 
     $lines = [];
 

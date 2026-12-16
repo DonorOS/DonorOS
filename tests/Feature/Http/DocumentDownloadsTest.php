@@ -82,6 +82,16 @@ it('serves a receipt with the tax status it was issued with, after the wording h
         ->not->toContain('501(c)(3)');
 });
 
+it('reads the words of a PDF whose compressed text ends in a carriage return', function () {
+    // About one stream in 256 ends in that byte, which is the stream's own and not a line ending.
+    $line = collect(range(1, 5_000))
+        ->map(fn (int $number): string => "Receipt line {$number}")
+        ->first(fn (string $line): bool => str_ends_with((string) gzcompress("[({$line})] TJ"), "\r"));
+
+    expect($line)->not->toBeNull()
+        ->and(pdfText("<< /Filter /FlateDecode >>\nstream\n".gzcompress("[({$line})] TJ")."\nendstream\nendobj"))->toBe($line);
+});
+
 it('still serves a voided receipt, which stays on record', function () {
     $receipt = issuedReceipt();
     app(VoidReceiptAction::class)->handle($receipt, 'Issued in error');
