@@ -114,7 +114,7 @@ What is not offered is not listed, and a call to it is answered as a tool that d
 
 ### Tools
 
-Fourteen tools: few enough that a model chooses among them well, and each one doing one thing a fundraiser would name.
+Sixteen tools: few enough that a model chooses among them well, and each one doing one thing a fundraiser would name.
 
 | Tool | Tier | Ability | What it does |
 | --- | --- | --- | --- |
@@ -123,6 +123,8 @@ Fourteen tools: few enough that a model chooses among them well, and each one do
 | `list_gifts` | Read | Manage gifts | Gifts by donor, fund, campaign, dates, status, or without a receipt |
 | `get_giving_summary` | Read | View reports | Revenue, gifts, and donors for a period by fund and campaign, beside the same period a year earlier, with retention |
 | `find_lapsed_donors` | Read | View reports | LYBUNT or SYBUNT donors, optionally above an amount or for one fund, largest first, with a tier |
+| `get_stewardship_cues` | Read | View reports | The donors worth getting in touch with now: first-time donors not yet receipted, donors who gave last fiscal year and not yet this one, and recurring gifts that failed or are past due. Each cue with its count and what clears it, or one cue's donors a page at a time |
+| `get_data_health` | Read | View constituents | What each check of the records on file found, or one check's records a page at a time. Likely duplicates come as pairs, with what the two share |
 | `list_funds_and_campaigns` | Read | View campaigns and funds | Funds with what each raised this fiscal year, and campaigns with what each has raised in all |
 | `list_batches` | Read | Manage gifts | Batches by status, with counts and totals |
 | `get_batch_detail` | Read | Manage gifts | One batch: its header, its balance against the tally, and its gifts |
@@ -133,13 +135,15 @@ Fourteen tools: few enough that a model chooses among them well, and each one do
 | `stage_draft_batch` | Draft | Manage gifts | Opens a batch. It cannot close or post one |
 | `add_gift_to_draft_batch` | Draft | Manage gifts | Keys a draft gift into an open batch, and refuses a batch that is closed or posted |
 
+Neither new tool changes a record. `get_data_health` lists a pair of likely duplicates and cannot merge it or set it aside, which a person does in the workspace. `get_stewardship_cues` reads the live counts the workspace shows, and creates no task.
+
 Every read tool is annotated `readOnlyHint: true`. Every draft tool is annotated `readOnlyHint: false`, `destructiveHint: false`, and `openWorldHint: false`. ChatGPT asks a person to confirm a tool that is not read-only before it runs.
 
 By role, with a read-and-draft token:
 
 | | Admin | Development | Finance | Viewer |
 | --- | --- | --- | --- | --- |
-| Read tools | all 9 | all 9 | all 9 | `get_giving_summary`, `find_lapsed_donors`, `list_funds_and_campaigns` |
+| Read tools | all 11 | all 11 | all 11 | `get_giving_summary`, `find_lapsed_donors`, `get_stewardship_cues`, `list_funds_and_campaigns` |
 | Draft tools | all 5 | all 5 | `stage_draft_batch`, `add_gift_to_draft_batch` | none |
 
 ### What a response looks like
@@ -169,6 +173,9 @@ By role, with a read-and-draft token:
 | `board-giving-snapshot` | `start_date`, `end_date` | Read, view reports |
 | `prep-check-batch-from-notes` | `raw_text` | Draft, view constituents, manage gifts |
 | `year-end-stewardship-audit` | `year` | Read, view constituents, manage gifts, view reports |
+| `weekly-stewardship-review` | none | Read, view reports |
+
+`weekly-stewardship-review` walks the stewardship cues and drafts outreach in the conversation. It reads, so it is offered to a connection that only reads, and to the demo. Where the connection may also draft, it records a contact with the existing `log_donor_note`, one donor at a time, and only once the person has said the contact happened and has seen the note. It adds no way to write.
 
 `hello-donoros` is written for the first minute: it names the organization, the person, their role, exactly what this connection may read and draft, what stays with people, and three questions to ask of their own data. In Claude Code each prompt is a command, `/mcp__donoros__<name>`.
 
@@ -274,7 +281,7 @@ The demo's accounts are shared, so what one visitor types is seen by the next. A
 | Client registration | Stateless dynamic registration, from trusted redirect hosts | No rows until approval, and no client a stranger can point anywhere |
 | CIMD | Deferred | Section 1, "Client registration" |
 | Scopes | `mcp:read` and `mcp:write`, chosen on the consent screen | A person decides, and a token only narrows a role |
-| How many tools | 14, plus 4 resources and 6 prompts | Models choose less well among many tools. Each of these is one task |
+| How many tools | 16, plus 4 resources and 7 prompts | Models choose less well among many tools. Each of these is one task |
 | Duplicate donors | `create_donor` refuses an email address already on file, and lists others with the same name | A connection never makes a second record for an address, and a person decides whether two names are one person |
 | Duplicate checks | `add_gift_to_draft_batch` stops at a check whose donor and number are on file, until the person confirms | The same rule batch entry follows, through `DuplicateCheckService` |
 | Records out of use | Draft tools refuse an archived constituent, fund, or campaign | `active()` leaves them out of choices for new work |
@@ -290,4 +297,12 @@ The demo's accounts are shared, so what one visitor types is seen by the next. A
 - Client ID metadata documents, once the loopback port question and a shared address check are settled.
 - An MCP App (an interactive view inside the AI client), such as a batch review card.
 - Per-organization limits on what an AI may read, narrower than a role.
-- Tools for tasks, pledges, and recurring plans.
+- Tools that change tasks, pledges, or recurring plans.
+
+## Amendments
+
+Changes made to the design after it was implemented. The sections above describe the server as amended.
+
+| Date | Change | Reason |
+| --- | --- | --- |
+| 2026-12-15 | Added the read tools `get_data_health` and `get_stewardship_cues`, and the prompt `weekly-stewardship-review`. Sixteen tools and seven prompts. | The workspace gained checks of the records on file and stewardship cues ([RFC 001](001-domain-schema.md)). A person's AI reads them as the person does. Merging a pair, setting one aside, and receipts stay with people. |
