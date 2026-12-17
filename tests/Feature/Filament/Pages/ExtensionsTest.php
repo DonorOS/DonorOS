@@ -2,11 +2,14 @@
 
 declare(strict_types=1);
 
+use App\Enums\ExtensionKind;
 use App\Filament\Pages\Extensions;
+use App\Filament\Pages\Imports;
 use App\Filament\Pages\Settings;
 use App\Models\User;
 use App\Services\Extensions\ExtensionRegistry;
 use Livewire\Livewire;
+use Tests\Fixtures\Extensions\KindedExtension;
 use Tests\Fixtures\Extensions\OtherExtension;
 use Tests\Fixtures\Extensions\SampleExtension;
 
@@ -46,6 +49,50 @@ it('lists each installed extension with its version, what it adds, and whether i
         ])
         ->assertSeeHtml('href="https://donoros.test/settings/extensions/sample"')
         ->assertDontSeeHtml('data-missing-extensions');
+});
+
+it('lists payment gateways and migration sources apart from the rest, each under a heading that says what it is for', function () {
+    $this->registry->register(new OtherExtension);
+    $this->registry->register(new KindedExtension('willow', 'Willow Records', ExtensionKind::MigrationSource, 'Brings your records over from Willow Records.'));
+    $this->registry->register(new KindedExtension('harbor', 'Harbor Data', ExtensionKind::MigrationSource));
+    $this->registry->register(new KindedExtension('northpay', 'North Pay', ExtensionKind::PaymentGateway));
+
+    Livewire::test(Extensions::class)
+        ->assertOk()
+        ->assertSeeInOrder([
+            'Features',
+            'Accounting Export',
+            'Payment gateways',
+            'Each takes gifts on the giving pages through a payment provider.',
+            'North Pay',
+            'Migration sources',
+            'None keeps the two systems in step: turn one on for a migration, and off once the migration is done.',
+            'A migration starts under',
+            'Imports',
+            'Harbor Data',
+            'Willow Records',
+            'Brings your records over from Willow Records.',
+        ])
+        ->assertSeeHtml('href="'.Imports::getUrl().'"');
+});
+
+it('puts no heading over the rest while no gateway or source is installed', function () {
+    $this->registry->register(new SampleExtension);
+    $this->registry->register(new OtherExtension);
+
+    Livewire::test(Extensions::class)
+        ->assertSeeInOrder(['Accounting Export', 'Sample Extension'])
+        ->assertDontSee('Features')
+        ->assertDontSee('Migration sources')
+        ->assertDontSeeHtml('data-migration-sources-note');
+});
+
+it('keeps the heading over a kind that is all that is installed', function () {
+    $this->registry->register(new KindedExtension('willow', 'Willow Records', ExtensionKind::MigrationSource));
+
+    Livewire::test(Extensions::class)
+        ->assertSeeInOrder(['Migration sources', 'turn one on for a migration', 'Willow Records'])
+        ->assertDontSee('Features');
 });
 
 it('links to an extension\'s settings only while the extension is active', function () {

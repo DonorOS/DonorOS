@@ -26,6 +26,9 @@ return [
     'App\Contracts\Extensions\ContributesToHome' => [
         'homeWidgets(): array',
     ],
+    'App\Contracts\Extensions\DeclaresKind' => [
+        'kind(): App\Enums\ExtensionKind',
+    ],
     'App\Contracts\Extensions\Data\ProfileSection' => [
         '__construct(string $key, string $heading, string $component, ?App\Enums\Ability $ability = default)',
     ],
@@ -160,6 +163,10 @@ return [
         'getLabel(): string',
         'getDescription(): string',
         'eventClass(): string',
+    ],
+    'App\Enums\ExtensionKind' => [
+        'case PaymentGateway = \'payment_gateway\'',
+        'case MigrationSource = \'migration_source\'',
     ],
     'App\Enums\ImportType' => [
         'case Funds = \'funds\'',
@@ -316,6 +323,7 @@ return [
         'const SLUG',
         'register(App\Contracts\Extensions\DonorOSExtension $extension): void',
         'all(): array',
+        'ofKind(App\Enums\ExtensionKind $kind): array',
         'find(string $slug): ?App\Contracts\Extensions\DonorOSExtension',
         'isEnabled(string $slug): bool',
         'enabled(): array',

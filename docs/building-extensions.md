@@ -211,6 +211,22 @@ app(PaymentGatewayManager::class)->extend('my_gateway', fn (): PaymentGateway =>
 
 The name holds up to 32 lowercase letters, digits, and underscores. It is stored with every gift and ends the gateway's webhook address, `/webhooks/my_gateway`, so choose it once. `legacy_import` is taken.
 
+Have the extension's class say what it is, so that Settings → Extensions lists it with the other payment gateways:
+
+```php
+final class MyGatewayExtension implements DeclaresKind, DonorOSExtension
+{
+    public function kind(): ExtensionKind
+    {
+        return ExtensionKind::PaymentGateway;
+    }
+
+    // slug(), name(), and the rest of DonorOSExtension
+}
+```
+
+`DeclaresKind` is in `App\Contracts\Extensions`, and `ExtensionKind` in `App\Enums`.
+
 `extensions/authorize_net` is a driver to read beside this section. It opens a payment page its provider hosts, verifies a webhook by its signature, reads each payment back from the provider before it reports one, and keeps a table of its own for what the provider does not carry with a payment.
 
 The driver holds everything specific to its provider, and turns the provider's events into the notifications in `App\Contracts\Payments\Data`. It never stores a card or bank account number, and never records a gift itself: the core does that when the driver reports a payment. A webhook whose signature fails throws `App\Exceptions\InvalidWebhookException`, and a gateway that cannot be reached throws `App\Exceptions\GatewayUnavailableException`.
@@ -277,6 +293,7 @@ The key holds up to 32 lowercase letters, digits, and underscores. The identifie
 - **When its records change as you read.** A system read by position, skipping so many records and taking the next, moves its records along when one is deleted, and one can be missed. When you can tell, such as when you read fewer records than the system said it holds, throw `App\Exceptions\ImportSourceChangedException` with a message that is safe to show. DonorOS lets go of what was read for the run, and a person carries on to read it again from the start. Nothing was imported, because a run is checked only once it has been read to the end.
 - **Settings.** Read credentials from the environment through a configuration file of your own, as any extension does, and name the variables in `connectionSettings()`.
 - **A file of its own.** A source that also implements `App\Contracts\Imports\ProvidesHeaderPresets` names the columns of the files its system exports. A file exported by hand, and uploaded as coming from that system, then has its columns matched to fields without a person choosing each.
+- **Its kind.** Have the extension's class implement `App\Contracts\Extensions\DeclaresKind` and return `App\Enums\ExtensionKind::MigrationSource` from `kind()`, as a payment gateway's does with its own kind. Settings → Extensions then lists it with the other migration sources, under a heading that says a source reads another system so that its records can be brought over, and keeps nothing in step. Settings → Imports lists it even while it is turned off, with how to turn it on, because a source is registered only while its extension is enabled. Write its `description()` for someone deciding whether to turn it on: what it brings over, from where, and that it changes nothing there.
 - **On a public demo** no source is offered.
 
 Fake the other system in your tests with `Http::fake()`. DonorOS's own test case refuses any request that was not faked, so a test that would reach the network fails. `Tests\Fixtures\FakeImportSource` is the source DonorOS's tests register from outside the core.
@@ -358,7 +375,7 @@ These are the public seams. A seam is not renamed or removed within a major vers
 
 | From DonorOS | What it is for |
 | --- | --- |
-| `App\Contracts` | The contracts an extension implements: `DonorOSExtension`, the panel hooks, the payment gateway and its data, the import source and its data, the demo contracts, and `DomainEvent` |
+| `App\Contracts` | The contracts an extension implements: `DonorOSExtension`, `DeclaresKind`, the panel hooks, the payment gateway and its data, the import source and its data, the demo contracts, and `DomainEvent` |
 | `App\Events` | The domain events |
 | `App\Services\Giving` | The read services for giving, and the values they return |
 | `App\Models` | The core's records, to read |
@@ -366,6 +383,7 @@ These are the public seams. A seam is not renamed or removed within a major vers
 | `App\Enums` | The core's fixed sets of values |
 | `App\Enums\Ability` | What a role may do |
 | `App\Enums\DomainEventType` | The events by name |
+| `App\Enums\ExtensionKind` | What an extension is, when it is a payment gateway or a migration source |
 | `App\Enums\ImportType` | The kinds of record an import brings in |
 | `App\Exceptions\InvariantViolationException` | A rule that was broken, with a message safe to show |
 | `App\Exceptions\InvalidWebhookException` | A gateway's webhook that failed its signature |
@@ -373,7 +391,7 @@ These are the public seams. A seam is not renamed or removed within a major vers
 | `App\Exceptions\ImportSourceUnavailableException` | An import source that could not be read just now |
 | `App\Exceptions\ImportSourceChangedException` | An import source whose records changed while it read them |
 | `App\Providers\ExtensionServiceProvider` | The provider an extension extends |
-| `App\Services\Extensions\ExtensionRegistry` | What is installed and what is enabled |
+| `App\Services\Extensions\ExtensionRegistry` | What is installed, of what kind, and what is enabled |
 | `App\Services\Payments\PaymentGatewayManager` | Where a gateway driver is registered |
 | `App\Services\Imports\ImportSourceManager` | Where an import source is registered |
 | `App\Services\Organization\OrganizationSettingsService` | The organization's name, currency, and fiscal year |

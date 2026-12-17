@@ -1,52 +1,82 @@
 <x-filament-panels::page>
     <div class="flex max-w-3xl flex-col gap-6">
-        @if ($extensions === [])
+        @if ($groups === [])
             <div class="dos-card text-ink-muted p-8 text-center text-sm">No extensions are installed.</div>
-        @else
-            <ul class="dos-card divide-hairline flex flex-col divide-y" aria-label="Installed extensions">
-                @foreach ($extensions as $extension)
-                    <li class="flex flex-wrap items-start justify-between gap-4 p-5" data-extension="{{ $extension['slug'] }}">
-                        <div class="flex min-w-0 flex-1 flex-col gap-1.5">
-                            <div class="flex flex-wrap items-center gap-2">
-                                <h2 class="text-ink font-medium">{{ $extension['name'] }}</h2>
-                                <span class="dos-code text-ink-muted">{{ $extension['version'] }}</span>
-                                @if ($extension['problem'] !== null)
-                                    <x-filament::badge color="warning" size="sm">
-                                        {{ $extension['incompatible'] ? 'Not compatible' : 'Could not start' }}
-                                    </x-filament::badge>
+        @endif
+
+        @foreach ($groups as $group)
+            <section class="flex flex-col gap-3" @if ($group['heading'] !== null) aria-labelledby="extensions-{{ $group['kind'] ?? 'features' }}-heading" @endif data-extension-group="{{ $group['kind'] ?? 'features' }}">
+                @if ($group['heading'] !== null)
+                    <div class="flex flex-col gap-1">
+                        <h2 id="extensions-{{ $group['kind'] ?? 'features' }}-heading" class="dos-eyebrow">{{ $group['heading'] }}</h2>
+
+                        @if ($group['kind'] === \App\Enums\ExtensionKind::PaymentGateway->value)
+                            <p class="text-ink-muted text-sm">
+                                Each takes gifts on the giving pages through a payment provider. The pages use the gateway that
+                                <span class="dos-code">DONOROS_PAYMENT_GATEWAY</span> names.
+                            </p>
+                        @elseif ($group['kind'] === \App\Enums\ExtensionKind::MigrationSource->value)
+                            <p class="text-ink-muted text-sm" data-migration-sources-note>
+                                Each reads another system's records so that a migration can bring them into DonorOS, and changes nothing in
+                                that system. None keeps the two systems in step: turn one on for a migration, and off once the migration is done.
+                                @if ($importsUrl !== null)
+                                    A migration starts under <a href="{{ $importsUrl }}" class="dos-link">Imports</a>.
                                 @else
-                                    <x-filament::badge :color="$extension['enabled'] ? 'success' : 'gray'" size="sm">
-                                        {{ $extension['enabled'] ? 'Active' : 'Inactive' }}
-                                    </x-filament::badge>
+                                    A migration starts under Imports.
+                                @endif
+                            </p>
+                        @endif
+                    </div>
+                @endif
+
+                @php($nameTag = $group['heading'] === null ? 'h2' : 'h3')
+
+                <ul class="dos-card divide-hairline flex flex-col divide-y" aria-label="{{ $group['heading'] ?? 'Installed extensions' }}">
+                    @foreach ($group['extensions'] as $extension)
+                        <li class="flex flex-wrap items-start justify-between gap-4 p-5" data-extension="{{ $extension['slug'] }}">
+                            <div class="flex min-w-0 flex-1 flex-col gap-1.5">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    {{-- Beneath a group's heading, the name is one level down. --}}
+                                    <{{ $nameTag }} class="text-ink font-medium">{{ $extension['name'] }}</{{ $nameTag }}>
+                                    <span class="dos-code text-ink-muted">{{ $extension['version'] }}</span>
+                                    @if ($extension['problem'] !== null)
+                                        <x-filament::badge color="warning" size="sm">
+                                            {{ $extension['incompatible'] ? 'Not compatible' : 'Could not start' }}
+                                        </x-filament::badge>
+                                    @else
+                                        <x-filament::badge :color="$extension['enabled'] ? 'success' : 'gray'" size="sm">
+                                            {{ $extension['enabled'] ? 'Active' : 'Inactive' }}
+                                        </x-filament::badge>
+                                    @endif
+                                </div>
+
+                                <p class="text-ink-soft text-sm">{{ $extension['description'] }}</p>
+
+                                @if ($extension['problem'] !== null)
+                                    <p class="text-warning-700 dark:text-warning-400 text-sm break-words" data-extension-problem>
+                                        @if ($extension['incompatible'])
+                                            {{ $extension['problem'] }} It is not run.
+                                        @else
+                                            It was set aside, and the rest of DonorOS carries on without it. The application's log has the details.
+                                            <span class="dos-code">{{ $extension['problem'] }}</span>
+                                        @endif
+                                    </p>
+                                @elseif (! $extension['enabled'])
+                                    <p class="text-ink-muted text-sm">
+                                        To turn it on, add <span class="dos-code">{{ $extension['slug'] }}</span> to
+                                        <span class="dos-code">DONOROS_ENABLED_EXTENSIONS</span>.
+                                    </p>
                                 @endif
                             </div>
 
-                            <p class="text-ink-soft text-sm">{{ $extension['description'] }}</p>
-
-                            @if ($extension['problem'] !== null)
-                                <p class="text-warning-700 dark:text-warning-400 text-sm break-words" data-extension-problem>
-                                    @if ($extension['incompatible'])
-                                        {{ $extension['problem'] }} It is not run.
-                                    @else
-                                        It was set aside, and the rest of DonorOS carries on without it. The application's log has the details.
-                                        <span class="dos-code">{{ $extension['problem'] }}</span>
-                                    @endif
-                                </p>
-                            @elseif (! $extension['enabled'])
-                                <p class="text-ink-muted text-sm">
-                                    To turn it on, add <span class="dos-code">{{ $extension['slug'] }}</span> to
-                                    <span class="dos-code">DONOROS_ENABLED_EXTENSIONS</span>.
-                                </p>
+                            @if ($extension['settingsUrl'] !== null)
+                                <x-filament::button tag="a" :href="$extension['settingsUrl']" color="gray" size="sm">Configure</x-filament::button>
                             @endif
-                        </div>
-
-                        @if ($extension['settingsUrl'] !== null)
-                            <x-filament::button tag="a" :href="$extension['settingsUrl']" color="gray" size="sm">Configure</x-filament::button>
-                        @endif
-                    </li>
-                @endforeach
-            </ul>
-        @endif
+                        </li>
+                    @endforeach
+                </ul>
+            </section>
+        @endforeach
 
         @if ($unloaded !== [])
             <div class="flex flex-col gap-2" data-unloaded-extensions>

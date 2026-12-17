@@ -9,7 +9,7 @@ return [
      * it will be released as, marked -dev. An extension that names the
      * DonorOS it was built for is held to it.
      */
-    'version' => '1.2.0',
+    'version' => '1.3.0-dev',
 
     /*
      * Extensions are installed with the application and do nothing until

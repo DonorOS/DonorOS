@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services\Extensions;
 
+use App\Contracts\Extensions\DeclaresKind;
 use App\Contracts\Extensions\DonorOSExtension;
+use App\Enums\ExtensionKind;
 use Closure;
 use Illuminate\Container\Attributes\Singleton;
 use Illuminate\Contracts\Config\Repository;
@@ -77,6 +79,20 @@ final class ExtensionRegistry
         usort($extensions, fn (DonorOSExtension $a, DonorOSExtension $b): int => strcasecmp($a->name(), $b->name()));
 
         return $extensions;
+    }
+
+    /**
+     * The installed extensions that say they are of a kind, enabled or not,
+     * by name.
+     *
+     * @return list<DonorOSExtension&DeclaresKind>
+     */
+    public function ofKind(ExtensionKind $kind): array
+    {
+        return array_values(array_filter(
+            $this->all(),
+            fn (DonorOSExtension $extension): bool => $extension instanceof DeclaresKind && $extension->kind() === $kind,
+        ));
     }
 
     public function find(string $slug): ?DonorOSExtension

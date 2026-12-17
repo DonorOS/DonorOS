@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Contracts\Extensions\DeclaresKind;
 use App\Contracts\Extensions\DonorOSExtension;
 use App\Enums\Ability;
+use App\Enums\ExtensionKind;
 use App\Filament\Concerns\HasSettingsSubNavigation;
 use App\Filament\Concerns\RequiresAbility;
 use App\Services\Extensions\ExtensionCompatibility;
@@ -17,6 +19,10 @@ use Filament\Pages\Page;
  * The extensions installed with DonorOS, and which of them are turned on.
  * The page changes nothing: an extension is installed with the application
  * and enabled in its environment.
+ *
+ * Payment gateways and migration sources are listed apart from the rest,
+ * each under a heading of its own, so that a source an organization uses
+ * once to move its records is not taken for a lasting connection.
  */
 final class Extensions extends Page
 {
@@ -76,7 +82,8 @@ final class Extensions extends Page
 
     /**
      * @return array{
-     *     extensions: list<array{slug: string, name: string, version: string, description: string, enabled: bool, problem: string|null, incompatible: bool, settingsUrl: string|null}>,
+     *     groups: list<array{kind: string|null, heading: string|null, extensions: list<array{slug: string, name: string, version: string, description: string, enabled: bool, problem: string|null, incompatible: bool, settingsUrl: string|null}>}>,
+     *     importsUrl: string|null,
      *     missing: list<string>,
      *     unloaded: array<string, string>,
      *     version: string,
@@ -87,14 +94,19 @@ final class Extensions extends Page
         $registry = app(ExtensionRegistry::class);
         $problems = app(ExtensionProblems::class);
 
-        $extensions = array_map(function (DonorOSExtension $extension) use ($registry, $problems): array {
+        /** @var array<string, list<array{slug: string, name: string, version: string, description: string, enabled: bool, problem: string|null, incompatible: bool, settingsUrl: string|null}>> $byKind */
+        $byKind = [];
+
+        foreach ($registry->all() as $extension) {
             $slug = $extension->slug();
             $enabled = $registry->isEnabled($slug);
 
             // Asked for last, so that an address that cannot be worked out sets the extension aside.
             $settingsUrl = $enabled ? $problems->attempt($slug, fn (): ?string => $extension->settingsUrl()) : null;
 
-            return [
+            $kind = self::kindOf($extension);
+
+            $byKind[$kind === null ? '' : $kind->value][] = [
                 'slug' => $slug,
                 'name' => $extension->name(),
                 'version' => $extension->version(),
@@ -104,13 +116,53 @@ final class Extensions extends Page
                 'incompatible' => isset($problems->incompatibilities()[$slug]),
                 'settingsUrl' => $settingsUrl,
             ];
-        }, $registry->all());
+        }
 
         return [
-            'extensions' => $extensions,
+            'groups' => self::groups($byKind),
+            'importsUrl' => Imports::canAccess() ? Imports::getUrl() : null,
             'missing' => $registry->missing(),
             'unloaded' => $problems->unloaded(),
             'version' => app(ExtensionCompatibility::class)->version(),
         ];
+    }
+
+    private static function kindOf(DonorOSExtension $extension): ?ExtensionKind
+    {
+        return $extension instanceof DeclaresKind ? $extension->kind() : null;
+    }
+
+    /**
+     * The extensions that add to the workspace first, then each kind. A kind
+     * is always under its heading, which says what it is for. The rest are
+     * under one only when a kind is listed beside them.
+     *
+     * @template TExtension
+     *
+     * @param  array<string, list<TExtension>>  $byKind  The extensions by their kind's value, and by '' for the rest.
+     * @return list<array{kind: string|null, heading: string|null, extensions: list<TExtension>}>
+     */
+    private static function groups(array $byKind): array
+    {
+        $groups = [];
+
+        if (isset($byKind[''])) {
+            $groups[] = ['kind' => null, 'heading' => count($byKind) > 1 ? 'Features' : null, 'extensions' => $byKind['']];
+        }
+
+        foreach (ExtensionKind::cases() as $kind) {
+            if (isset($byKind[$kind->value])) {
+                $groups[] = [
+                    'kind' => $kind->value,
+                    'heading' => match ($kind) {
+                        ExtensionKind::PaymentGateway => 'Payment gateways',
+                        ExtensionKind::MigrationSource => 'Migration sources',
+                    },
+                    'extensions' => $byKind[$kind->value],
+                ];
+            }
+        }
+
+        return $groups;
     }
 }

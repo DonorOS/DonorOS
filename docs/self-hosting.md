@@ -220,7 +220,7 @@ If donors may add the processing fee to a gift, set `AUTHORIZE_NET_FEE_BASIS_POI
 
 ### Sources for a migration
 
-Official extensions also read other systems' records over their APIs, for a migration to DonorOS, and change nothing in those systems. Each has a guide in its own directory under `extensions/`: what it reads, what each record becomes, what it leaves out, and the settings that connect it. Put those settings in a file named `.env.extensions` beside `.env`, one `NAME=value` to a line, add the extension's slug to `DONOROS_ENABLED_EXTENSIONS`, and restart. [Migrating to DonorOS](migrating.md) explains the migration itself.
+Official extensions also read other systems' records over their APIs, for a migration to DonorOS, and change nothing in those systems. A source is for moving to DonorOS, not for keeping two systems in step: turn it on for a migration, and off once the migration is done. Settings lists the sources apart from the other extensions, and Settings → Imports lists each one installed, with how to turn it on. Each has a guide in its own directory under `extensions/`: what it reads, what each record becomes, what it leaves out, and the settings that connect it. Put those settings in a file named `.env.extensions` beside `.env`, one `NAME=value` to a line, add the extension's slug to `DONOROS_ENABLED_EXTENSIONS`, and restart. [Migrating to DonorOS](migrating.md) explains the migration itself.
 
 ### An extension of your own
 

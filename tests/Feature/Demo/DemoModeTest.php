@@ -9,16 +9,19 @@ use App\Actions\Users\DeactivateUserAction;
 use App\Actions\Users\InviteUserAction;
 use App\Actions\Users\ResetPasswordAction;
 use App\Enums\DemoAccount;
+use App\Enums\ExtensionKind;
 use App\Enums\ImportType;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Exceptions\InvariantViolationException;
 use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
+use App\Filament\Pages\Imports;
 use App\Filament\Pages\TeamAndAccess;
 use App\Models\ImportMigration;
 use App\Models\ImportRun;
 use App\Models\User;
+use App\Services\Extensions\ExtensionRegistry;
 use App\Services\Imports\ImportSourceManager;
 use Filament\Notifications\Notification;
 use Illuminate\Console\Scheduling\Event as ScheduledTask;
@@ -31,6 +34,7 @@ use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Livewire;
 use Tests\Fixtures\Demo\BootsInDemoMode;
+use Tests\Fixtures\Extensions\KindedExtension;
 use Tests\Fixtures\FakeImportSource;
 
 uses(BootsInDemoMode::class);
@@ -214,6 +218,17 @@ it('offers no source to import from, and refuses to read one', function () {
         ->toThrow(InvariantViolationException::class, 'DonorOS cannot read from that source here.')
         ->and(ImportRun::query()->count())->toBe(0)
         ->and(ImportMigration::query()->count())->toBe(0);
+});
+
+it('lists no migration source under Imports, turned on or not', function () {
+    $registry = new ExtensionRegistry(config());
+    $this->app->instance(ExtensionRegistry::class, $registry);
+    $registry->register(new KindedExtension('willow', 'Willow Records', ExtensionKind::MigrationSource));
+
+    Livewire::actingAs(demoAccount())->test(Imports::class)
+        ->assertOk()
+        ->assertDontSee('Willow Records')
+        ->assertDontSee('Other systems');
 });
 
 it('puts its data back every six hours', function () {

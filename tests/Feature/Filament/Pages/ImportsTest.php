@@ -9,6 +9,7 @@ use App\Actions\Imports\StageImportRunAction;
 use App\Actions\Imports\StartImportAction;
 use App\Actions\Imports\StartSourceImportAction;
 use App\Enums\DuplicatePolicy;
+use App\Enums\ExtensionKind;
 use App\Enums\ImportDateOrder;
 use App\Enums\ImportMigrationStatus;
 use App\Enums\ImportRunStatus;
@@ -32,12 +33,15 @@ use App\Models\ImportRun;
 use App\Models\ImportRunRow;
 use App\Models\Interaction;
 use App\Models\User;
+use App\Services\Extensions\ExtensionProblems;
+use App\Services\Extensions\ExtensionRegistry;
 use Filament\Notifications\Notification;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
+use Tests\Fixtures\Extensions\KindedExtension;
 use Tests\Fixtures\FakeImportSource;
 
 /*
@@ -713,7 +717,51 @@ describe('another system', function () {
     });
 });
 
+describe('a migration source that is not running', function () {
+    beforeEach(function () {
+        // A registry of its own, so the page knows only what the test installs.
+        $this->registry = new ExtensionRegistry(config(), app(ExtensionProblems::class));
+        $this->app->instance(ExtensionRegistry::class, $this->registry);
+
+        $this->registry->register(new KindedExtension('willow', 'Willow Records', ExtensionKind::MigrationSource, 'Brings your records over from Willow Records.'));
+        $this->registry->register(new KindedExtension('harbor', 'Harbor Data', ExtensionKind::MigrationSource));
+        $this->registry->register(new KindedExtension('northpay', 'North Pay', ExtensionKind::PaymentGateway));
+        config(['donoros.extensions.enabled' => ['harbor']]);
+    });
+
+    it('is listed while it is turned off, with how to turn it on and a word to turn it off after', function () {
+        Livewire::actingAs($this->admin)->test(Imports::class)
+            ->assertSeeInOrder([
+                'Other systems',
+                'It changes nothing in that system, and does not keep the two in step.',
+                'Willow Records',
+                'Turned off',
+                'Brings your records over from Willow Records.',
+                'To migrate from it, add',
+                'willow',
+                'DONOROS_ENABLED_EXTENSIONS',
+                'and restart DonorOS.',
+                'Turn it off again once the migration is done.',
+            ])
+            ->assertSeeHtml('data-imports-source-off="willow"')
+            ->assertDontSeeHtml('data-imports-source-off="harbor"')
+            ->assertDontSee('North Pay')
+            ->assertActionHidden('migrate');
+    });
+
+    it('says so when it cannot run here', function () {
+        app(ExtensionProblems::class)->incompatible('willow', 'It was built for DonorOS 2.0.');
+
+        Livewire::actingAs($this->admin)->test(Imports::class)
+            ->assertSeeInOrder(['Willow Records', 'Not running', 'It cannot run on this installation. Settings → Extensions says why.'])
+            ->assertDontSee('To migrate from it, add');
+    });
+});
+
 it('asks where a file\'s IDs come from only where there is a system to choose', function () {
+    // Nothing installed that reads another system.
+    $this->app->instance(ExtensionRegistry::class, new ExtensionRegistry(config()));
+
     Livewire::actingAs($this->admin)->test(Imports::class)
         ->assertActionHidden('migrate')
         ->assertDontSee('Other systems')

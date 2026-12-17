@@ -76,7 +76,7 @@ A fund, a campaign, or a note that is on file is used as it is.
 
 ## Migrating from another system
 
-A migration needs a source: an extension that reads the other system. Settings → Imports lists the systems your enabled extensions read from, whether each is connected, and the environment variables that connect one. **Test connection** asks the system whether its credentials work.
+A migration needs a source: an extension that reads the other system. A source is for moving to DonorOS, not for keeping the two systems in step: turn it on for a migration, and off once the migration is done. Settings → Imports lists the systems the installed extensions read from, whether each is turned on and connected, and the environment variables that connect one. One that is turned off is listed with how to turn it on. **Test connection** asks the system whether its credentials work.
 
 1. Choose **Migrate from another system**, the system, and the kinds of record to bring over. Say whether its gifts were acknowledged before they were imported, so that past giving does not ask for receipts.
 2. **DonorOS reads and checks each kind in order.** This is one dry run across all of them: a gift whose donor is not yet on file is found among the constituents waiting to be imported. Reading is carried on from where it stopped when the other system is down or asks to be called less often.

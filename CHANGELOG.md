@@ -2,6 +2,17 @@
 
 All notable changes to DonorOS are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and DonorOS follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `DeclaresKind` and `ExtensionKind`, for an extension that is a payment gateway or a migration source to say so, and `ExtensionRegistry::ofKind()`. [Building an extension](docs/building-extensions.md) describes them.
+
+### Changed
+
+- Settings → Extensions lists payment gateways and migration sources under headings of their own, apart from the extensions that add to the workspace. The heading over migration sources says that a source reads another system so that its records can be brought into DonorOS, changes nothing there, and keeps nothing in step, and it leads to Imports.
+- Settings → Imports lists every installed migration source, also while it is turned off, with how to turn it on and a word to turn it off once the migration is done. One that cannot run on the installation says so. A demo lists none.
+
 ## [1.2.0] - 2026-12-17
 
 ### Added

@@ -6,6 +6,7 @@ namespace App\Services\Extensions;
 
 use App\Enums\Ability;
 use App\Enums\DomainEventType;
+use App\Enums\ExtensionKind;
 use App\Enums\ImportType;
 use App\Exceptions\GatewayUnavailableException;
 use App\Exceptions\ImportSourceChangedException;
@@ -57,6 +58,7 @@ final class PublicSeams
     public const array CLASSES = [
         Ability::class,
         DomainEventType::class,
+        ExtensionKind::class,
         GatewayUnavailableException::class,
         ImportSourceChangedException::class,
         ImportSourceUnavailableException::class,

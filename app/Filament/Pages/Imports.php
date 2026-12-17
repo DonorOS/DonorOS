@@ -8,6 +8,7 @@ use App\Actions\Imports\Migrations\StartImportMigrationAction;
 use App\Actions\Imports\StartImportAction;
 use App\Contracts\Imports\ImportSource;
 use App\Enums\Ability;
+use App\Enums\ExtensionKind;
 use App\Enums\ImportType;
 use App\Exceptions\InvariantViolationException;
 use App\Filament\Concerns\HasSettingsSubNavigation;
@@ -16,6 +17,9 @@ use App\Filament\Concerns\RequiresAbility;
 use App\Models\ImportMigration;
 use App\Models\ImportRun;
 use App\Models\User;
+use App\Services\Demo\DemoMode;
+use App\Services\Extensions\ExtensionProblems;
+use App\Services\Extensions\ExtensionRegistry;
 use App\Services\Imports\CsvFileReader;
 use App\Services\Imports\ImportMatcher;
 use App\Services\Imports\ImportMigrationReportService;
@@ -251,6 +255,7 @@ final class Imports extends Page implements HasTable
                 'variables' => $source->connectionSettings()->variables,
                 'kinds' => array_map(fn (ImportType $type): string => $type->noun(2), $source->recordTypes()),
             ], $this->sources()),
+            'notRunning' => $this->sourcesNotRunning(),
             'migrations' => $reports->recent()->map(fn (ImportMigration $migration): array => [
                 'url' => ViewImportMigration::getUrl(['migration' => $migration]),
                 'source' => $reports->sourceLabel($migration),
@@ -271,6 +276,38 @@ final class Imports extends Page implements HasTable
     private function sources(): array
     {
         return app(ImportSourceManager::class)->available();
+    }
+
+    /**
+     * The migration sources that are installed and not running, by name: an
+     * extension's source is registered only while the extension is enabled,
+     * so these are known by the kind the extension declares. A demo lists
+     * none, as it offers none.
+     *
+     * @return list<array{slug: string, name: string, description: string, setAside: bool}>
+     */
+    private function sourcesNotRunning(): array
+    {
+        if (app(DemoMode::class)->isEnabled()) {
+            return [];
+        }
+
+        $registry = app(ExtensionRegistry::class);
+        $problems = app(ExtensionProblems::class);
+        $notRunning = [];
+
+        foreach ($registry->ofKind(ExtensionKind::MigrationSource) as $extension) {
+            if (! $registry->isEnabled($extension->slug())) {
+                $notRunning[] = [
+                    'slug' => $extension->slug(),
+                    'name' => $extension->name(),
+                    'description' => $extension->description(),
+                    'setAside' => $problems->hasSetAside($extension->slug()),
+                ];
+            }
+        }
+
+        return $notRunning;
     }
 
     /**

@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 use App\Contracts\Extensions\ContributesToHome;
 use App\Contracts\Extensions\DonorOSExtension;
+use App\Enums\ExtensionKind;
 use App\Exceptions\ExtensionFailedException;
 use App\Services\Extensions\ExtensionProblems;
 use App\Services\Extensions\ExtensionRegistry;
 use Illuminate\Support\Facades\Exceptions;
 use Tests\Fixtures\Extensions\FaultyExtension;
+use Tests\Fixtures\Extensions\KindedExtension;
 use Tests\Fixtures\Extensions\OtherExtension;
 use Tests\Fixtures\Extensions\SampleExtension;
 use Tests\Fixtures\Extensions\SampleExtensionServiceProvider;
@@ -48,6 +50,19 @@ it('lists what is installed by name, enabled or not', function () {
         ->and($registry->find('sample'))->toBeInstanceOf(SampleExtension::class)
         ->and($registry->find('tickets'))->toBeNull()
         ->and($registry->enabled())->toBe([]);
+});
+
+it('lists the installed extensions of a kind, enabled or not, by name', function () {
+    config(['donoros.extensions.enabled' => ['harbor']]);
+    $registry = emptyRegistry();
+
+    $registry->register(new KindedExtension('willow', 'Willow Records', ExtensionKind::MigrationSource));
+    $registry->register(new KindedExtension('harbor', 'Harbor Data', ExtensionKind::MigrationSource));
+    $registry->register(new KindedExtension('northpay', 'North Pay', ExtensionKind::PaymentGateway));
+    $registry->register(new OtherExtension);
+
+    expect(slugs($registry->ofKind(ExtensionKind::MigrationSource)))->toBe(['harbor', 'willow'])
+        ->and(slugs($registry->ofKind(ExtensionKind::PaymentGateway)))->toBe(['northpay']);
 });
 
 it('enables only what the configuration names', function () {
