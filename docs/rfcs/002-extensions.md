@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Proposed. The seams and the official extensions, Outbound Webhooks and Authorize.net, implement it as written. Amended for DonorOS 1.2.0: see [Amendments](#amendments). |
+| Status | Proposed. The seams and the official extensions, Outbound Webhooks and Authorize.net, implement it as written. Amended for DonorOS 1.2.0 and 1.3.0: see [Amendments](#amendments). |
 | Date | 2026-12-12 |
 | Scope | How work that does not belong in the core is added to DonorOS: the extension contract, discovery and enablement, the rules that protect the ledger, and the public seams an extension builds on |
 
@@ -43,6 +43,16 @@ An extension describes itself with one class:
 | `filamentPlugin()` | `?Filament\Contracts\Plugin` | What it adds to the panel, if anything. Asked only while the extension is enabled |
 
 An extension that adds to the Home page or to a constituent's profile also implements the interface for that hook. See [Panel hooks](#panel-hooks).
+
+### Its kind
+
+An extension that is a payment gateway or a source for a migration says so, by also implementing `App\Contracts\Extensions\DeclaresKind`:
+
+| Method | Returns | Notes |
+| --- | --- | --- |
+| `kind()` | `App\Enums\ExtensionKind` | `PaymentGateway` or `MigrationSource`. It never changes, and it is asked whether the extension is enabled or not |
+
+The kind is how Settings tells the extensions that take part in the workspace from those that connect it to a payment provider or bring another system's records over once. Settings → Extensions lists each kind under a heading of its own, and Settings → Imports lists every migration source that is installed, turned on or not. An extension of any other kind implements nothing more: it is listed with the rest.
 
 ### Discovery
 
@@ -165,7 +175,7 @@ The rules:
 
 ### Extension contract and registry
 
-`DonorOSExtension`, `ExtensionServiceProvider`, and `ExtensionRegistry`, as described in section 1. The registry answers what is installed (`all()`), what is enabled (`enabled()`, `isEnabled()`), which enabled extensions take part in a hook (`implementing()`), and what each of them answers when asked (`gather()`). The core asks through `gather()`: an extension that throws there is set aside, and the rest are still asked. An extension that was set aside, or was built for another DonorOS, is not enabled, whatever the environment says.
+`DonorOSExtension`, `DeclaresKind`, `ExtensionKind`, `ExtensionServiceProvider`, and `ExtensionRegistry`, as described in section 1. The registry answers what is installed (`all()`), which installed extensions are of a kind (`ofKind()`), what is enabled (`enabled()`, `isEnabled()`), which enabled extensions take part in a hook (`implementing()`), and what each of them answers when asked (`gather()`). The core asks through `gather()`: an extension that throws there is set aside, and the rest are still asked. An extension that was set aside, or was built for another DonorOS, is not enabled, whatever the environment says.
 
 ### Panel hooks
 
@@ -230,6 +240,8 @@ More than one gateway can be connected at once. Choosing another for the giving 
 
 Everything after the driver is the core's: the webhook is verified, recorded once, and applied through `RecordGiftAction` and `ReverseGiftAction`. A driver holds what is specific to its provider and nothing else.
 
+The extension that holds a driver declares the kind `PaymentGateway`.
+
 A driver answers a request it cannot verify with `App\Exceptions\InvalidWebhookException`, and a gateway that cannot be asked with `App\Exceptions\GatewayUnavailableException`, whose message is safe to show. Both are part of this seam.
 
 That includes the names of its settings. A driver returns the environment variables that connect it from `connectionSettings()`, and Settings and Getting Started show the gateway's own label and variables. A driver that names none is described in general terms. The core names no provider outside its driver.
@@ -270,7 +282,8 @@ A `SourcePage` holds rows, each an array of text by field key, the cursor to ask
 - **When its records change.** A source that finds that the records it was reading changed while it read them, so that what it handed over may be incomplete, throws `App\Exceptions\ImportSourceChangedException` with a message that is safe to show. The rows staged for the run are let go, and the run waits for a person to read it again from the start. Nothing of it was imported, because a run is checked only once it has been read to the end.
 - **Settings.** A source reads its credentials from the environment through a configuration file of its own, and returns only their names. Settings shows them. A source found by its directory takes its settings from `.env.extensions`, official or not.
 - **A file of its own.** A source that also implements `App\Contracts\Imports\ProvidesHeaderPresets` names the columns of the files its system exports, so that a file exported by hand is matched to fields without a person choosing each one.
-- **On a public demo** no source is offered: a visitor could point one at any address.
+- **Its kind.** The extension that holds a source declares the kind `MigrationSource`. Settings → Imports then lists it while it is turned off too, with how to turn it on: a source is registered only while its extension is enabled, so the kind is how the page knows of it. A source is for moving to DonorOS, not for keeping two systems in step, and the page says to turn it off once the migration is done.
+- **On a public demo** no source is offered: a visitor could point one at any address. Settings → Imports lists none, turned on or not.
 
 No test reaches a source's system. `Tests\TestCase` refuses any request a test did not fake.
 
@@ -295,7 +308,7 @@ An extension seeds through its own actions and into its own tables, as it writes
 
 ## 4. Settings → Extensions
 
-An admin sees every installed extension with its name, version, description, and whether it is active, and a link to its settings when it is active and has any. The page changes nothing. It says how an extension is turned on, and names any slug in the configuration that matches nothing installed. It also names an extension that could not start, one built for another DonorOS, and a directory under `extensions/` that could not be loaded, each with the reason, and it states the version of DonorOS that is running.
+An admin sees every installed extension with its name, version, description, and whether it is active, and a link to its settings when it is active and has any. Payment gateways and migration sources are listed under headings of their own, each with a sentence on what that kind is for, and the rest under one more when either is present. The heading over migration sources says that one reads another system so that its records can be brought over, changes nothing there, and keeps nothing in step, and it leads to Settings → Imports. The page changes nothing. It says how an extension is turned on, and names any slug in the configuration that matches nothing installed. It also names an extension that could not start, one built for another DonorOS, and a directory under `extensions/` that could not be loaded, each with the reason, and it states the version of DonorOS that is running.
 
 ## 5. Outbound Webhooks
 
@@ -522,3 +535,4 @@ Changes made to the design after it was implemented. The sections above describe
 | 2026-12-16 | Authorize.net is the second official extension: a payment gateway driver with one table of its own. | A second driver holds the gateway contract to its word, and an organization that already has an Authorize.net merchant account can take gifts through it. |
 | 2026-12-16 | Added import sources to the seams: `ImportSource`, `SourcePage`, `ProvidesHeaderPresets`, `ImportSourceManager::extend()`, `ImportSourceUnavailableException`, `ImportType`, and the keys of the fields an import reads. | An organization moving from another system should not have to export, reshape, and upload every table by hand. A source only reads, so the checks and the actions between it and the records stay the core's. |
 | 2026-12-17 | Added `ExactJsonReader` and `ImportSourceChangedException` to the seams. `SourcePage` gains `leftOut`, an optional argument at its end. A gift row may name its currency, as the field `currency`. | The first sources built on the contract read JSON, where an amount is a number, and read pages by their position, where a record deleted during the read moves the rest. A source that leaves records out has to be able to say how many, and a gift in another currency has to be set aside rather than taken for the organization's. |
+| 2026-12-17 | Added `DeclaresKind`, `ExtensionKind`, and `ExtensionRegistry::ofKind()` to the seams, for 1.3.0. Settings → Extensions lists payment gateways and migration sources apart from the rest, and Settings → Imports lists a migration source that is installed and turned off. | Listed beside the extensions that take part in the workspace, the two migration sources read as lasting connections to other systems. An organization looking for a way to move its records found nothing under Imports until it had turned a source on. The core could not tell a source from any other extension until it was enabled, and `DonorOSExtension` gains no method within a major version, so the kind is a contract of its own. |
