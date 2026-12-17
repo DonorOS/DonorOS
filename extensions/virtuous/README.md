@@ -48,7 +48,7 @@ On a public demo no source is offered, whatever key is set.
 
 - **IDs.** Virtuous numbers contacts and individuals separately, so DonorOS keeps an organization's ID as `C-` and the contact's ID, and a person's as `I-` and the individual's ID. A later migration finds each again by that ID.
 - **Email addresses and phone numbers.** The primary one of each kind comes over, or the first when none is primary. The others are listed with the row, and the import page counts the people who have more than one. An archived email address or phone number is left out.
-- **Email preferences.** Someone unsubscribed from all email in Virtuous asks for no email in DonorOS. The opt-in of each address is not brought over.
+- **Email preferences.** Someone unsubscribed from all email in Virtuous asks for no email in DonorOS. Nothing narrower is brought over: the opt-in of each address, and an opt-out of one channel or one list, stay in Virtuous. Review them there before your first mass email or mailing from DonorOS.
 - **Archived contacts** are brought over, with their giving. Deceased individuals are marked deceased.
 - **Merged contacts** are left out: the contact each was merged into is read in its place. The report counts them.
 - **A household contact with no individual** is left out and counted, and any gift to it is set aside, as it has no one to credit.
@@ -95,6 +95,7 @@ These follow the published reference, and are to be checked against a live accou
 - A gift's segment names its campaign.
 - A reversing transaction names the gift it reverses as `reversedGiftId`. Until that is seen, expect reversals to be set aside.
 - Contact method types name the kind of method, such as Home Email or Mobile Phone.
+- How an organization's gift that names one of its people in `contactIndividualId` is meant: as the organization's gift or as that person's. This source credits every such gift to the organization.
 
 ## Check your work
 
