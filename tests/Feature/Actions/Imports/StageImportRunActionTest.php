@@ -132,8 +132,9 @@ it('adds up what the source read and left out, page by page', function () {
     $run = $this->stage->handle($run);
 
     expect($run->status)->toBe(ImportRunStatus::Checking)
-        // A count of none is not kept, and what is counted is kept without the spaces around it.
-        ->and($run->leftOut())->toBe(['private notes' => 6, 'archived lists' => 3]);
+        // A count of none is not kept, and what is counted is kept without the spaces around it,
+        // listed by name in one order on every database.
+        ->and($run->leftOut())->toBe(['archived lists' => 3, 'private notes' => 6]);
 });
 
 it('takes a whole number as its digits, and text without the spaces around it', function () {

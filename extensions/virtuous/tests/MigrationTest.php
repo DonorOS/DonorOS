@@ -59,7 +59,7 @@ it('brings over what Virtuous holds, and says what it left out', function () {
         ->and($migration->runs->map(fn (ImportRun $run): array => [$run->type->value, $run->created_count, $run->leftOut()])->all())->toBe([
             ['funds', 3, []],
             ['campaigns', 2, []],
-            ['constituents', 5, ['merged contacts' => 1, 'household contacts with no individual' => 1]],
+            ['constituents', 5, ['household contacts with no individual' => 1, 'merged contacts' => 1]],
             // Seven rows made six gifts: the two parts of a split gift each say they made it.
             ['gifts', 7, []],
             ['notes', 2, ['private notes' => 1]],

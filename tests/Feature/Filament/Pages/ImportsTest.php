@@ -551,7 +551,7 @@ describe('a run read from a source', function () {
 
         importPage($run, $this->admin)
             ->assertSeeHtml('data-import-left-out')
-            ->assertSeeInOrder(['Some records were read and are not brought over:', 'private notes (', '4', ') and', 'merged contacts (', '2', ').'])
+            ->assertSeeInOrder(['Some records were read and are not brought over:', 'merged contacts (', '2', ') and', 'private notes (', '4', ').'])
             ->assertSee('Only their number is kept.');
 
         FakeImportSource::install([ImportType::Constituents->value => [['legacy_id' => 'N-1', 'first_name' => 'Ada', 'last_name' => 'Lovelace']]]);

@@ -176,7 +176,9 @@ class ImportRun extends Model
     }
 
     /**
-     * How many records the source read and left out, by what they are.
+     * How many records the source read and left out, by what they are, in
+     * the order of their names. PostgreSQL keeps the keys of a JSON object
+     * in an order of its own, so the order they were counted in is not kept.
      *
      * @return array<string, int>
      */
@@ -189,6 +191,8 @@ class ImportRun extends Model
                 $counts[(string) $what] = $count;
             }
         }
+
+        ksort($counts, SORT_STRING | SORT_FLAG_CASE);
 
         return $counts;
     }

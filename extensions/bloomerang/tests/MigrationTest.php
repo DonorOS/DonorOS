@@ -62,8 +62,8 @@ it('brings over what Bloomerang holds, and says what it left out', function () {
             ['campaigns', 2, []],
             ['constituents', 5, []],
             // Eight rows made seven gifts: the two parts of a split gift each say they made it.
-            ['gifts', 8, ["soft credits to the gift's own donor" => 1, 'soft credits beyond the first on a designation' => 1, 'pledges and recurring gift schedules' => 2]],
-            ['notes', 3, ['notes with no text' => 1, 'mass emails' => 1]],
+            ['gifts', 8, ['pledges and recurring gift schedules' => 2, 'soft credits beyond the first on a designation' => 1, "soft credits to the gift's own donor" => 1]],
+            ['notes', 3, ['mass emails' => 1, 'notes with no text' => 1]],
         ])
         ->and(ImportRunRow::query()->where('status', 'issue')->pluck('message')->all())->toBe([]);
 });
