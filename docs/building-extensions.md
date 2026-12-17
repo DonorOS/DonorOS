@@ -294,6 +294,7 @@ Tests live in `extensions/<slug>/tests` and are written with Pest. They run with
 - **Keep `tests/GuardrailsTest.php`.** Its first test records every statement the extension runs and fails on a write to a table without its prefix. Add each new thing the extension does inside `expectWritesOnlyTo()`.
 - **Test the disabled state** with `Tests\Fixtures\Extensions\BootsWithExtensionsDisabled`, as `tests/DisabledTest.php` does.
 - **Reach no network.** Fake every outbound request with `Http::fake()`.
+- **Check classes by reflection, not with `arch()`.** Pest's architecture tests find classes through Composer's class map. An extension found by its directory is not in it, so an `arch()` test of its namespace passes without checking anything. Read the files under `src/` and test each class with `ReflectionClass`, as the official migration sources do in their `GuardrailsTest.php`. For the same reason, a dataset cannot name one of the extension's classes or constants, and Pest reports `DatasetMissing`: wrap the value in a closure, which Pest calls when the test runs.
 - **Cover every change in behavior**, and each role that may and may not use what you add.
 
 A factory user is an admin. Use the `role()`, `finance()`, and `viewer()` states for anyone else.
