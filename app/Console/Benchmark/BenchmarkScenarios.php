@@ -1,0 +1,117 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Console\Benchmark;
+
+use App\Enums\StewardshipCueType;
+use App\Filament\Pages\DataHealth;
+use App\Filament\Pages\Duplicates;
+use App\Filament\Pages\Home;
+use App\Filament\Pages\ViewsAndReports;
+use App\Filament\Resources\Constituents\ConstituentResource;
+use App\Filament\Resources\Gifts\GiftResource;
+use App\Models\Constituent;
+use App\Models\EmailAddress;
+use App\Models\Gift;
+use App\Models\User;
+use App\Services\Benchmark\Data\BenchmarkScenario;
+use App\Services\Benchmark\PageVisitor;
+use App\Services\Dashboard\HomeDashboardService;
+use App\Services\DataHealth\DataHealthService;
+use App\Services\Mcp\LapsedDonorService;
+use App\Services\Receipts\ReceiptPreflightService;
+use App\Services\Stewardship\StewardshipCuesService;
+use App\Services\Stewardship\StewardshipQueueService;
+use Carbon\CarbonImmutable;
+use Filament\Facades\Filament;
+use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Support\Str;
+use RuntimeException;
+
+/**
+ * What `donoros:benchmark-run` measures: the pages people open most and
+ * the work that grows with the data behind them, as `docs/performance.md`
+ * lists it.
+ */
+final readonly class BenchmarkScenarios
+{
+    public function __construct(
+        private PageVisitor $pages,
+        private HomeDashboardService $dashboard,
+        private StewardshipQueueService $queue,
+        private StewardshipCuesService $cues,
+        private DataHealthService $dataHealth,
+        private LapsedDonorService $lapsed,
+        private ReceiptPreflightService $preflight,
+    ) {}
+
+    /**
+     * Every scenario, as the user would see it.
+     *
+     * @return list<BenchmarkScenario>
+     *
+     * @throws RuntimeException When the database holds no gift to measure.
+     */
+    public function all(User $user): array
+    {
+        $page = fn (string $name, string $description, string $url): BenchmarkScenario => new BenchmarkScenario(
+            $name,
+            $description,
+            fn () => $this->pages->open($url, $user),
+        );
+
+        $heaviest = Gift::query()->toBase()->select('donor_id')->groupBy('donor_id')->orderByRaw('count(*) desc')->orderBy('donor_id')->value('donor_id')
+            ?? throw new RuntimeException('There are no gifts to measure. Seed some with php artisan donoros:benchmark-seed.');
+        $surname = Constituent::query()->whereNotNull('last_name')->orderByDesc('id')->value('last_name') ?? 'Smith';
+        $rare = Str::before((string) EmailAddress::query()->orderByDesc('id')->value('email'), '@');
+        $lastYear = CarbonImmutable::today()->year - 1;
+        $search = Filament::getGlobalSearchProvider() ?? throw new RuntimeException('The workspace has no search in its top bar.');
+
+        $scenarios = [
+            $page('home', 'Home, as an admin opens it', Home::getUrl()),
+            new BenchmarkScenario('home.figures', "Home's figures: raised, retention, sustainers, unacknowledged gifts", fn () => $this->dashboard->kpis()),
+            new BenchmarkScenario('home.queue', 'The stewardship queue', fn () => $this->queue->items()),
+            new BenchmarkScenario('home.cues', 'The four stewardship cues, counted', fn () => $this->cues->cues()),
+            new BenchmarkScenario('home.data-health', 'The six data health checks, counted', fn () => $this->dataHealth->summary()),
+        ];
+
+        foreach (StewardshipCueType::cases() as $type) {
+            $scenarios[] = new BenchmarkScenario("cue.{$type->value}", "One cue counted: {$type->value}", fn () => $this->cues->find($type->value));
+        }
+
+        foreach ($this->dataHealth->checks() as $check) {
+            $scenarios[] = new BenchmarkScenario("check.{$check->key()}", "One check counted: {$check->label()}", fn () => $check->count());
+        }
+
+        $scenarios = [
+            ...$scenarios,
+            $page('people', 'People & Households, by name', ConstituentResource::getUrl('index')),
+            $page('people.by-giving', 'People & Households, by lifetime giving', ConstituentResource::getUrl('index', ['sort' => 'lifetime_cents:desc'])),
+            $page('people.search', "People & Households, searched for [{$surname}]", ConstituentResource::getUrl('index', ['search' => $surname])),
+            $page('gifts', 'The gift ledger', GiftResource::getUrl('index')),
+            $page('gifts.by-method', 'The gift ledger, gifts of stock only', GiftResource::getUrl('index', ['filters' => ['payment_method' => ['value' => 'stock']]])),
+            $page('gifts.unacknowledged', 'The gift ledger, unacknowledged gifts only', GiftResource::getUrl('index', ['filters' => ['acknowledgment' => ['value' => 'unacknowledged']]])),
+            $page('views', 'Views & Reports, with the count of each view', ViewsAndReports::getUrl()),
+        ];
+
+        foreach (ViewsAndReports::VIEWS as $view) {
+            $label = $view::getNavigationLabel();
+            $label = $label instanceof Htmlable ? strip_tags($label->toHtml()) : $label;
+            $key = Str::after($view::getSlug(), 'reports/');
+
+            $scenarios[] = new BenchmarkScenario("count.{$key}", "The count on the card of {$label}, under Views & Reports", fn () => $view::count());
+            $scenarios[] = $page("view.{$key}", "The pinned view {$label}", $view::getUrl());
+        }
+
+        return [
+            ...$scenarios,
+            $page('profile', 'The profile of the donor with the most gifts', ConstituentResource::getUrl('view', ['record' => $heaviest])),
+            $page('duplicates', 'Duplicates, likely pairs', Duplicates::getUrl()),
+            $page('data-health', 'Data Health, the first check', DataHealth::getUrl()),
+            new BenchmarkScenario('search.global', 'Search in the top bar for one email address', fn () => $search->getResults($rare)),
+            new BenchmarkScenario('mcp.lapsed', 'Lapsed donors over MCP, the first page', fn () => $this->lapsed->find('lybunt', null, null, 1)),
+            new BenchmarkScenario('receipts.statements', "Who would be sent last year's statement", fn () => $this->preflight->forYear($lastYear)),
+        ];
+    }
+}
