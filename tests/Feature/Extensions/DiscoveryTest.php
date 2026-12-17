@@ -56,6 +56,20 @@ it('starts an extension found by its directory once it is enabled, and loads its
     'not enabled' => ['bag_check', false],
 ]);
 
+it('adds one autoloader to a process, however often the application starts in it', function () {
+    // The application loads the directories each time it starts, as it does once for each test.
+    ExtensionOnDisk::named('cue_card', root: $this->root);
+    app(ExtensionDiscovery::class)->load(app());
+    $autoloaders = count(spl_autoload_functions());
+
+    ExtensionOnDisk::named('prompt_book', root: $this->root);
+    app(ExtensionDiscovery::class)->load(app());
+    app(ExtensionDiscovery::class)->load(app());
+
+    expect(count(spl_autoload_functions()))->toBe($autoloaders)
+        ->and(app(ExtensionRegistry::class)->find('prompt_book'))->toBeInstanceOf('Example\PromptBook\PromptBookExtension');
+});
+
 it('leaves alone an extension that Composer installed', function () {
     // Outbound Webhooks is installed by Composer. A directory that claims its package is not loaded a second time.
     ExtensionOnDisk::named('webhooks_copy', ['files' => [

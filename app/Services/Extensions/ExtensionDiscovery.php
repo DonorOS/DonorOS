@@ -23,6 +23,17 @@ use UnexpectedValueException;
  */
 final class ExtensionDiscovery
 {
+    /**
+     * Every extension whose classes this process loads, by its directory.
+     * One autoloader serves them all, however often the application starts
+     * in one process, as it does once for each test.
+     *
+     * @var array<string, ExtensionManifest>
+     */
+    private static array $loading = [];
+
+    private static bool $isAutoloading = false;
+
     public function __construct(
         private readonly Repository $config,
         private readonly ExtensionProblems $problems,
@@ -60,21 +71,34 @@ final class ExtensionDiscovery
             return;
         }
 
-        spl_autoload_register(function (string $class) use ($manifests): void {
-            foreach ($manifests as $manifest) {
-                $file = $manifest->fileOf($class);
+        foreach ($manifests as $manifest) {
+            self::$loading[$manifest->directory] = $manifest;
+        }
 
-                if ($file !== null) {
-                    require_once $file;
-
-                    return;
-                }
-            }
-        });
+        if (! self::$isAutoloading) {
+            spl_autoload_register(self::autoload(...));
+            self::$isAutoloading = true;
+        }
 
         foreach ($manifests as $manifest) {
             foreach ($manifest->providers as $provider) {
                 $this->register($app, $manifest, $provider);
+            }
+        }
+    }
+
+    /**
+     * Load a class from the extension whose namespace holds it.
+     */
+    private static function autoload(string $class): void
+    {
+        foreach (self::$loading as $manifest) {
+            $file = $manifest->fileOf($class);
+
+            if ($file !== null) {
+                require_once $file;
+
+                return;
             }
         }
     }
