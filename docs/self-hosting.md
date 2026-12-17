@@ -325,6 +325,8 @@ The new release is built while the old one is still running. DonorOS is then sto
 
 After an upgrade from 1.1 or earlier, DonorOS compares the constituents already on file for duplicates, once. The worker does it in short jobs, starting when someone first opens Home or Data Health, and nothing has to be run by hand. Until it finishes, Data Health says that it is still comparing, and everything else works as usual.
 
+The upgrade to 1.2 adds PostgreSQL's `pg_trgm` extension, which search uses, and the indexes that rely on it. The Compose stack's PostgreSQL has the extension, so nothing has to be done. The indexes are built while `migrate` runs, which adds about half a minute to the downtime for every ten million gifts on file. If `migrate` stops with a message about `pg_trgm`, nothing has changed: see [Running the image another way](#running-the-image-another-way).
+
 If `docker compose ps -a` shows that `migrate` did not exit with code 0, the new release has not started. Read why with `docker compose logs migrate`. To go back, check out the release you were running, run `docker compose build`, and restore the backup you just made.
 
 To run a particular release in place of the latest code, check out its tag before building, such as `git checkout v1.0.0`.
@@ -336,7 +338,7 @@ An import of a few thousand rows needs no preparation. [Migrating to DonorOS](mi
 1. **Make a backup.** Run `scripts/backup.sh`. An import adds records and removes none, and a posted gift is never deleted. The way back from an import that should not have been run is the backup made before it.
 2. **Decide what your extensions should hear.** An imported constituent or gift is recorded as any other is, so each one raises its event. Outbound Webhooks would send a request for every one of them. The import's page names the extensions that are listening before anything is imported. To keep one quiet, pause what it sends in its own settings, or take its slug out of `DONOROS_ENABLED_EXTENSIONS`, run `docker compose up -d`, and put it back when the import has finished.
 3. **Leave the worker running.** The check and the import are done by `worker` in short jobs, each of which queues the next. Closing the browser changes nothing. If the worker is restarted part of the way through, the run shows as stopped within a few minutes, and carrying it on picks up at the row it had reached. No row is imported twice.
-4. **Give it time.** Each row is saved under the same rules as a record entered by hand, in a transaction of its own. A row late in a long import takes as long as the first, so the time an import takes grows in step with its rows.
+4. **Give it time.** Each row is saved under the same rules as a record entered by hand, in a transaction of its own. A row late in a long import takes as long as the first, so the time an import takes grows in step with its rows. With one worker, as the Compose stack runs it, a file of 50,000 gifts takes about a quarter of an hour to check and import, and 10,000 constituents about six minutes. [Performance](performance.md#importing) gives the figures.
 5. **Look at Data Health afterwards.** An import creates the records it is given. Two that look like one person are listed under likely duplicates, for a person to merge or to set aside.
 
 An uploaded file holds up to 10 MB and 50,000 rows. Split a larger export into several files. Keep the rows of one gift in one file, and a refund in the same file as its gift or in a later one.
@@ -381,6 +383,8 @@ The Compose stack is one way to run the image. On a platform that runs container
 On start, a container applies pending migrations and then caches its configuration. Set `AUTORUN_LARAVEL_MIGRATION=false` on the worker and the scheduler, so that only the web container migrates.
 
 Run in a container of its own, PostgreSQL needs more shared memory than the 64 MB Docker gives a container by default, or a count over a large ledger fails. The Compose stack gives it 256 MB of shared memory with `shm_size`.
+
+DonorOS needs PostgreSQL 16 or later with the `pg_trgm` extension, which lets a search find text inside a name or a number without reading every row. The extension is one of PostgreSQL's standard modules: the official Docker image has it, as do most managed PostgreSQL services. DonorOS adds it to its database when it migrates. If the user DonorOS connects as may not add an extension, the migration stops, says so, and changes nothing. Have the owner of the database run `CREATE EXTENSION pg_trgm;` in DonorOS's database, then start DonorOS again.
 
 When the database is on another network, set `DB_DISABLE_PREPARES=true`. DonorOS then sends each query to PostgreSQL in one trip instead of three, and a page that runs many queries is answered sooner. The database still binds the values, so nothing else changes. With the database beside the application, as in the Compose stack, leave it off.
 

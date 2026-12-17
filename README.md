@@ -141,7 +141,7 @@ Official extensions also read other systems' records over their APIs, for [a mig
 
 - **Built for nonprofits.** Individuals, households, gifts, and soft credits are first-class concepts.
 - **Calm interface.** A quiet navigation rail, a white workspace, hairline borders, and tabular figures for financial data.
-- **Self-hostable.** One Docker image and PostgreSQL are all it needs.
+- **Self-hostable.** One Docker image and PostgreSQL are all it needs. [Performance](docs/performance.md) records how it runs with a million constituents and ten million gifts.
 - **Careful with money and data.** Amounts are integer cents with a currency code. Payment capture is delegated to the gateway.
 - **Open about AI.** Each organization connects the AI it already uses through an open protocol, and the ledger stays in people's hands. AI also assists development, and all code meets the same standard, however it was written.
 

@@ -1,0 +1,141 @@
+# Performance
+
+How DonorOS answers with a large organization's records on file, what was changed to make it so, and how to measure it again. Every figure here was measured with the two commands DonorOS ships for the purpose, on the machine described below.
+
+## The machine and the database
+
+- 8 processor cores, 31 GB of memory, and an NVMe solid-state disk.
+- PostgreSQL 16 in the image the Compose stack runs, `postgres:16-alpine`, with its default settings: 128 MB of shared buffers and 4 MB of memory for each sort. Every write was made durable, and autovacuum was on, as in production.
+- The application ran on the same machine and reached PostgreSQL through a published port.
+
+A server with less memory holds less of the database in memory, and a large ledger is read from disk more often. The figures are a guide to the shape of the work, not a promise for other hardware.
+
+## The data
+
+`php artisan donoros:benchmark-seed` writes a synthetic nonprofit into an empty database. Three presets give its size:
+
+| Preset | Constituents | Gifts |
+| --- | ---: | ---: |
+| `small` | 10,000 | 50,000 |
+| `medium` | 100,000 | 1,000,000 |
+| `large` | 1,000,000 | 10,000,000 |
+
+Each covers eight years of giving to the day it is seeded. Constituents are people in households of one to four, with about one in twenty an organization. About three in five give, most a little and a few a great deal, and more in December. About one gift in eighty is refunded in part or in full. Some give monthly, some have pledged, some are deceased or archived, a few hundred in every hundred thousand are planted duplicates, and about three in a hundred have no way to be reached. Most gifts are receipted, and the receipts and year-end statements are on file. Names and addresses are made up, and every email address is at `example.com`, `example.net`, or `example.org`, which can never receive mail.
+
+The seeder copies rows in bulk and raises no event, so no extension hears of them. It still inserts each gift as a draft and posts it by update, so PostgreSQL's ledger triggers check every gift's designations.
+
+| Preset | Seeded in | Database | Write-ahead log written |
+| --- | ---: | ---: | ---: |
+| `small` | 18 seconds | 95 MB | 221 MB |
+| `medium` | 4.6 minutes | 957 MB | 3.1 GB |
+| `large` | 69 minutes | 9.7 GB | 64 GB |
+
+PostgreSQL recycles its write-ahead log as it goes, and kept about 1 GB of it on disk. The large preset needs about 12 GB of free disk in all.
+
+## What is measured
+
+`php artisan donoros:benchmark-run` signs in as the first active admin and opens each page as a browser would. A page is opened inside the process, through the whole of the application's handling of a request but no network. It runs each scenario once to warm up and then five times, and reports the median time, the 95th percentile, and the number of queries. `--explain` adds PostgreSQL's plan for the slowest queries of each.
+
+The scenarios are Home and each part of it, People & Households by name, by lifetime giving, and searched, the gift ledger and its filters, Views & Reports and each pinned view and the count on its card, the profile of the donor with the most gifts, Duplicates, Data Health, search in the top bar, lapsed donors over MCP, and the check of who would be sent last year's statements. `donoros:benchmark-run --list` names them all.
+
+## Before and after
+
+The median of five runs, after one to warm up. "Did not finish" is a query stopped after thirty seconds. Before the changes below, only the medium preset was measured.
+
+| Scenario | 1,000,000 gifts, before | 1,000,000 gifts, after | 10,000,000 gifts, after |
+| --- | ---: | ---: | ---: |
+| Home | did not finish | 0.82 s | 10.9 s |
+| Home's figures | did not finish | 0.60 s | 9.3 s |
+| Views & Reports | did not finish | 45 ms | 46 ms |
+| Unacknowledged Gifts | did not finish | 0.43 s | 5.0 s |
+| First-Time Donors | did not finish | 1.5 s | 16 s |
+| The gift ledger, unacknowledged only | did not finish | 0.61 s | 7.6 s |
+| Search in the top bar | 0.86 s | 5 ms | 0.17 s |
+| People & Households, searched | 0.35 s | 60 ms | 0.15 s |
+| People & Households, by name | 67 ms | 70 ms | 0.19 s |
+| The gift ledger | 0.10 s | 99 ms | 0.33 s |
+| The profile of the donor with the most gifts | 79 ms | 76 ms | 0.17 s |
+| Open Pledges | 84 ms, 31 queries | 69 ms, 7 queries | 62 ms, 7 queries |
+| LYBUNT | 1.2 s | 1.2 s | 13 s |
+| Duplicates | 1.1 s | 1.1 s | 18 s |
+| Data Health | 1.1 s | 1.1 s | 13 s |
+| Who would be sent last year's statements | 11 s | 5.9 s | 67 s |
+
+The small preset answers every scenario but the statements check in under 0.2 seconds, and that one in 0.5.
+
+## What changed
+
+Each change was made with PostgreSQL's plan for the query before and after it, at a million gifts, and checked again at ten million.
+
+- **Gifts no receipt lists.** The unacknowledged count on Home, its view, the Gifts list's filter, and the first-time donors cue compared every gift with the list of every receipted gift, `NOT IN` a subquery. Once that list outgrew the memory a query may use, PostgreSQL compared it row by row, and the plan's estimate came to 33.6 billion. The count did not finish in thirty seconds. It is now `NOT EXISTS`, which PostgreSQL answers with an anti-join: 0.4 seconds.
+- **Gifts that still stand.** A gift reversed in full counts nowhere. Whether a gift still stands is answered from a small partial index of posted reversals and their amounts, without reading the ledger again.
+- **Retention on Home** worked out, for every donor in every year, whether they were new, which Home never shows. It now reads only the two fiscal years it compares.
+- **Search.** Search in the top bar, and the People list's search, looked for a word in names, email addresses, check numbers, payment ids, receipt numbers, and other systems' ids by joining those tables and testing each with `OR`, which no index can serve, and read every row: 0.9 seconds at a million gifts. Each is now looked up apart, through a trigram index on its lower-case text, and the ids are put together: 5 milliseconds. This is what needs `pg_trgm`.
+- **Counts that wait for no one.** Home's cues and data health, and the count on each card under Views & Reports, are counted after the page is drawn, each in a deferred component.
+- **Home's queue.** Home draws the stewardship queue 25 rows at a time, with a button for more. At a million constituents the queue held ten thousand rows, and drawing every one took 14 seconds.
+- **Open Pledges** reads the balance of a page of pledges in one query, where it read each pledge's apart.
+- **Statements.** The check of who would be sent a year's statements holds a thousand donors in memory at a time, not the year's, and no longer compares each donor with every statement issued.
+- **No query in a loop.** In local development and in tests, reading a relation that was not loaded fails, so that a page cannot quietly run a query for each row. `tests/Feature/Performance/QueryCountTest.php` holds Home, the two main lists, each pinned view, and a profile to as many queries with 50 rows as with 5.
+- **Shared memory.** At a million constituents, a data health check that PostgreSQL works on with several processes needed more than the 64 MB of shared memory Docker gives a container by default, and Data Health could not open. The Compose stack gives PostgreSQL 256 MB.
+
+The ledger's filters by status and payment method were measured for an index and need none: the ledger is read in date order from the index on the date, filtered or not.
+
+## Home's counts
+
+Beside its figures and the stewardship queue, Home counts the four stewardship cues under Worth a look and the six checks under Data health. Each counts over the whole ledger or every constituent. They are counted a moment after the page is drawn, in components of their own, so the page does not wait for them, and the counts stay live.
+
+| Count | 1,000,000 gifts | 10,000,000 gifts |
+| --- | ---: | ---: |
+| First-time donors to thank | 0.63 s | 7.6 s |
+| Lapsed donors | 0.47 s | 6.0 s |
+| Recurring gifts that need attention | 0.3 ms | 0.4 ms |
+| Cards that expire soon | 0.3 ms | 0.8 ms |
+| Likely duplicates | 0.28 s | 5.1 s |
+| Cannot be sent a receipt | 0.21 s | 2.5 s |
+| Deceased with open items | 0.17 s | 0.31 s |
+| No way to reach | 39 ms | 0.59 s |
+| Incomplete name | 17 ms | 0.13 s |
+| Dormant | 0.32 s | 4.0 s |
+
+## Importing
+
+An import is checked and then imported by the worker, one row at a time in a transaction of its own, through the same actions as a record entered by hand. A sample of 10,000 constituents and then 50,000 gifts was uploaded, checked, and imported through the database queue with one worker, as the Compose stack runs it, into a database that held a handful of records:
+
+| Rows | Checked | Imported |
+| --- | ---: | ---: |
+| 10,000 constituents | 72 s, 138 a second | 278 s, 36 a second |
+| 50,000 gifts | 287 s, 174 a second | 531 s, 94 a second |
+
+The gifts imported came to the file's total to the cent. A slice of rows takes as long late in a run as early in it, so the time grows in step with the rows: 500,000 gifts would take about 48 minutes to check and an hour and a half to import, uploaded as ten files of 50,000. Each imported gift raises its event, as any gift does: an extension that listens hears every one, as [Before a large import](self-hosting.md#before-a-large-import) explains.
+
+## Upgrading
+
+The upgrade to 1.2 adds `pg_trgm` and builds eight trigram indexes and the index of posted reversals while `migrate` runs. On ten million gifts and a million constituents they took 34 seconds to build and take 340 MB of disk. On a million gifts, about 3 seconds and 40 MB.
+
+After an upgrade, the worker compares the constituents already on file for duplicates once, in short jobs. Data Health says it is still comparing until it has finished.
+
+## What is still slow
+
+At a million gifts, every page measured opens in under two seconds, and most in a fraction of one, and the check of a year's statements before a receipt run takes six. At ten million, the pages that sum or count over the whole ledger take seconds, and grow with it:
+
+- **Home's figures** take about 9 seconds. They count the gifts still to be acknowledged and compare this year's donors with last year's, over the whole ledger.
+- **First-Time Donors, LYBUNT, and lapsed donors over MCP** take 12 to 16 seconds, and **All Active Donors** 7. Each works out every donor's giving before it can choose the page's rows.
+- **People & Households sorted by lifetime giving** takes 4 seconds, for the same reason.
+- **Duplicates** takes 18 seconds and **Data Health** 13. Each counts every pair or every check before it shows the first.
+- **Who would be sent a year's statements**, checked before a receipt run, takes a little over a minute for 340,000 donors.
+
+These are the candidates for the next round of work: a total kept beside each donor and updated as gifts are posted, or a count made once a night. Either would be a change to how DonorOS keeps its figures, and starts with a design.
+
+## Measuring again
+
+Use a database that holds nothing else, on a server that is not in production. Both commands refuse production and a public demo, and the seeder refuses a database that already holds a constituent or a gift.
+
+```sh
+php artisan migrate --force
+php artisan donoros:benchmark-seed --preset=medium
+php artisan donoros:benchmark-run --json=medium.json
+```
+
+`--preset` takes `small`, `medium`, or `large`, or set `--constituents`, `--gifts`, and `--years` yourself. The same `--seed` on the same day seeds the same records. Name scenarios to measure only those, such as `donoros:benchmark-run home view.*`, and add `--explain` to see the plans, and `--timeout=30` to stop any query that runs longer than thirty seconds.
+
+A page or count added to the workspace gets a scenario in `BenchmarkScenarios`, and a change to a query that grows with the ledger is measured at the large preset, with its plan, before and after.

@@ -57,6 +57,11 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 - An import's page, and a migration's, counts the records a source read and did not bring over, such as private notes, by what they are. Nothing else of them is kept.
 - For the author of a source: `ExactJsonReader`, which reads JSON with every number as the exact text it was written as, so that no amount passes through a float; `ImportSourceChangedException`, for records that changed while they were read, which lets go of what was read and reads it again from the start; and `leftOut` on a `SourcePage`, for what a source read and left out.
 
+#### Scale
+
+- `php artisan donoros:benchmark-seed`, which writes a synthetic nonprofit of up to a million constituents and ten million gifts into an empty database, and `php artisan donoros:benchmark-run`, which times Home, the lists, the pinned views, a profile, search, and the year-end preflight against it. Both refuse production and a demo. [Performance](docs/performance.md) gives the measurements and how to repeat them.
+- For the author of an extension: `DonorRetentionService::retained()`, the donors of one period and how many of them gave again in the next, and `PledgeBalanceService::forPledges()`, the balances of many pledges in one query.
+
 ### Changed
 
 - Rows of a gift file that share a gift ID are the parts of one gift. Before, the second was set aside as a repeated ID.
@@ -76,6 +81,12 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 - A row of an import that matches a record on file leaves its legacy ID with that record, whatever is done with the row. The gifts of a constituent who was already on file now find their donor by the ID in the file.
 - Completing a task, on Home or on a profile, names the task and whom it concerns, and the notice offers Undo while it shows. On Home, the task's row fades out of the stewardship queue as the rows below move up, so it is clear which one went.
 - A recurring payment that failed with no further attempt scheduled is described as just that. The webhook activity says the payment failed and that no further attempt is scheduled for it, and Home's queue reads "Monthly gift payment failed". Before, both said the plan had stopped, which overstated it: a gateway may still charge the plan's later payments, and a later payment that succeeds makes the plan active again.
+- DonorOS needs PostgreSQL's `pg_trgm` extension, which the migrations add. The Compose stack's PostgreSQL has it. When the database user may not add it, the migration says so and changes nothing, and [the self-hosting guide](docs/self-hosting.md#running-the-image-another-way) says what to ask of the database's owner.
+- Home shows its figures and the stewardship queue at once. Worth a look and Data health follow a moment later, counted once the page is on screen, and stay live. Views & Reports does the same for the count on each view's card.
+- Search in the top bar, and the search of the People list, find a name, an email address, a check number, a payment id, a receipt number, or an ID from another system through an index, so a search takes as long on ten million gifts as on ten thousand.
+- Retention on Home, the stewardship cues, the queue of unacknowledged gifts, the First-Time Donors view, and the profile and People list's last gift dates read less of the ledger. [Performance](docs/performance.md) gives the times before and after.
+- Home draws the stewardship queue 25 rows at a time, with a button that shows more, and its heading counts every row. A queue of thousands was drawn whole, which slowed Home.
+- For contributors: in local development and in tests, reading a relation that was not loaded fails, so that a page cannot quietly run a query for every row.
 
 ### Fixed
 
@@ -86,6 +97,10 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 - Two gifts of one amount on one day from the same donor are both imported when the file gives each an ID of its own. The second was skipped as already on file.
 - A gift row that names a campaign by a name two campaigns share is set aside with the reason. The older of the two was chosen.
 - The LYBUNT view no longer fails on PostgreSQL once tens of thousands of donors have lapsed. It, and the `find_lapsed_donors` tool, now filter, count, and page lapsed donors in the database, and load only what they show.
+- Home, Views & Reports, the Unacknowledged Gifts and First-Time Donors views, and the Gifts list filtered to unacknowledged gifts no longer stop answering once the ledger holds about a million gifts. Finding the gifts no receipt lists compared every gift with the whole list of receipted gifts.
+- Open Pledges reads the balances of a page of pledges in one query, where it read each pledge's apart.
+- Data Health opens with a million constituents on file. The Compose stack now gives PostgreSQL 256 MB of shared memory: with Docker's 64 MB, a check that PostgreSQL works on with several processes failed.
+- Checking a year's statements before a receipt run holds a thousand donors in memory at a time, not the whole year's, and no longer compares every donor with every statement already issued. On a hundred thousand donors it takes half as long.
 
 ## [1.1.0] - 2026-12-14
 
