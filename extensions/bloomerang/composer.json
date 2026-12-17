@@ -1,0 +1,25 @@
+{
+    "name": "donoros/extension-bloomerang",
+    "description": "Bloomerang for DonorOS: reads funds, campaigns, constituents, transactions, notes, and interactions for a migration, and changes nothing in Bloomerang.",
+    "type": "library",
+    "license": "MIT",
+    "version": "0.1.0",
+    "require": {
+        "php": "^8.4"
+    },
+    "autoload": {
+        "psr-4": {
+            "DonorOS\\Bloomerang\\": "src/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "DonorOS\\Bloomerang\\BloomerangServiceProvider"
+            ]
+        },
+        "donoros": {
+            "requires": "1.2"
+        }
+    }
+}
