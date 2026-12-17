@@ -24,6 +24,7 @@ use Filament\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -96,6 +97,12 @@ class AppServiceProvider extends ServiceProvider
             'campaign' => Campaign::class,
             'user' => User::class,
         ]);
+
+        // A relation read in a loop without being loaded runs a query for
+        // every row. In development and in the tests that is an error, so
+        // it is found before it reaches a list of thousands. In production
+        // the query still runs, as it always has.
+        Model::preventLazyLoading($this->app->environment('local', 'testing'));
 
         // Each ability is a gate, answered by the user's role. Policies and
         // Filament actions ask for them by name.

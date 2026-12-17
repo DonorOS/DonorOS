@@ -41,6 +41,26 @@ it('measures retention from one year to the next', function () {
         ->and($retention->rate)->toBe(0.6);
 });
 
+it('counts the earlier period\'s donors and those who gave again, as between() does, without the rest of the history', function () {
+    [$retained, $lapsed, $bounced, $reactivated, $new] = Constituent::factory()->count(5)->create()->all();
+    recordGift($retained, 10_000, giftDate: '2025-02-01');
+    recordGift($retained, 10_000, giftDate: '2026-02-01');
+    recordGift($lapsed, 40_000, giftDate: '2025-06-15');
+    recordGift($bounced, 15_000, giftDate: '2025-06-15');
+    $returned = recordGift($bounced, 15_000, giftDate: '2026-06-15');
+    app(ReverseGiftAction::class)->handle($returned, ReversalReason::ReturnedPayment, reversedOn: '2026-06-20');
+    recordGift($reactivated, 20_000, giftDate: '2024-11-11');
+    recordGift($reactivated, 20_000, giftDate: '2026-11-11');
+    recordGift($new, 1_000, giftDate: '2026-04-04');
+    $service = app(DonorRetentionService::class);
+
+    $retained = $service->retained(Period::year(2025), Period::year(2026));
+    $full = $service->between(Period::year(2025), Period::year(2026));
+
+    expect([$retained->previousDonors, $retained->retainedDonors])->toBe([3, 1])
+        ->and([$retained->previousDonors, $retained->retainedDonors])->toBe([$full->previousDonors, $full->retainedDonors]);
+});
+
 it('reports no rate when nobody gave the year before', function () {
     recordGift(Constituent::factory()->create(), 10_000, giftDate: '2026-02-01');
 

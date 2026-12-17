@@ -7,7 +7,7 @@
                         <span class="bg-primary-600/8 text-primary-600 dark:text-primary-300 flex size-9 items-center justify-center rounded-lg dark:bg-white/8">
                             <x-filament::icon :icon="$view['icon']" class="size-5" />
                         </span>
-                        <span class="dos-figure text-2xl">{{ number_format($view['count']) }}</span>
+                        <livewire:view-count :view="$view['class']" :key="$view['class']" />
                     </div>
 
                     <div class="flex flex-col gap-1">

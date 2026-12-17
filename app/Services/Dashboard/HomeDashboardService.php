@@ -35,7 +35,7 @@ final class HomeDashboardService
         $goalCents = $this->organization->current()->annual_goal_cents;
 
         $raisedCents = (int) $this->revenue->total($this->organization->fiscalYearToDate())->get($currency, 0);
-        $retention = $this->retention->between($this->organization->previousFiscalYear(), $this->organization->fiscalYear());
+        $retention = $this->retention->retained($this->organization->previousFiscalYear(), $this->organization->fiscalYear());
         $sustainers = $this->recurring->monthlySustainers($currency);
 
         return new HomeKpis(

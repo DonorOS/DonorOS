@@ -24,7 +24,7 @@ final class GiftsTable
     public static function configure(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['receipts']))
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['donor', 'receipts', 'designations.fund', 'designations.campaign']))
             ->columns([
                 TextColumn::make('gift_date')
                     ->label('Date')

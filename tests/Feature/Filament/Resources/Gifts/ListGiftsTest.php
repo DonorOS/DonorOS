@@ -59,14 +59,14 @@ it('shows the amount, the deductible amount, the method, and the split', functio
     );
 
     listGifts()
-        ->assertTableColumnFormattedStateSet('gift_date', 'May 2, 2026', record: $gift)
-        ->assertTableColumnStateSet('donor.display_name', 'Ada Lovelace', record: $gift)
-        ->assertTableColumnFormattedStateSet('amount_cents', '$1,000.00', record: $gift)
-        ->assertTableColumnFormattedStateSet('tax_deductible_cents', '$915.00', record: $gift)
-        ->assertTableColumnFormattedStateSet('payment_method', 'Check', record: $gift)
-        ->assertTableColumnHasDescription('payment_method', 'No. 4410', $gift)
-        ->assertTableColumnStateSet('designations.fund.name', ['Building Fund', 'General Fund'], record: $gift)
-        ->assertTableColumnStateSet('designations.campaign.name', ['Spring Gala'], record: $gift);
+        ->assertTableColumnFormattedStateSet('gift_date', 'May 2, 2026', record: $gift->getKey())
+        ->assertTableColumnStateSet('donor.display_name', 'Ada Lovelace', record: $gift->getKey())
+        ->assertTableColumnFormattedStateSet('amount_cents', '$1,000.00', record: $gift->getKey())
+        ->assertTableColumnFormattedStateSet('tax_deductible_cents', '$915.00', record: $gift->getKey())
+        ->assertTableColumnFormattedStateSet('payment_method', 'Check', record: $gift->getKey())
+        ->assertTableColumnHasDescription('payment_method', 'No. 4410', $gift->getKey())
+        ->assertTableColumnStateSet('designations.fund.name', ['Building Fund', 'General Fund'], record: $gift->getKey())
+        ->assertTableColumnStateSet('designations.campaign.name', ['Spring Gala'], record: $gift->getKey());
 });
 
 it('shows the receipt number of an acknowledged gift and flags a standing gift without one', function () {

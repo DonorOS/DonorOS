@@ -12,9 +12,10 @@ use Illuminate\Database\Query\Grammars\PostgresGrammar;
  * A condition that compares a column with one bound pattern, ignoring case
  * and naming the character that makes a wildcard literal.
  *
- * SQLite has no escape character unless one is named, and PostgreSQL needs
- * `ilike` to ignore case, so the condition is written for the database it
- * runs on.
+ * SQLite has no escape character unless one is named, and its `like`
+ * already ignores case. PostgreSQL's does not, so there both sides are
+ * lowercased: that is how Filament's own search compares too, so one
+ * trigram index on `lower(column)` serves both.
  */
 final readonly class LiteralMatchExpression implements Expression
 {
@@ -25,11 +26,10 @@ final readonly class LiteralMatchExpression implements Expression
 
     public function getValue(Grammar $grammar): string
     {
-        return sprintf(
-            "%s %s ? escape '%s'",
-            $grammar->wrap($this->column),
-            $grammar instanceof PostgresGrammar ? 'ilike' : 'like',
-            $this->escape,
-        );
+        $column = $grammar->wrap($this->column);
+
+        return $grammar instanceof PostgresGrammar
+            ? sprintf("lower(%s) like lower(?) escape '%s'", $column, $this->escape)
+            : sprintf("%s like ? escape '%s'", $column, $this->escape);
     }
 }

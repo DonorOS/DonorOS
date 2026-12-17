@@ -10,27 +10,18 @@ use App\Actions\Interactions\LogInteractionAction;
 use App\Actions\Organization\DismissGettingStartedAction;
 use App\Enums\Ability;
 use App\Enums\InteractionType;
-use App\Enums\StewardshipCueType;
 use App\Filament\Clusters\CampaignsAndFunds\Resources\GivingPages\GivingPageResource;
 use App\Filament\Concerns\CompletesTasks;
 use App\Filament\Concerns\ReportsInvariantViolations;
 use App\Filament\Extensions\ExtensionParts;
-use App\Filament\Pages\Reports\ExpiringCards;
-use App\Filament\Pages\Reports\FirstTimeDonors;
-use App\Filament\Pages\Reports\Lybunt;
-use App\Filament\Pages\Reports\RecurringAttention;
 use App\Filament\Resources\Constituents\ConstituentResource;
 use App\Filament\Resources\GiftBatches\GiftBatchResource;
 use App\Filament\Resources\Gifts\GiftResource;
 use App\Models\Constituent;
 use App\Models\User;
 use App\Services\Dashboard\HomeDashboardService;
-use App\Services\DataHealth\Data\DataHealthFinding;
-use App\Services\DataHealth\DataHealthService;
 use App\Services\Money\MoneyService;
 use App\Services\Setup\GettingStartedService;
-use App\Services\Stewardship\Data\StewardshipCue;
-use App\Services\Stewardship\StewardshipCuesService;
 use App\Services\Stewardship\StewardshipQueueService;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -189,55 +180,8 @@ final class Home extends Page
             'canOpenPeople' => ConstituentResource::canAccess(),
             'canOpenGifts' => GiftResource::canAccess(),
             'gettingStarted' => $this->gettingStarted(),
-            'cues' => $this->cues(),
-            'dataHealth' => $this->dataHealth(),
-        ];
-    }
-
-    /**
-     * The stewardship cues that concern someone today, each with the pinned
-     * view behind it. Null for someone who may not open the views.
-     *
-     * @return list<array{cue: StewardshipCue, url: string}>|null
-     */
-    private function cues(): ?array
-    {
-        if (! ViewsAndReports::canAccess()) {
-            return null;
-        }
-
-        return array_map(fn (StewardshipCue $cue): array => [
-            'cue' => $cue,
-            'url' => match ($cue->type) {
-                StewardshipCueType::FirstTimeDonors => FirstTimeDonors::getUrl(),
-                StewardshipCueType::LapsedDonors => Lybunt::getUrl(),
-                StewardshipCueType::RecurringAttention => RecurringAttention::getUrl(),
-                StewardshipCueType::ExpiringCards => ExpiringCards::getUrl(),
-            },
-        ], app(StewardshipCuesService::class)->waiting());
-    }
-
-    /**
-     * What the checks of the records on file found. Null for someone who
-     * may not open them.
-     *
-     * @return array{findings: list<array{finding: DataHealthFinding, unit: string, url: string}>, isChecking: bool, url: string}|null
-     */
-    private function dataHealth(): ?array
-    {
-        if (! DataHealth::canAccess()) {
-            return null;
-        }
-
-        $health = app(DataHealthService::class);
-
-        return [
-            'findings' => array_map(
-                DataHealth::present(...),
-                array_values(array_filter($health->summary(), fn (DataHealthFinding $finding): bool => $finding->count > 0)),
-            ),
-            'isChecking' => $health->isChecking(),
-            'url' => DataHealth::getUrl(),
+            'canSeeCues' => ViewsAndReports::canAccess(),
+            'canSeeDataHealth' => DataHealth::canAccess(),
         ];
     }
 

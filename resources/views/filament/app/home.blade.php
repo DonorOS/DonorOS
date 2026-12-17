@@ -189,8 +189,8 @@
         </section>
 
         <div class="flex flex-col gap-6 xl:col-span-2">
-        @if ($cues !== null && $cues !== [])
-            @include('filament.app.home.worth-a-look')
+        @if ($canSeeCues)
+            <livewire:stewardship-cues />
         @endif
 
         {{-- Recent gifts --}}
@@ -240,8 +240,8 @@
             @endif
         </section>
 
-        @if ($dataHealth !== null)
-            @include('filament.app.home.data-health')
+        @if ($canSeeDataHealth)
+            <livewire:data-health-summary />
         @endif
         </div>
     </div>

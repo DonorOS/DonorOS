@@ -111,16 +111,16 @@ it('imports the same records however the rows arrive', function (Closure $import
         ['F-1', 'Building Fund', 'BLDG', 'restricted', false],
         ['F-2', 'Scholarships', null, 'unrestricted', true],
     ])
-        ->and(Campaign::query()->orderBy('id')->get()->map(fn (Campaign $campaign): array => [$legacyId($campaign), $campaign->name, $campaign->parent?->name, $campaign->goal_cents, $campaign->starts_on?->toDateString()])->all())->toBe([
+        ->and(Campaign::query()->with('parent')->orderBy('id')->get()->map(fn (Campaign $campaign): array => [$legacyId($campaign), $campaign->name, $campaign->parent?->name, $campaign->goal_cents, $campaign->starts_on?->toDateString()])->all())->toBe([
             ['A-1', 'Annual Fund', null, 25_000_000, '2024-01-01'],
             ['A-2', 'Spring Appeal', 'Annual Fund', null, null],
         ])
-        ->and(Constituent::query()->orderBy('id')->get()->map(fn (Constituent $constituent): array => [$legacyId($constituent), $constituent->display_name, $constituent->primaryEmail?->email, $constituent->household?->addresses()->value('postal_code')])->all())->toBe([
+        ->and(Constituent::query()->with(['primaryEmail', 'household'])->orderBy('id')->get()->map(fn (Constituent $constituent): array => [$legacyId($constituent), $constituent->display_name, $constituent->primaryEmail?->email, $constituent->household?->addresses()->value('postal_code')])->all())->toBe([
             ['N-1', 'Ada Lovelace', 'ada@example.org', '02139'],
             ['N-2', 'Grace Hopper', null, null],
             ['N-3', 'Analytical Engines Ltd', null, null],
         ])
-        ->and(Gift::query()->orderBy('id')->get()->map(function (Gift $gift) use ($legacyId): array {
+        ->and(Gift::query()->with('donor')->orderBy('id')->get()->map(function (Gift $gift) use ($legacyId): array {
             $designation = $gift->designations()->sole();
 
             return [$legacyId($gift), $gift->donor->display_name, $gift->amount_cents, $gift->gift_date->toDateString(), $gift->payment_method->value, $designation->fund->name, $designation->campaign?->name, $gift->acknowledged_elsewhere];
@@ -129,7 +129,7 @@ it('imports the same records however the rows arrive', function (Closure $import
             ['G-2', 'Analytical Engines Ltd', 5_000, '2024-04-01', 'other', 'General Operating Fund', null, true],
             ['G-4', 'Grace Hopper', 1_010, '2024-12-31', 'other', 'Scholarships', null, true],
         ])
-        ->and(Interaction::query()->orderBy('id')->get()->map(fn (Interaction $note): array => [$legacyId($note), $note->constituent?->display_name, $note->type->value, $note->occurred_at?->toDateString(), $note->subject, $note->body])->all())->toBe([
+        ->and(Interaction::query()->with('constituent')->orderBy('id')->get()->map(fn (Interaction $note): array => [$legacyId($note), $note->constituent?->display_name, $note->type->value, $note->occurred_at?->toDateString(), $note->subject, $note->body])->all())->toBe([
             ['T-1', 'Ada Lovelace', 'call', '2024-02-01', 'Thanked for the pledge', 'Will give again in the spring.'],
             ['T-2', 'Analytical Engines Ltd', 'note', '2024-05-05', null, 'Met their new director.'],
         ]);

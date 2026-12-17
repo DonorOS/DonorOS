@@ -12,7 +12,9 @@ use App\Filament\Pages\Reports\MajorDonors;
 use App\Filament\Pages\Reports\OpenPledges;
 use App\Filament\Pages\Reports\RecurringAttention;
 use App\Filament\Pages\Reports\UnacknowledgedGifts;
+use App\Filament\Pages\ViewsAndReports;
 use App\Filament\Resources\Constituents\ConstituentResource;
+use App\Livewire\ViewCount;
 use App\Models\Campaign;
 use App\Models\Constituent;
 use App\Models\EmailAddress;
@@ -36,8 +38,9 @@ function openView(string $view): Testable
     return Livewire::actingAs(User::factory()->create())->test($view);
 }
 
-it('lists the pinned views with how many records are in each', function () {
+it('lists the pinned views, and counts the records in each once the page is drawn', function () {
     $this->travelTo('2026-12-12 10:00:00');
+    $user = User::factory()->create();
     [$lapsed, $major] = Constituent::factory()->count(2)->create()->all();
     recordGift($lapsed, 5_000, giftDate: '2025-06-01');
     recordGift($major, 150_000, giftDate: '2026-06-01');
@@ -46,21 +49,37 @@ it('lists the pinned views with how many records are in each', function () {
     RecurringPlan::factory()->cardExpires('2026-12-31')->create();
     Pledge::factory()->count(3)->create();
 
-    $this->actingAs(User::factory()->create())
+    $this->actingAs($user)
         ->get('/reports')
         ->assertOk()
         ->assertSeeInOrder([
-            '>2<', 'All Active Donors',
-            '>1<', 'Major Donors',
-            '>1<', 'First-Time Donors', 'Donors whose first gift came in the last twelve months and is not yet on a receipt.',
-            '>1<', 'LYBUNT', 'Donors who gave last fiscal year but not yet this one.',
-            '>2<', 'Failed &amp; Past-Due Recurring',
-            '>1<', 'Expiring Cards', 'Active recurring gifts whose card has expired or expires within 60 days.',
-            '>2<', 'Unacknowledged Gifts',
-            '>3<', 'Open Pledges',
+            'All Active Donors',
+            'Major Donors',
+            'First-Time Donors', 'Donors whose first gift came in the last twelve months and is not yet on a receipt.',
+            'LYBUNT', 'Donors who gave last fiscal year but not yet this one.',
+            'Failed &amp; Past-Due Recurring',
+            'Expiring Cards', 'Active recurring gifts whose card has expired or expires within 60 days.',
+            'Unacknowledged Gifts',
+            'Open Pledges',
         ], false)
+        ->assertSee('Counting')
         ->assertSee(Lybunt::getUrl())
         ->assertSee(OpenPledges::getUrl());
+
+    $counts = array_map(
+        fn (string $view): int => Livewire::actingAs($user)->withoutLazyLoading()->test(ViewCount::class, ['view' => $view])->get('count'),
+        ViewsAndReports::VIEWS,
+    );
+
+    expect($counts)->toBe([2, 1, 1, 1, 2, 1, 2, 3]);
+
+    Livewire::actingAs($user)->withoutLazyLoading()->test(ViewCount::class, ['view' => Lybunt::class])->assertSeeHtml('>1<');
+});
+
+it('counts only a pinned view, and only for someone signed in', function () {
+    Livewire::withoutLazyLoading()->test(ViewCount::class, ['view' => Lybunt::class])->assertForbidden();
+
+    Livewire::actingAs(User::factory()->create())->withoutLazyLoading()->test(ViewCount::class, ['view' => ViewsAndReports::class])->assertForbidden();
 });
 
 it('lists as LYBUNT the donors who gave last year and not this year, with what they gave', function () {

@@ -350,12 +350,16 @@ return [
         '$outstandingCents: int',
         '$isFulfilled: bool',
     ],
+    'App\Services\Giving\Data\RetainedDonors' => [
+        '__construct(int $previousDonors, int $retainedDonors)',
+    ],
     'App\Services\Giving\Data\SustainerSummary' => [
         '__construct(string $currency, int $count, int $monthlyCents)',
     ],
     'App\Services\Giving\DonorRetentionService' => [
         'forYear(int $year): App\Services\Giving\Data\DonorRetention',
         'between(App\Services\Giving\Data\Period $previous, App\Services\Giving\Data\Period $current): App\Services\Giving\Data\DonorRetention',
+        'retained(App\Services\Giving\Data\Period $previous, App\Services\Giving\Data\Period $current): App\Services\Giving\Data\RetainedDonors',
     ],
     'App\Services\Giving\GivingSummaryService' => [
         'forConstituent(App\Models\Constituent $constituent, ?App\Services\Giving\Data\Period $period = default): Illuminate\Support\Collection',
@@ -369,6 +373,7 @@ return [
     ],
     'App\Services\Giving\PledgeBalanceService' => [
         'for(App\Models\Pledge $pledge): App\Services\Giving\Data\PledgeBalance',
+        'forPledges(iterable $pledges): array',
     ],
     'App\Services\Giving\RecurringGivingService' => [
         'monthlySustainers(string $currency): App\Services\Giving\Data\SustainerSummary',

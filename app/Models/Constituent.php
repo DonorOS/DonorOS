@@ -119,6 +119,11 @@ class Constituent extends Model
      * Constituents whose name or email address contains the text, read as
      * it was typed: `%` and `_` are not wildcards.
      *
+     * The constituents a name names and those an email address names are
+     * found apart and put together, so that each lookup can use its index
+     * on PostgreSQL. Asked as one condition, the email address would make
+     * the database read every constituent.
+     *
      * @param  Builder<static>  $query
      */
     #[Scope]
@@ -126,11 +131,15 @@ class Constituent extends Model
     {
         $search = app(LiteralSearchService::class);
 
-        $query->where(function (Builder $query) use ($search, $term): void {
-            $search->whereContains($query, $this->qualifyColumn('display_name'), $term);
-            $search->whereContains($query, $this->qualifyColumn('sort_name'), $term, 'or');
-            $query->orWhereHas('emailAddresses', fn (Builder $emails) => $search->whereContains($emails, 'email', $term));
-        });
+        $byName = $search->whereContains(
+            $search->whereContains(self::query()->select('id'), 'display_name', $term),
+            'sort_name',
+            $term,
+            'or',
+        );
+        $byEmail = $search->whereContains(EmailAddress::query()->select('constituent_id'), 'email', $term);
+
+        $query->whereIn($this->qualifyColumn('id'), $byName->union($byEmail));
     }
 
     /**

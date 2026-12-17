@@ -12,6 +12,7 @@ use App\Filament\Resources\Gifts\Schemas\GiftInfolist;
 use App\Filament\Resources\Gifts\Tables\GiftsTable;
 use App\Models\Gift;
 use App\Services\Money\MoneyService;
+use App\Services\Search\WorkspaceSearchService;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -106,6 +107,18 @@ final class GiftResource extends Resource
             'receipts.receipt_number',
             'externalReferences.external_id',
         ];
+    }
+
+    /**
+     * Each word must name the gift through one of the attributes above. The
+     * gifts it names are found through an index for each, before the ledger
+     * is read: see WorkspaceSearchService.
+     *
+     * @param  Builder<Gift>  $query
+     */
+    protected static function applyGlobalSearchAttributeConstraints(Builder $query, string $search): void
+    {
+        app(WorkspaceSearchService::class)->gifts($query, $search);
     }
 
     /**

@@ -11,6 +11,7 @@ use App\Filament\Resources\Constituents\Tables\ConstituentsTable;
 use App\Models\Constituent;
 use App\Services\Giving\Data\Period;
 use App\Services\Organization\OrganizationSettingsService;
+use App\Services\Search\WorkspaceSearchService;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
@@ -97,6 +98,17 @@ final class ConstituentResource extends Resource
     public static function getGloballySearchableAttributes(): array
     {
         return ['display_name', 'sort_name', 'emailAddresses.email'];
+    }
+
+    /**
+     * Each word must name the constituent by name or email address, found
+     * through an index for each: see WorkspaceSearchService.
+     *
+     * @param  Builder<Constituent>  $query
+     */
+    protected static function applyGlobalSearchAttributeConstraints(Builder $query, string $search): void
+    {
+        app(WorkspaceSearchService::class)->constituents($query, $search);
     }
 
     /**

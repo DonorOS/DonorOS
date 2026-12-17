@@ -82,7 +82,16 @@ it('finds a gift by its donor, check number, payment id, receipt number, or an i
     'the payment id' => ['pi_3QxYz81'],
     'the receipt number' => ['5550142'],
     'an id from another system' => ['LEGACY-90210'],
+    'the donor and the check number together' => ['ada 774410'],
 ]);
+
+it('finds a gift only when every word names it', function () {
+    recordGift(Constituent::factory()->create(['first_name' => 'Ada', 'last_name' => 'Lovelace']), 25_000, checkNumber: '774410');
+    recordGift(Constituent::factory()->create(['first_name' => 'Grace', 'last_name' => 'Hopper']), 10_000, checkNumber: '1201');
+
+    expect(searchWorkspace('Hopper 774410')['gifts'] ?? [])->toBe([])
+        ->and(array_keys(searchWorkspace('"Grace Hopper"')['gifts'] ?? []))->toBe(['$100.00 from Grace Hopper']);
+});
 
 it('finds funds by name or GL code and campaigns by name or code', function () {
     $fund = Fund::factory()->create(['name' => 'Building Fund', 'gl_code' => '4200-10']);

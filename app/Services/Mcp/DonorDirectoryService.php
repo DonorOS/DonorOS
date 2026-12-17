@@ -143,7 +143,7 @@ final class DonorDirectoryService
         return Gift::query()
             ->posted()
             ->where('donor_id', $constituent->id)
-            ->with('designations.fund')
+            ->with(['designations.fund', 'designations.campaign'])
             ->orderByDesc('gift_date')
             ->orderByDesc('id')
             ->limit($limit)

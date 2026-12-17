@@ -73,7 +73,7 @@ it('brings over what Virtuous holds, and says what it left out', function () {
 it('keeps a household together, and an organization\'s people apart from it', function () {
     migrateFromVirtuous();
 
-    $people = Constituent::query()->orderBy('id')->get()->mapWithKeys(fn (Constituent $constituent): array => [virtuousId($constituent) => $constituent]);
+    $people = Constituent::query()->with(['primaryEmail', 'household'])->orderBy('id')->get()->mapWithKeys(fn (Constituent $constituent): array => [virtuousId($constituent) => $constituent]);
     [$marcus, $elena, $priya, $june, $riverbend] = [$people['I-200234'], $people['I-200235'], $people['I-200300'], $people['I-200500'], $people['C-100300']];
 
     expect($marcus->household_id)->toBe($elena->household_id)
@@ -90,7 +90,7 @@ it('keeps a household together, and an organization\'s people apart from it', fu
 it('records each gift to the one who gave it, to the cent', function () {
     migrateFromVirtuous();
 
-    $gifts = Gift::query()->orderBy('id')->get()->map(fn (Gift $gift): array => [
+    $gifts = Gift::query()->with(['donor', 'designations.fund', 'designations.campaign'])->orderBy('id')->get()->map(fn (Gift $gift): array => [
         virtuousId($gift),
         virtuousId($gift->donor),
         $gift->amount_cents,
@@ -116,7 +116,7 @@ it('records each gift to the one who gave it, to the cent', function () {
 it('logs each note with who wrote it in Virtuous, and no private one', function () {
     migrateFromVirtuous();
 
-    expect(Interaction::query()->orderBy('id')->get()->map(fn (Interaction $note): array => [virtuousId($note->constituent), $note->type->value, $note->subject, $note->body])->all())->toBe([
+    expect(Interaction::query()->with('constituent')->orderBy('id')->get()->map(fn (Interaction $note): array => [virtuousId($note->constituent), $note->type->value, $note->subject, $note->body])->all())->toBe([
         ['I-200234', 'call', null, "Written in Virtuous by Development Team.\n\nThanked Marcus for the renovation gift."],
         ['C-100300', 'meeting', 'Site Visit', "Written in Virtuous by Ana Ruiz.\n\nToured the pantry with Priya."],
     ])

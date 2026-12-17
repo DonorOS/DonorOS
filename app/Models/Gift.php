@@ -201,6 +201,12 @@ class Gift extends Model
     /**
      * Posted gifts that still stand: not a reversal, and not reversed in full.
      *
+     * Written as "no posted reversal of the gift, among reversals that
+     * total its amount", so the database can join a whole ledger to its
+     * few reversals at once, and still look up one gift's reversals by
+     * index when it is asked about one donor's gifts. Only a gift with a
+     * reversal has its reversals totaled.
+     *
      * @param  Builder<static>  $query
      */
     #[Scope]
@@ -209,15 +215,20 @@ class Gift extends Model
         $query
             ->where($this->qualifyColumn('status'), GiftStatus::Posted)
             ->where($this->qualifyColumn('entry_type'), GiftEntryType::Gift)
-            ->where(
-                fn (QueryBuilder $reversed) => $reversed
-                    ->from('gifts as reversals')
-                    ->whereColumn('reversals.reverses_gift_id', 'gifts.id')
-                    ->where('reversals.status', GiftStatus::Posted)
-                    ->selectRaw('coalesce(-sum(reversals.amount_cents), 0)'),
-                '<',
-                DB::raw('gifts.amount_cents'),
-            );
+            ->whereNotExists(fn (QueryBuilder $reversal) => $reversal
+                ->from('gifts as reversal')
+                ->whereNotNull('reversal.reverses_gift_id')
+                ->whereColumn('reversal.reverses_gift_id', 'gifts.id')
+                ->where('reversal.status', GiftStatus::Posted)
+                ->where(
+                    fn (QueryBuilder $reversed) => $reversed
+                        ->from('gifts as reversals')
+                        ->whereColumn('reversals.reverses_gift_id', 'gifts.id')
+                        ->where('reversals.status', GiftStatus::Posted)
+                        ->selectRaw('-sum(reversals.amount_cents)'),
+                    '>=',
+                    DB::raw('gifts.amount_cents'),
+                ));
     }
 
     /**
@@ -246,7 +257,7 @@ class Gift extends Model
     {
         $query->standing()
             ->where($this->qualifyColumn('acknowledged_elsewhere'), false)
-            ->whereNotIn($this->qualifyColumn('id'), self::acknowledgedIds());
+            ->whereNotExists(self::receiptInForceFor(...));
     }
 
     /**
@@ -260,18 +271,20 @@ class Gift extends Model
     {
         $query->standing()->where(fn (Builder $query) => $query
             ->where($this->qualifyColumn('acknowledged_elsewhere'), true)
-            ->orWhereIn($this->qualifyColumn('id'), self::acknowledgedIds()));
+            ->orWhereExists(self::receiptInForceFor(...)));
     }
 
     /**
-     * The ids of gifts on a receipt that has not been voided.
+     * A receipt that has not been voided lists the gift. Written as a
+     * condition on each gift, not as a list of every receipted gift: a
+     * list that large is compared row by row once it outgrows memory.
      */
-    private static function acknowledgedIds(): QueryBuilder
+    private static function receiptInForceFor(QueryBuilder $receipts): void
     {
-        return DB::table('gift_receipt')
+        $receipts->from('gift_receipt')
             ->join('receipts', 'receipts.id', '=', 'gift_receipt.receipt_id')
             ->whereNull('receipts.voided_at')
-            ->select('gift_receipt.gift_id');
+            ->whereColumn('gift_receipt.gift_id', 'gifts.id');
     }
 
     /**

@@ -71,7 +71,7 @@ it('brings over what Bloomerang holds, and says what it left out', function () {
 it('keeps a household together, with each person\'s preferences', function () {
     migrateFromBloomerang();
 
-    $people = Constituent::query()->orderBy('id')->get()->mapWithKeys(fn (Constituent $constituent): array => [bloomerangId($constituent) => $constituent]);
+    $people = Constituent::query()->with(['primaryEmail', 'household'])->orderBy('id')->get()->mapWithKeys(fn (Constituent $constituent): array => [bloomerangId($constituent) => $constituent]);
     [$marcus, $elena, $riverbend, $june, $priya] = [$people['1001'], $people['1002'], $people['1003'], $people['1004'], $people['1005']];
 
     expect($marcus->household_id)->toBe($elena->household_id)
@@ -86,7 +86,7 @@ it('keeps a household together, with each person\'s preferences', function () {
 it('records each gift and refund to the cent, with its soft credits', function () {
     migrateFromBloomerang();
 
-    $gifts = Gift::query()->orderBy('id')->get()->map(fn (Gift $gift): array => [
+    $gifts = Gift::query()->with(['donor', 'designations.fund', 'designations.campaign', 'softCredits.constituent'])->orderBy('id')->get()->map(fn (Gift $gift): array => [
         bloomerangId($gift),
         bloomerangId($gift->donor),
         $gift->amount_cents,
@@ -112,7 +112,7 @@ it('records each gift and refund to the cent, with its soft credits', function (
 it('logs each note and interaction with who wrote it in Bloomerang', function () {
     migrateFromBloomerang();
 
-    expect(Interaction::query()->orderBy('id')->get()->map(fn (Interaction $note): array => [bloomerangId($note->constituent), $note->type->value, $note->subject])->all())->toBe([
+    expect(Interaction::query()->with('constituent')->orderBy('id')->get()->map(fn (Interaction $note): array => [bloomerangId($note->constituent), $note->type->value, $note->subject])->all())->toBe([
         ['1001', 'note', null],
         ['1003', 'meeting', 'Pantry tour'],
         ['1002', 'note', 'Text message'],

@@ -184,7 +184,7 @@ final class ReceiptDocumentService
         $address = $recipient->addresses()->where('is_primary', true)->first();
 
         if ($address === null && $recipient instanceof Constituent) {
-            $address = $recipient->household?->addresses()->where('is_primary', true)->first();
+            $address = $recipient->loadMissing('household')->household?->addresses()->where('is_primary', true)->first();
         }
 
         if (! $address instanceof Address) {

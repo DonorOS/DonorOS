@@ -16,7 +16,11 @@ use App\Services\Giving\Data\Period;
 use App\Services\Organization\OrganizationSettingsService;
 use App\Services\Receipts\Data\ReceiptPreflight;
 use App\Services\Receipts\Data\ReceiptRecipient;
+use Closure;
+use Generator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
 
 /**
  * Works out what a bulk run of receipts would issue and how each one can be
@@ -30,6 +34,13 @@ use Illuminate\Database\Eloquent\Builder;
  */
 final class ReceiptPreflightService
 {
+    /**
+     * How many records are loaded at once. A year's donors are read a
+     * slice at a time, so a run of a hundred thousand statements needs
+     * no more memory than a run of a thousand.
+     */
+    private const int SLICE = 1_000;
+
     public function __construct(
         private readonly ReceiptDeliveryService $delivery,
         private readonly OrganizationSettingsService $settings,
@@ -72,28 +83,28 @@ final class ReceiptPreflightService
             'gifts.gift_date',
         )->select('gifts.donor_id');
 
-        $donors = Constituent::query()
-            ->whereIn('id', $donorIds)
-            ->with(['primaryEmail', 'addresses', 'household.addresses', 'household.members.primaryEmail'])
-            ->orderBy('sort_name')
-            ->orderBy('id')
-            ->get();
-
         $issued = Receipt::query()
             ->whereNull('voided_at')
             ->where('type', ReceiptType::AnnualStatement)
             ->where('period_start', $period->from)
             ->where('period_end', $period->to)
+            ->toBase()
             ->get(['constituent_id', 'household_id']);
 
-        $issuedToConstituents = array_values($issued->pluck('constituent_id')->filter()->map(fn (mixed $id): int => (int) $id)->all());
-        $issuedToHouseholds = array_values($issued->pluck('household_id')->filter()->map(fn (mixed $id): int => (int) $id)->all());
+        $issuedToConstituents = $this->idSet($issued->pluck('constituent_id')->all());
+        $issuedToHouseholds = $this->idSet($issued->pluck('household_id')->all());
 
         $recipients = [];
         $seenHouseholds = [];
         $alreadyIssued = 0;
 
-        foreach ($donors as $donor) {
+        $ids = $this->orderedIds(Constituent::query()->whereIn('id', $donorIds)->orderBy('sort_name')->orderBy('id'));
+        $load = fn (array $slice): Collection => Constituent::query()
+            ->whereKey($slice)
+            ->with(['primaryEmail', 'addresses', 'household.addresses', 'household.members.primaryEmail'])
+            ->get();
+
+        foreach ($this->inSlices($ids, $load) as $donor) {
             $household = $donor->household;
 
             if ($household !== null && $this->getsJointStatement($household, $issuedToConstituents)) {
@@ -103,7 +114,7 @@ final class ReceiptPreflightService
 
                 $seenHouseholds[$household->id] = true;
 
-                if (in_array($household->id, $issuedToHouseholds, true)) {
+                if (isset($issuedToHouseholds[$household->id])) {
                     $alreadyIssued++;
 
                     continue;
@@ -118,7 +129,7 @@ final class ReceiptPreflightService
                 continue;
             }
 
-            if (in_array($donor->id, $issuedToConstituents, true)) {
+            if (isset($issuedToConstituents[$donor->id])) {
                 $alreadyIssued++;
 
                 continue;
@@ -139,12 +150,12 @@ final class ReceiptPreflightService
      * members already has a statement of their own for the year. Their gifts
      * would then be stated twice, so the others get their own as well.
      *
-     * @param  list<int>  $constituentsWithStatements
+     * @param  array<int, true>  $constituentsWithStatements
      */
     private function getsJointStatement(Household $household, array $constituentsWithStatements): bool
     {
         return $household->members->count() >= 2
-            && $household->members->whereIn('id', $constituentsWithStatements)->isEmpty();
+            && ! $household->members->contains(fn (Constituent $member): bool => isset($constituentsWithStatements[$member->id]));
     }
 
     /**
@@ -152,19 +163,75 @@ final class ReceiptPreflightService
      */
     private function forGifts(Builder $gifts): ReceiptPreflight
     {
-        $recipients = $gifts
+        $recipients = [];
+        $ids = $this->orderedIds($gifts->orderBy('gifts.gift_date')->orderBy('gifts.id'));
+        $load = fn (array $slice): Collection => Gift::query()
+            ->whereKey($slice)
             ->with(['donor.primaryEmail', 'donor.addresses', 'donor.household.addresses'])
-            ->orderBy('gifts.gift_date')
-            ->orderBy('gifts.id')
-            ->get()
-            ->map(fn (Gift $gift): ReceiptRecipient => new ReceiptRecipient(
+            ->get();
+
+        foreach ($this->inSlices($ids, $load) as $gift) {
+            $recipients[] = new ReceiptRecipient(
                 name: $gift->donor->display_name,
                 plan: $this->delivery->planFor($gift->donor),
                 giftId: $gift->id,
                 constituentId: $gift->donor_id,
-            ))
-            ->all();
+            );
+        }
 
-        return new ReceiptPreflight(array_values($recipients));
+        return new ReceiptPreflight($recipients);
+    }
+
+    /**
+     * The ids of a query's records, in its order.
+     *
+     * @param  Builder<Constituent>|Builder<Gift>  $query
+     * @return list<int>
+     */
+    private function orderedIds(Builder $query): array
+    {
+        return array_values($query->toBase()->pluck($query->getModel()->getQualifiedKeyName())->map(fn (mixed $id): int => (int) $id)->all());
+    }
+
+    /**
+     * Records in the order of their ids, loaded a slice at a time with the
+     * relations each slice's loader asks for.
+     *
+     * @template TModel of Model
+     *
+     * @param  list<int>  $ids
+     * @param  Closure(list<int>): Collection<int, TModel>  $load
+     * @return Generator<int, TModel>
+     */
+    private function inSlices(array $ids, Closure $load): Generator
+    {
+        foreach (array_chunk($ids, self::SLICE) as $slice) {
+            $records = $load($slice)->keyBy(fn (Model $record): int => (int) $record->getKey());
+
+            foreach ($slice as $id) {
+                $record = $records->get($id);
+
+                if ($record !== null) {
+                    yield $record;
+                }
+            }
+        }
+    }
+
+    /**
+     * @param  array<int, mixed>  $ids
+     * @return array<int, true>
+     */
+    private function idSet(array $ids): array
+    {
+        $set = [];
+
+        foreach ($ids as $id) {
+            if ($id !== null) {
+                $set[(int) $id] = true;
+            }
+        }
+
+        return $set;
     }
 }

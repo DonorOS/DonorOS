@@ -235,7 +235,7 @@ it('imports one kind at a time once a person starts it, and agrees with the sour
 
     // 1,250.00 + 50.00 + 10.10: the three gifts whose donors came over.
     expect((int) Gift::query()->sum('amount_cents'))->toBe(131_010)
-        ->and(Gift::query()->orderBy('id')->get()->map(function (Gift $gift) use ($legacyId): array {
+        ->and(Gift::query()->with('donor')->orderBy('id')->get()->map(function (Gift $gift) use ($legacyId): array {
             $designation = $gift->designations()->sole();
 
             return [$legacyId($gift), $gift->donor->display_name, $gift->amount_cents, $designation->fund->name, $designation->campaign?->name, $gift->acknowledged_elsewhere];

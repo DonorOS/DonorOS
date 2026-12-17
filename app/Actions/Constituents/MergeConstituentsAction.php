@@ -293,7 +293,7 @@ final class MergeConstituentsAction
      */
     private function retire(Constituent $survivor, Constituent $duplicate): void
     {
-        $household = $duplicate->household;
+        $household = $duplicate->loadMissing('household')->household;
         $sharesHousehold = $household !== null && $household->members()->whereKeyNot($duplicate->id)->exists();
 
         if ($household !== null && ! $sharesHousehold && $survivor->household_id !== null) {
@@ -330,6 +330,8 @@ final class MergeConstituentsAction
         if ($household !== null) {
             $this->householdNaming->refresh($household);
         }
+
+        $survivor->loadMissing('household');
 
         if ($survivor->household !== null) {
             $this->householdNaming->refresh($survivor->household);

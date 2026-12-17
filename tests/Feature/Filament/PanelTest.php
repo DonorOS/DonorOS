@@ -150,12 +150,7 @@ it('renders the workspace against the demo data', function () {
     $this->get('/campaigns/all')->assertOk()->assertSee('Year-End Appeal 2026');
     $this->get('/campaigns/funds')->assertOk()->assertSee('General Fund')->assertSee('2026 raised');
     $this->get('/reports')->assertOk()->assertSeeInOrder([
-        '>112<', 'All Active Donors',
-        '>24<', 'Major Donors',
-        '>27<', 'LYBUNT',
-        '>4<', 'Failed &amp; Past-Due Recurring',
-        '>72<', 'Unacknowledged Gifts',
-        '>4<', 'Open Pledges',
+        'All Active Donors', 'Major Donors', 'LYBUNT', 'Failed &amp; Past-Due Recurring', 'Unacknowledged Gifts', 'Open Pledges',
     ], false);
     $this->get('/reports/active-donors')->assertOk()->assertSee('of 112 results');
     $this->get('/reports/major-donors')->assertOk()->assertSee('Showing 1 to 24 of 24 results');

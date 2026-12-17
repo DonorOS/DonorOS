@@ -68,7 +68,7 @@ it('imports each row as a campaign, under the campaign it is part of', function 
         A-4,Naming Gifts,,,cap,,,,,
         CSV));
 
-    $campaigns = Campaign::query()->whereKeyNot($capital->id)->orderBy('id')->get();
+    $campaigns = Campaign::query()->with('parent')->whereKeyNot($capital->id)->orderBy('id')->get();
     [$annual, $spring, $gala, $naming] = $campaigns->all();
 
     expect($run->status)->toBe(ImportRunStatus::Finished)
@@ -92,7 +92,7 @@ it('imports each row as a campaign, under the campaign it is part of', function 
 it('finds the campaign a row is part of by the name of an earlier row', function () {
     runImport(checkImport(ImportType::Campaigns, "Campaign ID,Name,Parent\nA-1,Annual Fund,\nA-2,Spring Appeal,annual fund\n,Phonathon,Spring Appeal\n"));
 
-    expect(Campaign::query()->orderBy('id')->get()->map(fn (Campaign $campaign): ?string => $campaign->parent?->name)->all())
+    expect(Campaign::query()->with('parent')->orderBy('id')->get()->map(fn (Campaign $campaign): ?string => $campaign->parent?->name)->all())
         ->toBe([null, 'Annual Fund', 'Spring Appeal']);
 });
 

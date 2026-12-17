@@ -69,7 +69,7 @@ final readonly class BenchmarkScenarios
         $search = Filament::getGlobalSearchProvider() ?? throw new RuntimeException('The workspace has no search in its top bar.');
 
         $scenarios = [
-            $page('home', 'Home, as an admin opens it', Home::getUrl()),
+            $page('home', 'Home, as an admin opens it, drawn before its cues and checks arrive', Home::getUrl()),
             new BenchmarkScenario('home.figures', "Home's figures: raised, retention, sustainers, unacknowledged gifts", fn () => $this->dashboard->kpis()),
             new BenchmarkScenario('home.queue', 'The stewardship queue', fn () => $this->queue->items()),
             new BenchmarkScenario('home.cues', 'The four stewardship cues, counted', fn () => $this->cues->cues()),
@@ -92,7 +92,7 @@ final readonly class BenchmarkScenarios
             $page('gifts', 'The gift ledger', GiftResource::getUrl('index')),
             $page('gifts.by-method', 'The gift ledger, gifts of stock only', GiftResource::getUrl('index', ['filters' => ['payment_method' => ['value' => 'stock']]])),
             $page('gifts.unacknowledged', 'The gift ledger, unacknowledged gifts only', GiftResource::getUrl('index', ['filters' => ['acknowledgment' => ['value' => 'unacknowledged']]])),
-            $page('views', 'Views & Reports, with the count of each view', ViewsAndReports::getUrl()),
+            $page('views', 'Views & Reports, drawn before its counts arrive', ViewsAndReports::getUrl()),
         ];
 
         foreach (ViewsAndReports::VIEWS as $view) {

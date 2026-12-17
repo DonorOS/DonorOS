@@ -76,6 +76,8 @@ final class ReverseGatewayGiftAction
                 processorPaymentId: $return->reference,
             );
 
+            $gift->loadMissing('donor');
+
             return WebhookOutcome::processed(
                 "Reversed {$this->money->format($amountCents, $gift->currency)} of gift {$gift->id} from {$gift->donor->display_name}: ".mb_strtolower($return->reason->getLabel()).'.',
             );

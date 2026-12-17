@@ -18,6 +18,7 @@ use Filament\Tables\Columns\ViewColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Enumerable;
 
 final class OpenPledges extends OperationalView
 {
@@ -105,8 +106,19 @@ final class OpenPledges extends OperationalView
         ];
     }
 
+    /**
+     * A pledge's balance. The first that a page asks for brings the
+     * balances of every pledge on the page with it, in one query.
+     */
     private function balance(Pledge $pledge): PledgeBalance
     {
+        if (! isset($this->balances[$pledge->id])) {
+            $records = $this->getTableRecords();
+            $page = $records instanceof Enumerable ? $records : collect($records->items());
+
+            $this->balances += app(PledgeBalanceService::class)->forPledges($page->filter(fn (Model $record): bool => $record instanceof Pledge));
+        }
+
         return $this->balances[$pledge->id] ??= app(PledgeBalanceService::class)->for($pledge);
     }
 

@@ -81,7 +81,7 @@ final class ViewsAndReports extends Page
                 'title' => $view::getNavigationLabel(),
                 'description' => $view::description(),
                 'icon' => $view::getNavigationIcon(),
-                'count' => $view::count(),
+                'class' => $view,
                 'url' => $view::getUrl(),
             ], self::VIEWS),
         ];

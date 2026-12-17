@@ -6,6 +6,7 @@ use App\Actions\Gifts\ReverseGiftAction;
 use App\Enums\ReversalReason;
 use App\Models\Pledge;
 use App\Services\Giving\PledgeBalanceService;
+use Illuminate\Support\Facades\DB;
 use Tests\Fixtures\SampleLedger;
 
 it('reports what was pledged, what was received, and what remains', function () {
@@ -52,6 +53,28 @@ it('reopens the balance when an installment is refunded', function () {
 
     expect($balance->receivedCents)->toBe(10_000)
         ->and($balance->remainingCents)->toBe(110_000);
+});
+
+it('gives the balance of each of many pledges in one query, as it gives one', function () {
+    [$paid, $refunded, $untouched] = Pledge::factory()->count(3)->create(['total_cents' => 100_000])->all();
+    recordGift($paid->constituent, 30_000, pledge: $paid);
+    recordGift($paid->constituent, 20_000, pledge: $paid, asDraft: true);
+    recordGift($refunded->constituent, 10_000, pledge: $refunded);
+    app(ReverseGiftAction::class)->handle(recordGift($refunded->constituent, 15_000, pledge: $refunded), ReversalReason::ReturnedPayment);
+    $service = app(PledgeBalanceService::class);
+
+    DB::enableQueryLog();
+    $balances = $service->forPledges([$paid, $refunded, $untouched]);
+    $queries = count(DB::getQueryLog());
+
+    expect($queries)->toBe(1)
+        ->and(array_map(fn ($balance): array => [$balance->pledgeId, $balance->receivedCents, $balance->remainingCents], $balances))->toBe([
+            $paid->id => [$paid->id, 30_000, 70_000],
+            $refunded->id => [$refunded->id, 10_000, 90_000],
+            $untouched->id => [$untouched->id, 0, 100_000],
+        ])
+        ->and($balances[$refunded->id])->toEqual($service->for($refunded))
+        ->and($service->forPledges([]))->toBe([]);
 });
 
 it('treats a pledge as fulfilled once nothing remains', function (int $receivedCents, int $remainingCents, bool $isFulfilled) {
