@@ -102,6 +102,7 @@ An extension builds on:
 - **Domain events**, raised once the core's work is committed. Each carries ids and plain values, and no names or contact details.
 - **The workspace**: pages under Settings, widgets on Home, and sections and actions on a constituent's profile, each open only to the roles it names.
 - **Payment gateways**: a driver registered by name and chosen with `DONOROS_PAYMENT_GATEWAY`.
+- **Import sources**: a reader of another system, registered by key, that a migration reads a page at a time.
 
 | Event | Raised when |
 | --- | --- |
@@ -131,6 +132,10 @@ A request that is not answered with a status from 200 to 299 within ten seconds 
 ### Authorize.net
 
 The second official extension is a payment gateway. It takes one-time and monthly gifts by card on the payment page Authorize.net hosts, and records a refund or a void when Authorize.net reports it. Turn it on with `DONOROS_ENABLED_EXTENSIONS=authorize_net`. It is pending verification against an Authorize.net sandbox account: [the self-hosting guide](docs/self-hosting.md#5-extensions) says how to connect it, how to try it, and what it leaves out.
+
+### Sources for a migration
+
+Official extensions also read other systems' records over their APIs, for [a migration](docs/migrating.md#migrating-from-another-system), and change nothing in those systems. Each has a guide in its own directory under `extensions/` that says what it reads, what each record becomes, what it leaves out, and the settings that connect it. Each is pending verification against a live account until a maintainer has run it against one.
 
 ## Principles
 

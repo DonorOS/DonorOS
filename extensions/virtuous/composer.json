@@ -1,0 +1,25 @@
+{
+    "name": "donoros/extension-virtuous",
+    "description": "Virtuous for DonorOS: reads projects, campaigns, contacts, gifts, and notes for a migration, and changes nothing in Virtuous.",
+    "type": "library",
+    "license": "MIT",
+    "version": "0.1.0",
+    "require": {
+        "php": "^8.4"
+    },
+    "autoload": {
+        "psr-4": {
+            "DonorOS\\Virtuous\\": "src/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "DonorOS\\Virtuous\\VirtuousServiceProvider"
+            ]
+        },
+        "donoros": {
+            "requires": "1.2"
+        }
+    }
+}

@@ -99,7 +99,7 @@ An extension:
 
 An extension keeps its tests in `extensions/<slug>/tests`. They run with the suite on both databases, with the extension enabled. Keep the test that records every statement the extension runs and fails on a write outside its own tables.
 
-An official extension is also required in the root `composer.json`, and is held to the same check as any other. An extension written for one organization stays out of this repository: it is found by its directory, and needs no change here.
+An official extension is required in the root `composer.json` or found by its directory, and is held to the same check as any other. An extension written for one organization stays out of this repository: it is found by its directory, and needs no change here.
 
 A change to a seam itself starts with an amendment to RFC 002. A seam is not renamed or removed within a major version.
 

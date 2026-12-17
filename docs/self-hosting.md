@@ -216,6 +216,10 @@ If donors may add the processing fee to a gift, set `AUTHORIZE_NET_FEE_BASIS_POI
 - **An account that serves more than DonorOS.** A payment that DonorOS did not start, such as one keyed in the Merchant Interface or taken by another system, is left alone and listed under Settings as skipped.
 - **Keep the webhook active.** Authorize.net sends a notification again until DonorOS answers it: ten times over about nine days. It then turns the webhook off, and sends nothing more. An event that DonorOS can only answer with an error counts as well, such as one it cannot read back because the keys are wrong. Read the reason under Settings and put it right, and after DonorOS has been unreachable for long, check under Webhooks that the endpoint is still active.
 
+### Sources for a migration
+
+Official extensions also read other systems' records over their APIs, for a migration to DonorOS, and change nothing in those systems. Each has a guide in its own directory under `extensions/`: what it reads, what each record becomes, what it leaves out, and the settings that connect it. Put those settings in a file named `.env.extensions` beside `.env`, one `NAME=value` to a line, add the extension's slug to `DONOROS_ENABLED_EXTENSIONS`, and restart. [Migrating to DonorOS](migrating.md) explains the migration itself.
+
 ### An extension of your own
 
 An extension that is not part of DonorOS, such as one written for your organization, is a directory under `extensions/` named for its slug. [Building an extension](building-extensions.md) explains how one is written. Put it there, add the slug to `DONOROS_ENABLED_EXTENSIONS`, and build again:
