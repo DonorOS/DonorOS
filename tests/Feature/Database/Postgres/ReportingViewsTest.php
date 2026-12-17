@@ -18,10 +18,12 @@ use App\Services\Giving\RevenueService;
 use App\Services\Organization\OrganizationSettingsService;
 use App\Services\Reporting\ReportingViews;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /*
  * The reporting views are read by tools outside DonorOS. Each is held to the
- * columns reports rely on and to the answers the giving services give.
+ * columns reports rely on, to the guide that lists them, and to the answers
+ * the giving services give.
  */
 
 /**
@@ -37,6 +39,45 @@ function reportingViewColumns(string $view): array
         ->orderBy('ordinal_position')
         ->pluck('column_name')
         ->all();
+}
+
+/**
+ * The view's columns, each with its type as the guide writes it, in order.
+ *
+ * @return list<string>
+ */
+function reportingViewColumnTypes(string $view): array
+{
+    return DB::table('information_schema.columns')
+        ->whereRaw('table_schema = current_schema()')
+        ->where('table_name', $view)
+        ->orderBy('ordinal_position')
+        ->get()
+        ->map(fn (stdClass $column): string => $column->column_name.' '.match (true) {
+            $column->data_type === 'character' => "character({$column->character_maximum_length})",
+            $column->data_type === 'character varying' => 'text',
+            $column->data_type === 'numeric' && $column->numeric_precision !== null => "numeric({$column->numeric_precision},{$column->numeric_scale})",
+            default => $column->data_type,
+        })
+        ->all();
+}
+
+/**
+ * The columns `docs/reporting.md` lists for a view, each with its type: the
+ * first two cells of each row of the table under the view's heading.
+ *
+ * @return list<string>
+ */
+function reportingGuideColumnTypes(string $view): array
+{
+    $section = Str::of((string) file_get_contents(base_path('docs/reporting.md')))
+        ->after("### `{$view}`")
+        ->before("\n#")
+        ->toString();
+
+    preg_match_all('/^\| `([a-z0-9_]+)` \| ([^|]+) \|/m', $section, $matches, PREG_SET_ORDER);
+
+    return array_map(fn (array $match): string => $match[1].' '.trim($match[2]), $matches);
 }
 
 /**
@@ -94,6 +135,12 @@ it('has the columns reports rely on, and no others', function () {
 
     foreach ($recorded as $view => $columns) {
         expect(reportingViewColumns($view))->toBe($columns, "{$view} no longer has the columns recorded for it.");
+    }
+});
+
+it('lists in the guide each column of each view with its type, in order', function () {
+    foreach (ReportingViews::VIEWS as $view) {
+        expect(reportingGuideColumnTypes($view))->toBe(reportingViewColumnTypes($view), "docs/reporting.md does not list the columns of {$view} as they are.");
     }
 });
 

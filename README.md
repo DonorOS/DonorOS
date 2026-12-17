@@ -21,7 +21,7 @@ Try it at [demo.donoros.org](https://demo.donoros.org). The demo holds sample da
 - **Tax receipts and year-end statements.** IRS-ready PDF receipts for single gifts and annual statements, issued in bulk, emailed or printed as each donor prefers, and kept exactly as they were issued.
 - **Online giving.** Public giving pages for one-time and monthly gifts, paid on Stripe's hosted checkout. Card and bank details never reach your server.
 - **Forgiving import and migration.** Bring funds, campaigns, constituents, past gifts, and notes in from spreadsheets, or from the system you are leaving in one migration. Every row is checked before anything is changed, and rows with a problem come back with the reason.
-- **Campaigns, funds, and reports.** Designations, soft credits, pinned views for everyday questions, and CSV export.
+- **Campaigns, funds, and reports.** Designations, soft credits, pinned views for everyday questions, and CSV export. A BI tool such as Metabase or Power BI reads the same figures through [reporting views](docs/reporting.md), with a read-only role of its own.
 - **Bring your own AI.** Connect Claude, ChatGPT, or another AI app you already use through the built-in MCP server. It reads and drafts as each person, within their role, and never posts, receipts, or charges. DonorOS adds no charge for AI.
 - **Roles for a nonprofit team.** Admin, Development, Finance, and Viewer, each checked on every page and every action.
 - **Extensions.** Work that only some organizations need is added beside the core, never inside it. Outbound Webhooks is included.

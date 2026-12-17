@@ -57,6 +57,11 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 - An import's page, and a migration's, counts the records a source read and did not bring over, such as private notes, by what they are. Nothing else of them is kept.
 - For the author of a source: `ExactJsonReader`, which reads JSON with every number as the exact text it was written as, so that no amount passes through a float; `ImportSourceChangedException`, for records that changed while they were read, which lets go of what was read and reads it again from the start; and `leftOut` on a `SourcePage`, for what a source read and left out.
 
+#### Reporting
+
+- Reporting views for BI tools such as Metabase, Power BI, Tableau, Looker Studio, and Excel, in PostgreSQL: gifts, designations, soft credits, donors, donor contacts, funds, campaigns, and retention by fiscal year. They follow the workspace's giving rules, so a report's totals agree with DonorOS's own, and hold no memo, check number, gateway identifier, or anything of a card. Within a major version a view only gains columns. [Reporting](docs/reporting.md) describes each column and three ways for a tool to reach the database.
+- `php artisan donoros:reporting-role`, which creates the PostgreSQL role a reporting tool signs in as. It reads the views and nothing else, reads names and contact details only when given them, holds at most five connections, and stops a query after two minutes. The password is asked for and never shown, and PostgreSQL receives only its verifier. `--sql` prints the statements for a database in which DonorOS's own user cannot create roles.
+
 #### Scale
 
 - `php artisan donoros:benchmark-seed`, which writes a synthetic nonprofit of up to a million constituents and ten million gifts into an empty database, and `php artisan donoros:benchmark-run`, which times Home, the lists, the pinned views, a profile, search, and the year-end preflight against it. Both refuse production and a demo. [Performance](docs/performance.md) gives the measurements and how to repeat them.

@@ -36,7 +36,7 @@ PostgreSQL recycles its write-ahead log as it goes, and kept about 1 GB of it on
 
 `php artisan donoros:benchmark-run` signs in as the first active admin and opens each page as a browser would. A page is opened inside the process, through the whole of the application's handling of a request but no network. It runs each scenario once to warm up and then five times, and reports the median time, the 95th percentile, and the number of queries. `--explain` adds PostgreSQL's plan for the slowest queries of each.
 
-The scenarios are Home and each part of it, People & Households by name, by lifetime giving, and searched, the gift ledger and its filters, Views & Reports and each pinned view and the count on its card, the profile of the donor with the most gifts, Duplicates, Data Health, search in the top bar, lapsed donors over MCP, and the check of who would be sent last year's statements. `donoros:benchmark-run --list` names them all.
+The scenarios are Home and each part of it, People & Households by name, by lifetime giving, and searched, the gift ledger and its filters, Views & Reports and each pinned view and the count on its card, the profile of the donor with the most gifts, Duplicates, Data Health, search in the top bar, lapsed donors over MCP, the check of who would be sent last year's statements, and on PostgreSQL the queries a reporting tool sends to [the reporting views](reporting.md). `donoros:benchmark-run --list` names them all.
 
 ## Before and after
 
@@ -96,6 +96,20 @@ Beside its figures and the stewardship queue, Home counts the four stewardship c
 | No way to reach | 39 ms | 0.59 s |
 | Incomplete name | 17 ms | 0.13 s |
 | Dormant | 0.32 s | 4.0 s |
+
+## Reporting views
+
+A reporting tool reads [the reporting views](reporting.md). They are not stored: each query reads the ledger as it stands. Five queries such a tool sends, as the `reporting.*` scenarios:
+
+| Query | 1,000,000 gifts | 10,000,000 gifts |
+| --- | ---: | ---: |
+| Revenue by fiscal year, from `reporting_gifts` | 0.49 s | 4.5 s |
+| The fifty donors who have given most, from `reporting_donors` | 0.67 s | 11 s |
+| Every fund with its totals, from `reporting_funds` | 1.0 s | 9.9 s |
+| Every campaign with its totals, from `reporting_campaigns` | 0.89 s | 13 s |
+| Retention for every fiscal year, from `reporting_retention` | 1.5 s | 20 s |
+
+Each is well within the two minutes the reporting role allows a query. At both sizes, the gifts, the designations, and every donor's lifetime giving each come to the ledger's total to the cent. A copy of the views refreshed each night would answer at once, with figures a day old. At these times it is not needed.
 
 ## Importing
 

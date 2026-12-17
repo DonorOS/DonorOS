@@ -55,6 +55,8 @@ ssh -L 8000:localhost:8000 you@your-server
 
 `app` is healthy while `/up` answers, which it does only while the application can reach the database.
 
+Only the other containers can reach `postgres`. To let a reporting tool such as Metabase, Power BI, or Excel read DonorOS's figures, follow [Reporting](reporting.md), which adds a read-only role and a way in without changing `docker-compose.yml`.
+
 ## 2. Settings
 
 Settings live in `.env`. After changing one, apply it with `docker compose up -d`, which restarts what the change affects.
@@ -299,6 +301,8 @@ It asks you to confirm, stops DonorOS, saves the database as it is to `backups/`
 
 Restore a backup with the release that made it, or a newer one.
 
+A reporting tool's role is not in a backup. If one reads DonorOS, run `docker compose exec app php artisan donoros:reporting-role` again after a restore, as [Reporting](reporting.md#the-reporting-role) says.
+
 ### Test a restore
 
 A backup is proven only by restoring it. On another machine with Docker, do this once now and again from time to time:
@@ -326,6 +330,8 @@ The new release is built while the old one is still running. DonorOS is then sto
 After an upgrade from 1.1 or earlier, DonorOS compares the constituents already on file for duplicates, once. The worker does it in short jobs, starting when someone first opens Home or Data Health, and nothing has to be run by hand. Until it finishes, Data Health says that it is still comparing, and everything else works as usual.
 
 The upgrade to 1.2 adds PostgreSQL's `pg_trgm` extension, which search uses, and the indexes that rely on it. The Compose stack's PostgreSQL has the extension, so nothing has to be done. The indexes are built while `migrate` runs, which adds about half a minute to the downtime for every ten million gifts on file. If `migrate` stops with a message about `pg_trgm`, nothing has changed: see [Running the image another way](#running-the-image-another-way).
+
+The upgrade to 1.2 also adds the views a reporting tool reads. No tool can read them until a role is made for it, as [Reporting](reporting.md) explains.
 
 If `docker compose ps -a` shows that `migrate` did not exit with code 0, the new release has not started. Read why with `docker compose logs migrate`. To go back, check out the release you were running, run `docker compose build`, and restore the backup you just made.
 

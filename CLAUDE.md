@@ -165,6 +165,15 @@ Use the services in `App\Services\Giving` and `App\Services\Receipts`. They foll
 - **Relations are loaded.** `Model::preventLazyLoading()` is on in `local` and `testing`: load a relation before a loop reads it. `tests/Feature/Performance/QueryCountTest.php` holds Home, the two main tables, each pinned view, and a profile to as many queries with 50 rows as with 5.
 - **Indexes for PostgreSQL.** A search compares `lower(column)`, through `LiteralSearchService` or Filament's own, and a trigram index on `lower(column)` serves both. `pg_trgm` is required: the migrations add it, and stop with the reason when they cannot. `tests/Feature/Database/Postgres/ScaleIndexesTest.php` holds each lookup to its index.
 
+## Reporting
+
+`docs/reporting.md` is the guide. Reporting tools read PostgreSQL through views, and through nothing else.
+
+- **The views.** `App\Services\Reporting\ReportingViews` defines the `reporting_*` views, which the `create_reporting_views` migration creates on PostgreSQL only. Each follows the giving rules: posted entries only, signed amounts, hard credit apart from soft credit, the organization's fiscal year. A view holds no memo, check number, gateway identifier, or anything of a card, and only `reporting_donor_contacts` holds a name or contact detail.
+- **A contract.** Within a major version a view only gains columns, at its end. `tests/Fixtures/Reporting/view-columns.php` records each view's columns, and `docs/reporting.md` lists them: change the three together. `ReportingViewsTest` holds the views to the answers of the services in `App\Services\Giving`.
+- **Changing what a view reads.** A view's definition is replaced with `CREATE OR REPLACE`, which keeps who may read it. A migration that changes a column a view reads makes the change inside `ReportingViews::rebuild()`, which builds the views again and keeps their readers.
+- **The role.** `php artisan donoros:reporting-role` creates the login a tool connects as, through `ReportingRoleService`: it reads the views and nothing else, holds a few connections, and its statements time out. It never touches the role DonorOS connects as or a role with more privileges. The password is never printed, logged, or sent: the server receives its SCRAM verifier.
+
 ## Deployment
 
 `docs/self-hosting.md` is the guide an operator follows. Change it with whatever it describes.
