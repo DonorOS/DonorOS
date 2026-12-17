@@ -281,7 +281,7 @@ The key holds up to 32 lowercase letters, digits, and underscores. The identifie
 
 Fake the other system in your tests with `Http::fake()`. DonorOS's own test case refuses any request that was not faked, so a test that would reach the network fails. `Tests\Fixtures\FakeImportSource` is the source DonorOS's tests register from outside the core.
 
-The contract is settled when DonorOS 1.2.0 is released. Until then it may still change with the first sources built on it.
+The contract is settled as of DonorOS 1.2.0. Like every seam, it is not renamed or removed within a major version.
 
 ## On a public demo
 

@@ -2,7 +2,7 @@
 
 All notable changes to DonorOS are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and DonorOS follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.2.0] - 2026-12-17
 
 ### Added
 
@@ -43,7 +43,7 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 - A gift file names a gift's fund and campaign by their legacy IDs, in columns such as `Fund ID` and `Campaign ID`, so that a gift finds where it went once the funds and campaigns are imported.
 - A column headed with a field's own name, such as `Legacy ID` or `gl_code`, is matched to that field when a file is uploaded.
 - Before an import starts, its page names the enabled extensions that act on every constituent or gift that is recorded, and says how many records they will hear of. [Before a large import](docs/self-hosting.md#before-a-large-import) says what to do about it.
-- Import sources, a public seam: an extension reads another system's records and hands them to an import a page at a time, named by field. DonorOS stages the rows, checks them, and imports them through the same actions as an uploaded file, so a source cannot reach the ledger. Reading is carried on from where it stopped when the other system is down or asks DonorOS to slow down. [Building an extension](docs/building-extensions.md) describes the contract, which may still change until 1.2.0 is released.
+- Import sources, a public seam: an extension reads another system's records and hands them to an import a page at a time, named by field. DonorOS stages the rows, checks them, and imports them through the same actions as an uploaded file, so a source cannot reach the ledger. Reading is carried on from where it stopped when the other system is down or asks DonorOS to slow down. [Building an extension](docs/building-extensions.md) describes the contract.
 - Migrations, under Settings → Imports: the funds, campaigns, constituents, gifts, and notes of another system, brought over in one piece from a source. Each kind is read and checked in order as one dry run, so a gift finds its donor, fund, and campaign among the rows waiting to be imported. One page shows what the migration would do, and nothing is saved until a person starts the import there. A record on file under the same ID from that system is never brought in twice, so a migration can be run again. A constituent or a gift that only looks like one on file comes in as a record of its own, with a note, for the duplicate review to settle. A kind whose import stops holds the kinds after it, and the migration is carried on from where it stopped.
 - A gift split between funds keeps its shape: rows of a gift file that share a gift ID come in as one gift, with a designation for each row. The rows agree on the donor, the date, and the payment method, and the gift's amount is their total. They are imported together, so a problem with one row holds the whole gift back and says which row it is. A gift is split across at most 50 rows.
 - Refunds in a gift file: a row with a negative amount, an ID of its own, and the ID of the gift it refunds in a column such as `Refund Of` is recorded as a reversal of that gift, dated as the row says. The gift is on file or on an earlier row of the same file. What is imported then nets to what the file held, to the cent.
@@ -203,5 +203,6 @@ The first stable release.
 - Nothing leaves a demo: email is held back, Outbound Webhooks records each delivery as simulated, and the giving pages use a demo gateway that takes no payment.
 - `php artisan donoros:demo-reset`, which erases a demo's database and seeds it again, runs every six hours, and refuses to run anywhere else.
 
+[1.2.0]: https://github.com/DonorOS/DonorOS/releases/tag/v1.2.0
 [1.1.0]: https://github.com/DonorOS/DonorOS/releases/tag/v1.1.0
 [1.0.0]: https://github.com/DonorOS/DonorOS/releases/tag/v1.0.0

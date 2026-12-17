@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Mcp\Servers\DonorOsServer;
 use App\Models\User;
+use Illuminate\Support\Str;
 use Laravel\Passport\Passport;
 
 /*
@@ -36,6 +37,10 @@ it('introduces itself with its name, version, and icon', function (): void {
         ->and($server['version'])->toBe(DonorOsServer::VERSION)
         ->and($server['icons'][0]['mimeType'])->toBe('image/png')
         ->and($server['icons'][0]['src'])->toStartWith('data:image/png;base64,');
+});
+
+it('gives the version of DonorOS it is part of', function (): void {
+    expect(DonorOsServer::VERSION)->toBe(Str::before((string) config('donoros.version'), '-dev'));
 });
 
 it('sends an icon that Claude shows: an inline PNG under 10 KB, no larger than 128 pixels', function (): void {

@@ -274,7 +274,7 @@ A `SourcePage` holds rows, each an array of text by field key, the cursor to ask
 
 No test reaches a source's system. `Tests\TestCase` refuses any request a test did not fake.
 
-The contract is settled when 1.2.0 is released. Until then it may still change with the first sources that are built on it.
+The contract is settled as of 1.2.0. Like every seam, it is not renamed or removed within a major version.
 
 ### Abilities
 

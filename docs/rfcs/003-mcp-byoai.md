@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Proposed. DonorOS 1.1.0 implements it as written. |
+| Status | Proposed. DonorOS 1.1.0 implements it as written. Amended for DonorOS 1.2.0: see [Amendments](#amendments). |
 | Date | 2026-12-14 |
 | Scope | A Model Context Protocol (MCP) server in the core: how an AI client connects, what it may read and draft, what it may never touch, and how its work is recorded |
 
