@@ -19,6 +19,7 @@ final readonly class MigrationReport
      * @param  int  $notImported  The rows left out: those with a problem at the check, and those a rule refused at the import.
      * @param  ImportNotice|null  $listeners  The extensions that will hear of each record, if any will.
      * @param  int  $moreContactDetails  The constituents with more than one email address or phone number where they come from.
+     * @param  array<string, int>  $leftOut  How many records the source read and did not hand over, by what they are.
      */
     public function __construct(
         public array $runs,
@@ -30,5 +31,6 @@ final readonly class MigrationReport
         public int $notImported,
         public ?ImportNotice $listeners,
         public int $moreContactDetails = 0,
+        public array $leftOut = [],
     ) {}
 }

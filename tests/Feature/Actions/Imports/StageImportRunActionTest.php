@@ -7,6 +7,7 @@ use App\Actions\Imports\StageImportRunAction;
 use App\Actions\Imports\StartSourceImportAction;
 use App\Enums\ImportRunStatus;
 use App\Enums\ImportType;
+use App\Exceptions\ImportSourceChangedException;
 use App\Exceptions\ImportSourceUnavailableException;
 use App\Exceptions\InvariantViolationException;
 use App\Jobs\CheckImportRun;
@@ -120,6 +121,20 @@ it('keeps how many records the source says it holds, when it says', function (bo
     'a source that counts its records' => [true, 5],
     'a source that does not' => [false, null],
 ]);
+
+it('adds up what the source read and left out, page by page', function () {
+    Queue::fake();
+    $this->northwind->leftOut = [ImportType::Constituents->value => ['private notes' => 2, 'merged contacts' => 0, ' archived lists ' => 1]];
+    $run = northwindRun();
+
+    $this->stage->handle($run);
+    $this->stage->handle($run);
+    $run = $this->stage->handle($run);
+
+    expect($run->status)->toBe(ImportRunStatus::Checking)
+        // A count of none is not kept, and what is counted is kept without the spaces around it.
+        ->and($run->leftOut())->toBe(['private notes' => 6, 'archived lists' => 3]);
+});
 
 it('takes a whole number as its digits, and text without the spaces around it', function () {
     Queue::fake();
@@ -241,6 +256,20 @@ describe('a source that breaks its word', function () {
             ->and($run->rows()->count())->toBe(0);
     });
 
+    it('stops on a count of what it left out that DonorOS cannot keep', function (array $leftOut) {
+        Queue::fake();
+        $this->northwind->leftOut = [ImportType::Constituents->value => $leftOut];
+        $run = northwindRun();
+
+        expect(fn () => $this->stage->handle($run))
+            ->toThrow(LogicException::class, 'The source [northwind] said it left out records in a way DonorOS cannot keep.')
+            ->and($run->rows()->count())->toBe(0);
+    })->with([
+        'a count below zero' => [['private notes' => -1]],
+        'a blank description' => [['  ' => 2]],
+        'a description longer than a few words' => [[str_repeat('private notes ', 8) => 2]],
+    ]);
+
     it('stops when it gives back the cursor it was asked with', function () {
         Queue::fake();
         FakeImportSource::install([ImportType::Constituents->value => northwindPeople()], pageSize: 0);
@@ -262,6 +291,70 @@ describe('a source that breaks its word', function () {
             'status' => ImportRunStatus::Staging,
             'failure_reason' => 'Reading stopped before it finished. Nothing was imported. Carry on to pick up where it left off.',
         ]);
+    });
+});
+
+describe('a source whose records changed while it was read', function () {
+    it('lets go of what was read, and waits to be read again from the start', function () {
+        Queue::fake();
+        $this->northwind->leftOut = [ImportType::Constituents->value => ['private notes' => 1]];
+        $run = northwindRun();
+        $this->stage->handle($run);
+        $this->stage->handle($run);
+        $this->northwind->failNext(new ImportSourceChangedException('Northwind Records said it holds 5 people, and 4 were read.'));
+
+        $written = RecordsWrites::during(function () use (&$run) {
+            $run = $this->stage->handle($run);
+        });
+
+        expect($run->only(['status', 'row_count', 'source_cursor', 'failure_reason']))->toBe([
+            'status' => ImportRunStatus::Staging,
+            'row_count' => 0,
+            'source_cursor' => null,
+            'failure_reason' => 'Northwind Records said it holds 5 people, and 4 were read. What was read has been let go. Carry on to read it again from the start.',
+        ])
+            ->and($run->hasStopped())->toBeTrue()
+            ->and($run->rows()->count())->toBe(0)
+            ->and($run->sourceTotal())->toBeNull()
+            ->and($run->leftOut())->toBe([])
+            ->and(array_values(array_unique($written)))->toEqualCanonicalizing(['import_runs', 'import_run_rows']);
+
+        $this->stage->resume($run);
+        Queue::assertPushed(StageImportRun::class, 1);
+
+        $this->stage->handle($run);
+        $this->stage->handle($run);
+        $run = $this->stage->handle($run);
+
+        // Read again from the start, each record once.
+        expect($run->only(['status', 'row_count']))->toBe(['status' => ImportRunStatus::Checking, 'row_count' => 5])
+            ->and(array_column(stagedCells($run), 0))->toBe(['N-1', 'N-2', 'N-3', 'N-4', 'N-5'])
+            ->and($run->leftOut())->toBe(['private notes' => 3])
+            ->and(array_column($this->northwind->asked, 1))->toBe([null, ['offset' => 2], ['offset' => 4], null, ['offset' => 2], ['offset' => 4]]);
+    });
+
+    it('queues no more reading until a person carries on', function () {
+        Queue::fake();
+        $run = northwindRun();
+        $this->northwind->failNext(new ImportSourceChangedException('Northwind Records said it holds 5 people, and 6 were read.'));
+
+        (new StageImportRun($run))->handle($this->stage);
+
+        Queue::assertNothingPushed();
+        expect($run->refresh()->hasStopped())->toBeTrue()
+            ->and($this->northwind->asked)->toHaveCount(1);
+    });
+
+    it('leaves alone a run that was discarded while the source was asked', function () {
+        Queue::fake();
+        $run = northwindRun();
+        $this->stage->handle($run);
+        $this->northwind->whileAsked = fn () => app(DiscardImportAction::class)->handle($run->refresh());
+        $this->northwind->failNext(new ImportSourceChangedException('Northwind Records said it holds 5 people, and 4 were read.'));
+
+        $run = $this->stage->handle($run);
+
+        expect($run->only(['status', 'failure_reason']))->toBe(['status' => ImportRunStatus::Canceled, 'failure_reason' => null]);
     });
 });
 

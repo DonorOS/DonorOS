@@ -266,12 +266,15 @@ The key holds up to 32 lowercase letters, digits, and underscores. The identifie
 | `connectionSettings()` | The environment variables that connect it, by name |
 | `page($type, $cursor)` | The next records of one kind, as a `SourcePage` |
 
-- **A page.** A `SourcePage` holds the rows, the cursor to ask for the next page with, and how many records there are in all when the system says. A null cursor asks for the first page, and a page with no cursor of its own is the last. The cursor is an array of plain values that you make and only you read. It is stored with the run, so keep no secret in it. Answer within 30 seconds: a page of a few hundred records is enough.
+- **A page.** A `SourcePage` holds the rows, the cursor to ask for the next page with, how many records there are in all when the system says, and how many it read and left out. A null cursor asks for the first page, and a page with no cursor of its own is the last. The cursor is an array of plain values that you make and only you read. It is stored with the run, so keep no secret in it. Answer within 30 seconds: a page of a few hundred records is enough.
 - **Rows.** A row is an array of text by the key of the field each value belongs to. [Migrating to DonorOS](migrating.md#the-fields) lists the keys for each kind of record. An amount is text such as `1250.00`, never a float, and a date is written `2024-03-15`. A whole number is taken as its digits, and a value the system does not have is left out. A value of any other kind stops the run, and so does a field an import does not read.
+- **Numbers in JSON.** PHP's own decoder turns a JSON number into a float. Read a system's JSON answers with `App\Services\Json\ExactJsonReader`, which gives every number as the exact text it was written as, so that `1250.10` stays `1250.10` and `1.5E3` is `1500`.
+- **What you leave out.** A record the system holds and you do not hand over, such as a kind DonorOS does not keep, is counted in the page's `leftOut`, by a few words that say what it is: `['private notes' => 3]`. The run's page and the migration's show the counts, and say that your guide explains them. Never hand over the text of such a record.
 - **Order.** A record that names another comes after it: a campaign after the campaign it is part of, and a refund after its gift. Records keep the order you give them in.
 - **Gifts.** A gift that went to several funds is a row for each, all with the gift's identifier. A refund is a row with a negative amount, an identifier of its own, and the identifier of the gift it refunds.
 - **Identifiers.** Give each record the identifier it has in the other system. A row whose identifier is on file is never imported twice, so reading a source again is safe.
 - **When the system cannot be read.** Throw `App\Exceptions\ImportSourceUnavailableException` with a message that is safe to show, and the seconds to wait when the system gave them. The run stays where it stands. DonorOS asks again on its own when the wait is 15 minutes or less, up to five times in a row, and otherwise a person carries on from the run's page. Any other exception stops the run with a general message and is reported.
+- **When its records change as you read.** A system read by position, skipping so many records and taking the next, moves its records along when one is deleted, and one can be missed. When you can tell, such as when you read fewer records than the system said it holds, throw `App\Exceptions\ImportSourceChangedException` with a message that is safe to show. DonorOS lets go of what was read for the run, and a person carries on to read it again from the start. Nothing was imported, because a run is checked only once it has been read to the end.
 - **Settings.** Read credentials from the environment through a configuration file of your own, as any extension does, and name the variables in `connectionSettings()`.
 - **A file of its own.** A source that also implements `App\Contracts\Imports\ProvidesHeaderPresets` names the columns of the files its system exports. A file exported by hand, and uploaded as coming from that system, then has its columns matched to fields without a person choosing each.
 - **On a public demo** no source is offered.
@@ -367,11 +370,13 @@ These are the public seams. A seam is not renamed or removed within a major vers
 | `App\Exceptions\InvalidWebhookException` | A gateway's webhook that failed its signature |
 | `App\Exceptions\GatewayUnavailableException` | A gateway that could not be asked |
 | `App\Exceptions\ImportSourceUnavailableException` | An import source that could not be read just now |
+| `App\Exceptions\ImportSourceChangedException` | An import source whose records changed while it read them |
 | `App\Providers\ExtensionServiceProvider` | The provider an extension extends |
 | `App\Services\Extensions\ExtensionRegistry` | What is installed and what is enabled |
 | `App\Services\Payments\PaymentGatewayManager` | Where a gateway driver is registered |
 | `App\Services\Imports\ImportSourceManager` | Where an import source is registered |
 | `App\Services\Organization\OrganizationSettingsService` | The organization's name, currency, and fiscal year |
+| `App\Services\Json\ExactJsonReader` | Reading JSON with every number as exact text, never a float |
 | `App\Services\Money\MoneyService` | Parsing and formatting money |
 | `App\Services\Search\LiteralSearchService` | Searching for text as it was typed |
 | `App\Filament\Concerns\RequiresAbility` | Opens a page only to those with an ability |

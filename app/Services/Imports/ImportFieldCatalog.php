@@ -345,6 +345,7 @@ final class ImportFieldCatalog
                 'amount', 'gift amount', 'gift amt', 'amt', 'donation', 'donation amount', 'total', 'total amount', 'gift', 'amount received',
                 'received amount', 'paid amount',
             ]),
+            new ImportField('currency', 'Currency', ['currency', 'currency code', 'gift currency', 'transaction currency']),
             new ImportField('gift_date', 'Gift date', [
                 'date', 'gift date', 'donation date', 'date received', 'received date', 'received', 'transaction date', 'date of gift', 'payment date',
             ]),

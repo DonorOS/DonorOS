@@ -400,6 +400,7 @@ final class ViewImport extends Page implements HasTable
             'acknowledgedCount' => $run->status === ImportRunStatus::Ready ? $imports->acknowledgedCount($run) : 0,
             // Counted from the rows once the queue has done with them, and not while it is at work.
             'moreContactDetails' => $run->status->isWorking() ? 0 : $imports->moreContactDetailsCount($run),
+            'leftOut' => $run->leftOut(),
             'listeners' => $run->status === ImportRunStatus::Ready ? app(ImportNoticeService::class)->forRun($run) : null,
             'hasChoice' => count(DuplicatePolicy::for($run->type)) > 1,
             // A run of a migration is started, carried on, and discarded from the migration's page.

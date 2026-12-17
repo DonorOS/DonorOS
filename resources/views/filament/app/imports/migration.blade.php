@@ -99,6 +99,16 @@
                             </p>
                         @endif
 
+                        @if ($report->leftOut !== [])
+                            <p class="text-ink-soft" data-migration-left-out>
+                                Some records in {{ $source }} were read and are not brought over:
+                                @foreach ($report->leftOut as $what => $count)
+                                    {{ $what }} (<span class="text-ink font-medium tabular-nums">{{ number_format($count) }}</span>){{ $loop->last ? '.' : ($loop->remaining === 1 ? ' and' : ',') }}
+                                @endforeach
+                                Only their number is kept. The guide of the extension that reads {{ $source }} says why each kind is left out.
+                            </p>
+                        @endif
+
                         @if ($report->lookAlikes > 0)
                             <p class="text-ink-soft" data-migration-look-alikes>
                                 {{ number_format($report->lookAlikes) }} {{ $report->lookAlikes === 1 ? 'constituent looks' : 'constituents look' }} like someone on file.

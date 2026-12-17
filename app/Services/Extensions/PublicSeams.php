@@ -8,6 +8,7 @@ use App\Enums\Ability;
 use App\Enums\DomainEventType;
 use App\Enums\ImportType;
 use App\Exceptions\GatewayUnavailableException;
+use App\Exceptions\ImportSourceChangedException;
 use App\Exceptions\ImportSourceUnavailableException;
 use App\Exceptions\InvalidWebhookException;
 use App\Exceptions\InvariantViolationException;
@@ -21,6 +22,7 @@ use App\Filament\Pages\Extensions;
 use App\Filament\Tables\MoneyColumn;
 use App\Providers\ExtensionServiceProvider;
 use App\Services\Imports\ImportSourceManager;
+use App\Services\Json\ExactJsonReader;
 use App\Services\Money\MoneyService;
 use App\Services\Organization\OrganizationSettingsService;
 use App\Services\Payments\PaymentGatewayManager;
@@ -56,6 +58,7 @@ final class PublicSeams
         Ability::class,
         DomainEventType::class,
         GatewayUnavailableException::class,
+        ImportSourceChangedException::class,
         ImportSourceUnavailableException::class,
         ImportType::class,
         InvalidWebhookException::class,
@@ -71,6 +74,7 @@ final class PublicSeams
         ExtensionServiceProvider::class,
         ExtensionRegistry::class,
         ImportSourceManager::class,
+        ExactJsonReader::class,
         MoneyService::class,
         OrganizationSettingsService::class,
         PaymentGatewayManager::class,

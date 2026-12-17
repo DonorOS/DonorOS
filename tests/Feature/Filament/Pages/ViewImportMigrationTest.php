@@ -121,7 +121,18 @@ it('says how many constituents have more email addresses or phone numbers than a
 it('leaves that out when every constituent has one of each', function () {
     migrationPage(migrationOnThePage($this->admin), $this->admin)
         ->assertDontSeeHtml('data-migration-more-contact-details')
+        ->assertDontSeeHtml('data-migration-left-out')
         ->assertDontSee('with more than one email or phone');
+});
+
+it('says what the source read and left out, by how many', function () {
+    $this->source->leftOut = [ImportType::Constituents->value => ['merged contacts' => 1], ImportType::Gifts->value => ['pledge schedules' => 2, 'merged contacts' => 1]];
+
+    migrationPage(migrationOnThePage($this->admin), $this->admin)
+        ->assertSeeHtml('data-migration-left-out')
+        // Each kind of record is read in two pages, and each page counted what it left out.
+        ->assertSeeInOrder(['Some records in Northwind Records were read and are not brought over:', 'merged contacts (', '4', ') and', 'pledge schedules (', '4', ').'])
+        ->assertSee('Only their number is kept.');
 });
 
 it('says which extensions will hear of the records before the import starts', function () {

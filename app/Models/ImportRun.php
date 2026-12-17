@@ -176,6 +176,24 @@ class ImportRun extends Model
     }
 
     /**
+     * How many records the source read and left out, by what they are.
+     *
+     * @return array<string, int>
+     */
+    public function leftOut(): array
+    {
+        $counts = [];
+
+        foreach ((array) ($this->options['left_out'] ?? []) as $what => $count) {
+            if (is_int($count) && $count > 0) {
+                $counts[(string) $what] = $count;
+            }
+        }
+
+        return $counts;
+    }
+
+    /**
      * How many records the source said it holds, when it has said.
      */
     public function sourceTotal(): ?int

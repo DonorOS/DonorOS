@@ -44,7 +44,7 @@ return [
         'isEnabled(): bool',
     ],
     'App\Contracts\Imports\Data\SourcePage' => [
-        '__construct(array $rows, ?array $next = default, ?int $total = default)',
+        '__construct(array $rows, ?array $next = default, ?int $total = default, array $leftOut = default)',
     ],
     'App\Contracts\Imports\ImportSource' => [
         'key(): string',
@@ -255,6 +255,9 @@ return [
     ],
     'App\Exceptions\GatewayUnavailableException' => [
     ],
+    'App\Exceptions\ImportSourceChangedException' => [
+        '__construct(string $message, ?Throwable $previous = default)',
+    ],
     'App\Exceptions\ImportSourceUnavailableException' => [
         '__construct(string $message, ?int $retryAfterSeconds = default, ?Throwable $previous = default)',
     ],
@@ -384,6 +387,9 @@ return [
         'available(): array',
         'referenceSource(App\Contracts\Imports\ImportSource $source): string',
         'forReferenceSource(string $referenceSource): ?App\Contracts\Imports\ImportSource',
+    ],
+    'App\Services\Json\ExactJsonReader' => [
+        'read(string $json): mixed',
     ],
     'App\Services\Money\MoneyService' => [
         'isValid(?string $amount): bool',

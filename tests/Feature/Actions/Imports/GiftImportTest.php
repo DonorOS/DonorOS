@@ -203,6 +203,21 @@ it('sets a gift aside with the reason, in plain words', function (string $row, s
     ],
 ]);
 
+it('sets aside a gift in another currency than the organization\'s, and converts nothing', function (string $row, ?string $reason) {
+    $run = checkImport(ImportType::Gifts, "Donor ID,Amount,Currency,Date\n{$row}\n");
+
+    expect(importRows($run))->toBe([2 => $reason === null ? ['new', null] : ['issue', $reason]]);
+})->with([
+    'a column that names another' => ['C-1001,100.00,EUR,3/15/2024', 'This gift is in EUR, and DonorOS records your gifts in USD. An import converts no amount, so the row is left out.'],
+    'a code before the amount' => ['C-1001,EUR 100.00,,3/15/2024', 'This gift is in EUR, and DonorOS records your gifts in USD. An import converts no amount, so the row is left out.'],
+    'a code after the amount' => ['C-1001,100.00 cad,,3/15/2024', 'This gift is in CAD, and DonorOS records your gifts in USD. An import converts no amount, so the row is left out.'],
+    'a column and an amount that disagree' => ['C-1001,GBP 100.00,USD,3/15/2024', 'This gift is in GBP, and DonorOS records your gifts in USD. An import converts no amount, so the row is left out.'],
+    'a code that is not one' => ['C-1001,100.00,Euros,3/15/2024', '"Euros" is not a currency code. Write it as three letters, such as USD.'],
+    'words that are not an amount' => ['C-1001,ten dollars,,3/15/2024', '"ten dollars" is not an amount.'],
+    'the organization\'s own, in any case' => ['C-1001,100.00,usd,3/15/2024', null],
+    'the organization\'s own beside the amount' => ['C-1001,USD 100.00,USD,3/15/2024', null],
+]);
+
 it('takes rows that share a gift ID for one gift, and sets them aside when they are not', function () {
     $run = checkImport(ImportType::Gifts, "Donor ID,Gift ID,Amount,Date\nC-1001,G-1,100,3/15/2024\nC-1001,G-1,200,3/16/2024\n");
 

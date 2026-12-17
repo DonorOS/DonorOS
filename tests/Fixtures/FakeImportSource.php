@@ -41,6 +41,13 @@ final class FakeImportSource implements ImportSource, ProvidesHeaderPresets
     public bool $saysTotal = true;
 
     /**
+     * What each page of a kind says it read and left out, by the kind's value.
+     *
+     * @var array<string, array<string, int>>
+     */
+    public array $leftOut = [];
+
+    /**
      * Called as each page is asked for, before it is answered: what goes
      * on elsewhere while a source is being read.
      *
@@ -149,6 +156,7 @@ final class FakeImportSource implements ImportSource, ProvidesHeaderPresets
             rows: array_slice($records, $offset, $this->pageSize),
             next: $next < count($records) ? ['offset' => $next] : null,
             total: $this->saysTotal ? count($records) : null,
+            leftOut: $this->leftOut[$type->value] ?? [],
         );
     }
 

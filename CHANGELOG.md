@@ -53,6 +53,9 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 - [Migrating to DonorOS](docs/migrating.md), a guide to bringing an organization's records over: the order, the dry run and its findings, correcting the rows left out, what is and is not brought over, and the fields an import reads.
 - An uploaded file can say which system its IDs come from, so that rows a migration left out can be corrected in a spreadsheet and still name the records that system gave those IDs to.
 - Settings → Imports lists the systems that enabled extensions read from, whether each is connected, and the environment variables that connect one.
+- Two official import sources, each an extension that reads another system's records for a migration over that system's API, with a guide in its own directory to what it brings over and what it leaves out. Both are pending verification against live accounts.
+- An import's page, and a migration's, counts the records a source read and did not bring over, such as private notes, by what they are. Nothing else of them is kept.
+- For the author of a source: `ExactJsonReader`, which reads JSON with every number as the exact text it was written as, so that no amount passes through a float; `ImportSourceChangedException`, for records that changed while they were read, which lets go of what was read and reads it again from the start; and `leftOut` on a `SourcePage`, for what a source read and left out.
 
 ### Changed
 
@@ -75,6 +78,7 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 
 ### Fixed
 
+- A gift in another currency than the organization's is set aside by an import, with the reason, whether a `Currency` column names it or a code stands beside the amount, as in `EUR 100.00`. Before, the code was dropped and the amount taken as the organization's.
 - An extension that throws while it starts, or while the workspace asks it for a page, widget, section, or action, no longer takes every page down with it. It is reported, set aside, and named in Settings with the reason, and the rest of DonorOS carries on.
 - A widget or a profile section from an extension that throws while it is drawn no longer fails the page it is on. A notice stands in its place, and the rest of the page is drawn.
 - A campaign can no longer be made part of one of its own appeals, and a goal of zero is refused with the reason in place of an error from the database.

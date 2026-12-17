@@ -6,6 +6,7 @@ namespace App\Actions\Imports;
 
 use App\Contracts\Imports\Data\SourcePage;
 use App\Enums\ImportRunStatus;
+use App\Exceptions\ImportSourceChangedException;
 use App\Exceptions\ImportSourceUnavailableException;
 use App\Exceptions\InvariantViolationException;
 use App\Jobs\CheckImportRun;
@@ -13,6 +14,7 @@ use App\Jobs\StageImportRun;
 use App\Models\ImportRun;
 use App\Models\ImportRunRow;
 use App\Services\Imports\ImportSourceManager;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 
@@ -21,10 +23,16 @@ use LogicException;
  * the cursor for the page after it are saved in one transaction, so that
  * reading stops and is carried on without a row being staged twice or left
  * out. The only tables written are the import's own.
+ *
+ * A source that finds its records changed while it read them has handed
+ * over pages that may no longer fit together. What was staged is let go,
+ * and the run waits to be read again from the start.
  */
 final class StageImportRunAction
 {
     private const int ROWS_PER_INSERT = 500;
+
+    private const int LEFT_OUT_DESCRIPTION_LIMIT = 100;
 
     public function __construct(
         private readonly ImportSourceManager $sources,
@@ -59,6 +67,8 @@ final class StageImportRunAction
             $this->stop($run, $exception->getMessage());
 
             throw $exception;
+        } catch (ImportSourceChangedException $exception) {
+            return $this->restart($run, $exception->getMessage());
         }
 
         if ($page->next !== null && $page->next == $cursor) {
@@ -66,8 +76,9 @@ final class StageImportRunAction
         }
 
         $rows = $this->cells($run, $page);
+        $leftOut = $this->leftOut($run, $page);
 
-        $run = DB::transaction(function () use ($run, $page, $rows, $cursor, $staged): ImportRun {
+        $run = DB::transaction(function () use ($run, $page, $rows, $leftOut, $cursor, $staged): ImportRun {
             $run = ImportRun::query()->whereKey($run->getKey())->lockForUpdate()->firstOrFail();
 
             // Another worker has staged this page, or the run was discarded while the source was asked.
@@ -89,7 +100,11 @@ final class StageImportRunAction
             $run->forceFill([
                 'row_count' => $staged + count($rows),
                 'source_cursor' => $page->next,
-                'options' => [...$run->options, ...($page->total === null ? [] : ['source_total' => $page->total])],
+                'options' => [
+                    ...$run->options,
+                    ...($page->total === null ? [] : ['source_total' => $page->total]),
+                    ...($leftOut === [] ? [] : ['left_out' => $this->added($run->leftOut(), $leftOut)]),
+                ],
                 'failure_reason' => null,
                 ...($isLast ? ['status' => ImportRunStatus::Checking, 'staged_at' => now(), 'processed_count' => 0] : []),
             ])->save();
@@ -122,6 +137,34 @@ final class StageImportRunAction
     }
 
     /**
+     * Let go of what was staged, because the source found its records
+     * changed while it read them. The run stops, and carrying on reads it
+     * again from the start. Nothing of it was imported: a run is checked
+     * only once it has been read to the end.
+     */
+    private function restart(ImportRun $run, string $found): ImportRun
+    {
+        return DB::transaction(function () use ($run, $found): ImportRun {
+            $run = ImportRun::query()->whereKey($run->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($run->status !== ImportRunStatus::Staging) {
+                return $run;
+            }
+
+            $run->rows()->delete();
+
+            $run->forceFill([
+                'row_count' => 0,
+                'source_cursor' => null,
+                'options' => Arr::except($run->options, ['source_total', 'left_out']),
+                'failure_reason' => trim($found).' What was read has been let go. Carry on to read it again from the start.',
+            ])->save();
+
+            return $run;
+        });
+    }
+
+    /**
      * Carry on reading a run that stopped.
      *
      * @throws InvariantViolationException
@@ -143,6 +186,46 @@ final class StageImportRunAction
         StageImportRun::dispatch($run)->afterCommit();
 
         return $run;
+    }
+
+    /**
+     * What a page says the source read and left out, checked as the cells
+     * are: a count is a whole number, and what it counts is a few words.
+     *
+     * @return array<string, int>
+     */
+    private function leftOut(ImportRun $run, SourcePage $page): array
+    {
+        $counts = [];
+
+        foreach ($page->leftOut as $what => $count) {
+            // PHP keeps a key of digits as a number.
+            $what = trim((string) $what);
+
+            if ($what === '' || mb_strlen($what) > self::LEFT_OUT_DESCRIPTION_LIMIT || $count < 0) {
+                throw new LogicException("The source [{$run->source}] said it left out records in a way DonorOS cannot keep. A source counts each kind it leaves out in a whole number, under a few words that say what they are.");
+            }
+
+            if ($count > 0) {
+                $counts[$what] = ($counts[$what] ?? 0) + $count;
+            }
+        }
+
+        return $counts;
+    }
+
+    /**
+     * @param  array<string, int>  $kept
+     * @param  array<string, int>  $more
+     * @return array<string, int>
+     */
+    private function added(array $kept, array $more): array
+    {
+        foreach ($more as $what => $count) {
+            $kept[$what] = ($kept[$what] ?? 0) + $count;
+        }
+
+        return $kept;
     }
 
     /**

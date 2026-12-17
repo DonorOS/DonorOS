@@ -56,7 +56,7 @@ Split an export of more than 50,000 rows into several files. Keep the rows of on
 
 ### How values are read
 
-- **Amounts** are read to whole cents: `$1,250.00`, `1250`, and `1,250` are the same amount. A minus sign or accounting parentheses make an amount negative.
+- **Amounts** are read to whole cents: `$1,250.00`, `1250`, and `1,250` are the same amount. A minus sign or accounting parentheses make an amount negative. A three-letter currency code beside an amount, as in `EUR 100.00`, is compared with your organization's currency, as a `currency` column is: a gift in another currency is set aside, because an import converts nothing.
 - **Dates** are read as `2024-03-15`, `3/15/2024`, or `3/15/24`. Whether the day or the month comes first is a choice of the import, suggested from the dates in the file. A date that fits only the other order is set aside and never swapped.
 - **Yes or no** is read from `yes`, `y`, `true`, `1`, or `x`, and from `no`, `n`, `false`, or `0`.
 
@@ -84,6 +84,12 @@ A migration needs a source: an extension that reads the other system. Settings â
 4. Choose **Import these records**. The kinds are imported in order. A kind whose import stops holds the kinds after it, and **Carry on** continues from the row it had reached.
 
 One migration from a system is under way at a time. A migration can be discarded until its import begins.
+
+### Before and after a migration
+
+- **Read the guide of the extension that reads the system.** It says what each kind of record becomes and what it leaves out. The report counts what was read and left out, such as private notes, and keeps none of it.
+- **Pause changes in the other system** while a migration reads it. A system read a page at a time moves its records along when one is added or deleted, and one can be missed. A source that notices stops reading, lets go of what it read, and starts again from the beginning when you carry on.
+- **Review gifts given through a donor-advised fund or matched by an employer.** A migration keeps the donor the other system credited, so that its totals and DonorOS's agree. Where that system credited the fund or the employer, the person behind the gift is recognized only by a soft credit the system held.
 
 ### What a migration treats differently
 
@@ -136,6 +142,7 @@ Only a legacy ID makes two notes the same. A file whose notes have no IDs logs t
 - **Receipts.** A receipt issued by another system is not imported. Mark its gifts as already acknowledged, and DonorOS will not ask for one.
 - **Tributes, custom fields, tasks, relationships between constituents, and attached files.** A task is not a kind of note: leave open tasks out, or bring them in as notes.
 - **More than one soft credit for one row of a gift**, and more than one postal address for a constituent.
+- **Gifts in another currency** than your organization's. An import converts nothing, so such a gift is set aside.
 
 ## Large imports
 
@@ -197,6 +204,7 @@ These are the fields an import reads, by key. A source names each value by its k
 | `constituent_legacy_id` | The donor's legacy ID |
 | `email`, `first_name`, `last_name` | The donor's email address, and a name to tell apart donors who share one, where there is no ID |
 | `amount` | The amount. A negative amount is a refund |
+| `currency` | The gift's currency, as a three-letter code. A gift in another currency than your organization's is set aside: an import converts nothing |
 | `gift_date` | The date of the gift |
 | `payment_method` | How it was paid |
 | `check_number` | A check or reference number |

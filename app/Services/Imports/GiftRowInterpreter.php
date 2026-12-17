@@ -69,6 +69,8 @@ final class GiftRowInterpreter
         $field = fn (string $key): ?string => ($fields[$key] ?? '') === '' ? null : $fields[$key];
 
         $amountCents = $this->amount($field('amount'), $issues);
+        // A code is looked for only beside an amount that was read as one.
+        $this->currency($field('currency'), $amountCents === null ? null : $field('amount'), $issues);
         $refundOf = $field('refund_of_legacy_gift_id');
 
         if ($amountCents !== null && $amountCents < 0) {
@@ -299,6 +301,37 @@ final class GiftRowInterpreter
         }
 
         return $cents;
+    }
+
+    /**
+     * A gift is recorded in the organization's currency, and an import
+     * converts nothing. A row that gives another, in a column of its own or
+     * as a code beside its amount, is an issue.
+     *
+     * @param  list<string>  $issues
+     */
+    private function currency(?string $value, ?string $amount, array &$issues): void
+    {
+        $organizationCurrency = $this->settings->currency();
+        $given = [];
+
+        if ($value !== null) {
+            if (preg_match('/^\s*[A-Za-z]{3}\s*$/', $value) === 1) {
+                $given[] = mb_strtoupper(trim($value));
+            } else {
+                $issues[] = "\"{$value}\" is not a currency code. Write it as three letters, such as {$organizationCurrency}.";
+            }
+        }
+
+        if ($amount !== null && preg_match('/^\s*([A-Za-z]{3})\s|\s([A-Za-z]{3})\s*$/', $amount, $code) === 1) {
+            $given[] = mb_strtoupper($code[1] !== '' ? $code[1] : $code[2]);
+        }
+
+        foreach (array_unique($given) as $currency) {
+            if ($currency !== $organizationCurrency) {
+                $issues[] = "This gift is in {$currency}, and DonorOS records your gifts in {$organizationCurrency}. An import converts no amount, so the row is left out.";
+            }
+        }
     }
 
     /**

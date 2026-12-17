@@ -8,6 +8,7 @@ use App\Contracts\Imports\Data\SourcePage;
 use App\Contracts\Payments\Data\ConnectionCheck;
 use App\Contracts\Payments\Data\ConnectionSettings;
 use App\Enums\ImportType;
+use App\Exceptions\ImportSourceChangedException;
 use App\Exceptions\ImportSourceUnavailableException;
 
 /**
@@ -73,6 +74,7 @@ interface ImportSource
      * @param  array<string, mixed>|null  $cursor  The cursor the page before gave, as it was given.
      *
      * @throws ImportSourceUnavailableException When the system cannot be reached, or was asked too often.
+     * @throws ImportSourceChangedException When the records changed while they were read, so that what was handed over may be incomplete.
      */
     public function page(ImportType $type, ?array $cursor): SourcePage;
 }

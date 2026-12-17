@@ -155,6 +155,16 @@
                     </p>
                 @endif
 
+                @if ($leftOut !== [])
+                    <p class="dos-card text-ink-soft max-w-3xl p-4 text-sm" role="note" data-import-left-out>
+                        Some records were read and are not brought over:
+                        @foreach ($leftOut as $what => $count)
+                            {{ $what }} (<span class="text-ink font-medium tabular-nums">{{ number_format($count) }}</span>){{ $loop->last ? '.' : ($loop->remaining === 1 ? ' and' : ',') }}
+                        @endforeach
+                        Only their number is kept. The guide of the extension that reads them says why each kind is left out.
+                    </p>
+                @endif
+
                 @if ($run->status === ImportRunStatus::Ready)
                     <section class="dos-card flex max-w-3xl flex-col gap-4 p-5 text-sm">
                         @if ($migrationUrl !== null)

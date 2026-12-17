@@ -69,6 +69,7 @@ return [
         'last_name',
         'legacy_gift_id',
         'amount',
+        'currency',
         'gift_date',
         'payment_method',
         'check_number',

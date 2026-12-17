@@ -79,7 +79,26 @@ final class ImportMigrationReportService
             notImported: (int) $migration->runs->sum(fn (ImportRun $run): int => $run->errorCount()),
             listeners: $isChecked ? $this->notices->forRuns($migration->runs) : null,
             moreContactDetails: array_sum(array_map(fn (MigrationRunReport $report): int => $report->moreContactDetails, $runs)),
+            leftOut: $this->leftOut($migration),
         );
+    }
+
+    /**
+     * What the source read and left out, across the migration's runs.
+     *
+     * @return array<string, int>
+     */
+    private function leftOut(ImportMigration $migration): array
+    {
+        $counts = [];
+
+        foreach ($migration->runs as $run) {
+            foreach ($run->leftOut() as $what => $count) {
+                $counts[$what] = ($counts[$what] ?? 0) + $count;
+            }
+        }
+
+        return $counts;
     }
 
     /**

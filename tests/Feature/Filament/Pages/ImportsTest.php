@@ -15,6 +15,7 @@ use App\Enums\ImportRunStatus;
 use App\Enums\ImportType;
 use App\Enums\PaymentMethod;
 use App\Enums\UserRole;
+use App\Exceptions\ImportSourceChangedException;
 use App\Exceptions\ImportSourceUnavailableException;
 use App\Filament\Clusters\CampaignsAndFunds\Resources\Funds\FundResource;
 use App\Filament\Pages\Imports;
@@ -542,6 +543,35 @@ describe('a run read from a source', function () {
             ->assertSeeInOrder(['New', '3', 'New constituents to create.']);
 
         expect($run->refresh()->only(['status', 'row_count', 'new_count']))->toBe(['status' => ImportRunStatus::Ready, 'row_count' => 3, 'new_count' => 3]);
+    });
+
+    it('says what the source read and left out, by how many, and keeps none of it', function () {
+        $this->northwind->leftOut = [ImportType::Constituents->value => ['private notes' => 2, 'merged contacts' => 1]];
+        $run = app(StartSourceImportAction::class)->handle(FakeImportSource::KEY, ImportType::Constituents, $this->admin);
+
+        importPage($run, $this->admin)
+            ->assertSeeHtml('data-import-left-out')
+            ->assertSeeInOrder(['Some records were read and are not brought over:', 'private notes (', '4', ') and', 'merged contacts (', '2', ').'])
+            ->assertSee('Only their number is kept.');
+
+        FakeImportSource::install([ImportType::Constituents->value => [['legacy_id' => 'N-1', 'first_name' => 'Ada', 'last_name' => 'Lovelace']]]);
+
+        importPage(app(StartSourceImportAction::class)->handle(FakeImportSource::KEY, ImportType::Constituents, $this->admin), $this->admin)
+            ->assertDontSeeHtml('data-import-left-out');
+    });
+
+    it('says the records changed while they were read, and reads them again from the start', function () {
+        $run = app(StartSourceImportAction::class)->record(FakeImportSource::KEY, ImportType::Constituents, $this->admin);
+        $this->northwind->failNext(new ImportSourceChangedException('Northwind Records said it holds 3 people, and 2 were read.'));
+        (new StageImportRun($run))->handle(app(StageImportRunAction::class));
+
+        importPage($run, $this->admin)
+            ->assertSeeInOrder(['Reading stopped', 'Northwind Records said it holds 3 people, and 2 were read. What was read has been let go. Carry on to read it again from the start.'])
+            ->callAction('carryOn')
+            ->assertHasNoActionErrors()
+            ->assertSeeInOrder(['New', '3', 'New constituents to create.']);
+
+        expect($run->refresh()->only(['status', 'row_count']))->toBe(['status' => ImportRunStatus::Ready, 'row_count' => 3]);
     });
 
     it('imports what was read, and offers no way back to columns it never had', function () {
