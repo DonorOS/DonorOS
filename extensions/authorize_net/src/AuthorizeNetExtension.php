@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace DonorOS\AuthorizeNet;
 
+use App\Contracts\Extensions\DeclaresKind;
 use App\Contracts\Extensions\DonorOSExtension;
 use App\Contracts\Extensions\PublicDemo;
+use App\Enums\ExtensionKind;
 use Filament\Contracts\Plugin;
 
 /**
@@ -13,11 +15,16 @@ use Filament\Contracts\Plugin;
  * the workspace. Its connection is shown with the other gateways, under
  * Settings.
  */
-final class AuthorizeNetExtension implements DonorOSExtension
+final class AuthorizeNetExtension implements DeclaresKind, DonorOSExtension
 {
     public const string SLUG = 'authorize_net';
 
     public const string VERSION = '0.1.0';
+
+    public function kind(): ExtensionKind
+    {
+        return ExtensionKind::PaymentGateway;
+    }
 
     public function slug(): string
     {

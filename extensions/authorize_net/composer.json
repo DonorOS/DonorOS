@@ -23,7 +23,7 @@
             ]
         },
         "donoros": {
-            "requires": "1.2"
+            "requires": "1.3"
         }
     }
 }

@@ -36,7 +36,7 @@ it('is listed under Settings → Extensions as inactive', function () {
     Livewire::actingAs(User::factory()->create())
         ->test(Extensions::class)
         ->assertOk()
-        ->assertSeeInOrder(['Authorize.net', '0.1.0', 'Inactive', 'To turn it on, add', 'authorize_net']);
+        ->assertSeeInOrder(['Payment gateways', 'Authorize.net', '0.1.0', 'Inactive', 'To turn it on, add', 'authorize_net']);
 });
 
 it('registers no gateway, so its webhook address answers as an unknown gateway\'s does', function () {

@@ -1,6 +1,6 @@
 # Bloomerang
 
-Reads funds, campaigns, constituents, transactions, notes, and interactions from Bloomerang over its API, for a migration to DonorOS. It only reads: it sends no request that would change a record in Bloomerang, and it keeps no table of its own.
+Reads funds, campaigns, constituents, transactions, notes, and interactions from Bloomerang over its API, for a migration to DonorOS. It only reads: it sends no request that would change a record in Bloomerang, and it keeps no table of its own. It is for moving to DonorOS, not for keeping the two systems in step: turn it on for a migration, and off once the migration is done.
 
 > **Pending verification.** This source is written from Bloomerang's published API reference and tested against a stand-in that answers as that reference describes. It has not yet been run against a live Bloomerang database. Until it has, run a migration on a copy of your DonorOS database first, and compare its report with Bloomerang before you import. [What a live database confirms](#what-a-live-database-confirms) lists what is still to check.
 

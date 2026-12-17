@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace DonorOS\Bloomerang;
 
+use App\Contracts\Extensions\DeclaresKind;
 use App\Contracts\Extensions\DonorOSExtension;
 use App\Contracts\Extensions\PublicDemo;
+use App\Enums\ExtensionKind;
 use Filament\Contracts\Plugin;
 
 /**
@@ -13,11 +15,16 @@ use Filament\Contracts\Plugin;
  * the workspace. Its connection is shown with the other sources, under
  * Settings, Imports.
  */
-final class BloomerangExtension implements DonorOSExtension
+final class BloomerangExtension implements DeclaresKind, DonorOSExtension
 {
     public const string SLUG = 'bloomerang';
 
     public const string VERSION = '0.1.0';
+
+    public function kind(): ExtensionKind
+    {
+        return ExtensionKind::MigrationSource;
+    }
 
     public function slug(): string
     {
@@ -36,7 +43,7 @@ final class BloomerangExtension implements DonorOSExtension
 
     public function description(): string
     {
-        $adds = 'Reads funds, campaigns, constituents, transactions, notes, and interactions from Bloomerang, for a migration to DonorOS. It changes nothing in Bloomerang.';
+        $adds = 'Brings your records over from Bloomerang when you move to DonorOS: funds, campaigns, constituents, transactions, notes, and interactions. It only reads, and changes nothing in Bloomerang.';
 
         return app(PublicDemo::class)->isEnabled()
             ? "{$adds} A public demo reaches no other system, so it is not offered here."

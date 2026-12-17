@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace DonorOS\Virtuous;
 
+use App\Contracts\Extensions\DeclaresKind;
 use App\Contracts\Extensions\DonorOSExtension;
 use App\Contracts\Extensions\PublicDemo;
+use App\Enums\ExtensionKind;
 use Filament\Contracts\Plugin;
 
 /**
@@ -13,11 +15,16 @@ use Filament\Contracts\Plugin;
  * workspace. Its connection is shown with the other sources, under
  * Settings, Imports.
  */
-final class VirtuousExtension implements DonorOSExtension
+final class VirtuousExtension implements DeclaresKind, DonorOSExtension
 {
     public const string SLUG = 'virtuous';
 
     public const string VERSION = '0.1.0';
+
+    public function kind(): ExtensionKind
+    {
+        return ExtensionKind::MigrationSource;
+    }
 
     public function slug(): string
     {
@@ -36,7 +43,7 @@ final class VirtuousExtension implements DonorOSExtension
 
     public function description(): string
     {
-        $adds = 'Reads projects, campaigns, contacts, gifts, and notes from Virtuous, for a migration to DonorOS. It changes nothing in Virtuous.';
+        $adds = 'Brings your records over from Virtuous when you move to DonorOS: projects, campaigns, contacts, gifts, and notes. It only reads, and changes nothing in Virtuous.';
 
         return app(PublicDemo::class)->isEnabled()
             ? "{$adds} A public demo reaches no other system, so it is not offered here."

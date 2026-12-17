@@ -59,6 +59,6 @@ it('says under Settings → Extensions that it is not connected on a demo', func
 
     Livewire::actingAs(User::factory()->create())
         ->test(Extensions::class)
-        ->assertSeeInOrder(['Authorize.net', 'A public demo reaches no payment provider, so it is not connected here.', 'Active'])
+        ->assertSeeInOrder(['Payment gateways', 'Authorize.net', 'Active', 'A public demo reaches no payment provider, so it is not connected here.'])
         ->assertDontSeeHtml('settings/extensions/authorize_net');
 });

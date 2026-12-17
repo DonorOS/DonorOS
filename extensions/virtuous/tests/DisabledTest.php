@@ -30,10 +30,10 @@ it('is listed under Settings → Extensions as inactive', function () {
     Livewire::actingAs(User::factory()->create())
         ->test(Extensions::class)
         ->assertOk()
-        ->assertSeeInOrder(['Virtuous', '0.1.0', 'Inactive', 'To turn it on, add', 'virtuous']);
+        ->assertSeeInOrder(['Migration sources', 'turn one on for a migration', 'Virtuous', '0.1.0', 'Inactive', 'Brings your records over from Virtuous', 'To turn it on, add', 'virtuous']);
 });
 
-it('offers no source to migrate from, and asks Virtuous nothing', function () {
+it('registers no source and asks Virtuous nothing, while Imports says how to turn it on', function () {
     Http::fake();
     config(['donoros-virtuous.api_key' => 'a key that is set']);
 
@@ -43,7 +43,8 @@ it('offers no source to migrate from, and asks Virtuous nothing', function () {
     $this->actingAs(User::factory()->create())
         ->get('/settings/imports')
         ->assertOk()
-        ->assertDontSee('Virtuous');
+        ->assertSeeInOrder(['Other systems', 'Virtuous', 'Turned off', 'To migrate from it, add', 'virtuous', 'Turn it off again once the migration is done.'])
+        ->assertDontSee('Test connection');
 
     Http::assertNothingSent();
 });

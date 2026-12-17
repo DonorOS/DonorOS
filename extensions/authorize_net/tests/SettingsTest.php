@@ -118,7 +118,7 @@ it('lets staff work a failed event again from Settings', function () {
 it('is listed under Settings → Extensions as active, with no page of its own to configure', function () {
     Livewire::actingAs(User::factory()->create())
         ->test(Extensions::class)
-        ->assertSeeInOrder(['Authorize.net', '0.1.0', 'Takes gifts by card through Authorize.net, on the payment page Authorize.net hosts.', 'Active'])
+        ->assertSeeInOrder(['Payment gateways', 'Authorize.net', '0.1.0', 'Active', 'Takes gifts by card through Authorize.net, on the payment page Authorize.net hosts.'])
         ->assertDontSee('A public demo reaches no payment provider')
         ->assertDontSeeHtml('settings/extensions/authorize_net');
 });

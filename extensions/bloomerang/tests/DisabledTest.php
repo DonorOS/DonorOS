@@ -30,10 +30,10 @@ it('is listed under Settings → Extensions as inactive', function () {
     Livewire::actingAs(User::factory()->create())
         ->test(Extensions::class)
         ->assertOk()
-        ->assertSeeInOrder(['Bloomerang', '0.1.0', 'Inactive', 'To turn it on, add', 'bloomerang']);
+        ->assertSeeInOrder(['Migration sources', 'turn one on for a migration', 'Bloomerang', '0.1.0', 'Inactive', 'Brings your records over from Bloomerang', 'To turn it on, add', 'bloomerang']);
 });
 
-it('offers no source to migrate from, and asks Bloomerang nothing', function () {
+it('registers no source and asks Bloomerang nothing, while Imports says how to turn it on', function () {
     Http::fake();
     config(['donoros-bloomerang.api_key' => 'a key that is set']);
 
@@ -43,7 +43,8 @@ it('offers no source to migrate from, and asks Bloomerang nothing', function () 
     $this->actingAs(User::factory()->create())
         ->get('/settings/imports')
         ->assertOk()
-        ->assertDontSee('Bloomerang');
+        ->assertSeeInOrder(['Other systems', 'Bloomerang', 'Turned off', 'To migrate from it, add', 'bloomerang', 'Turn it off again once the migration is done.'])
+        ->assertDontSee('Test connection');
 
     Http::assertNothingSent();
 });

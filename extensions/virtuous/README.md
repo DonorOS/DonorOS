@@ -1,6 +1,6 @@
 # Virtuous
 
-Reads projects, campaigns, contacts, gifts, and contact notes from Virtuous over its API, for a migration to DonorOS. It only reads: it sends no request that would change a record in Virtuous, and it keeps no table of its own.
+Reads projects, campaigns, contacts, gifts, and contact notes from Virtuous over its API, for a migration to DonorOS. It only reads: it sends no request that would change a record in Virtuous, and it keeps no table of its own. It is for moving to DonorOS, not for keeping the two systems in step: turn it on for a migration, and off once the migration is done.
 
 > **Pending verification.** This source is written from Virtuous's published API reference and tested against a stand-in that answers as that reference describes. It has not yet been run against a live Virtuous account. Until it has, run a migration on a copy of your DonorOS database first, and compare its report with Virtuous before you import. [What a live account confirms](#what-a-live-account-confirms) lists what is still to check.
 
