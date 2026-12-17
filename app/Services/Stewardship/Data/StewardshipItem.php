@@ -12,7 +12,7 @@ use Carbon\CarbonImmutable;
 
 /**
  * One thing in the stewardship queue that needs someone's attention: a
- * recurring gift that stopped collecting, or an open task.
+ * recurring gift whose payment failed or is past due, or an open task.
  */
 final readonly class StewardshipItem
 {

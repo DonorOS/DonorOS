@@ -488,7 +488,7 @@ it('flags the plan when a charge of the subscription fails, with no further atte
     ])
         ->and($plan->last_failed_at?->toDateTimeString())->toBe('2027-01-16 10:12:00')
         ->and(Gift::query()->count())->toBe(1)
-        ->and(PaymentWebhookEvent::query()->latest('id')->first()?->summary)->toBe('A payment from Ada Lovelace failed for the last time. The plan has stopped.');
+        ->and(PaymentWebhookEvent::query()->latest('id')->first()?->summary)->toBe('A payment from Ada Lovelace failed, and no further attempt is scheduled for that payment.');
 })->with([
     'a declined card' => [['status' => 'declined', 'responseCode' => '2', 'reasonCode' => '2'], 'The card was declined'],
     'an expired card' => [['status' => 'generalError', 'responseCode' => '3', 'reasonCode' => '8'], 'The card has expired'],

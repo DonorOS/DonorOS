@@ -99,7 +99,7 @@ it('queues failed and past-due recurring gifts with open tasks, most urgent firs
         ->assertSeeInOrder([
             'Stewardship queue', '4 items',
             'Call about the missed monthly gift', 'Overdue · Dec 8', 'Rafael Montoya', 'Complete', 'Log outreach', 'Open profile',
-            'Monthly gift has stopped', '$25.00', 'Failed', 'Louis Calloway', 'Expired card · 4 failed attempts',
+            'Monthly gift payment failed', '$25.00', 'Failed', 'Louis Calloway', 'Expired card · 4 failed attempts',
             'Monthly gift is past due', '$20.00', 'Past due', 'Rafael Montoya', 'Card declined · 1 failed attempt',
             'Send a renewal letter', 'Due Dec 19', 'Louis Calloway',
             'Recent gifts',
@@ -170,18 +170,18 @@ it('logs outreach about an item in the queue to the donor\'s timeline', function
     $plan = RecurringPlan::factory()->failed()->create(['constituent_id' => $louis->id]);
 
     openHome($staff)
-        ->mountAction('logOutreach', ['constituent' => $louis->id, 'subject' => 'Monthly gift has stopped'])
+        ->mountAction('logOutreach', ['constituent' => $louis->id, 'subject' => 'Monthly gift payment failed'])
         ->assertMountedActionModalSee('Log outreach to Louis Calloway')
         ->fillForm(['type' => InteractionType::Email->value, 'body' => 'Sent a link to update the card.'])
         ->callMountedAction()
         ->assertHasNoErrors()
         ->assertNotified('Outreach logged')
-        ->assertSee('Monthly gift has stopped');
+        ->assertSee('Monthly gift payment failed');
 
     expect(Interaction::query()->sole()->only(['type', 'constituent_id', 'subject', 'body', 'created_by']))->toBe([
         'type' => InteractionType::Email,
         'constituent_id' => $louis->id,
-        'subject' => 'Monthly gift has stopped',
+        'subject' => 'Monthly gift payment failed',
         'body' => 'Sent a link to update the card.',
         'created_by' => $staff->id,
     ])->and($plan->refresh()->failure_count)->toBe($plan->failure_count);

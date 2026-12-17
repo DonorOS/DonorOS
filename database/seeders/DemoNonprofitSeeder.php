@@ -881,8 +881,8 @@ class DemoNonprofitSeeder extends Seeder
     /**
      * The last day of the month a monthly donor's card expires in. Of the
      * active plans, one has a card that expired last month and one a card
-     * that expires this month. A plan that stopped has a card that expired
-     * before its charges began to fail. Every other card has a year or more
+     * that expires this month. A failed plan has a card that expired before
+     * its charges began to fail. Every other card has a year or more
      * left.
      */
     private function cardExpiry(int $n, RecurringPlanStatus $status): string
@@ -1870,7 +1870,7 @@ class DemoNonprofitSeeder extends Seeder
                 CarbonImmutable::parse($plan->last_failed_at),
                 WebhookEventStatus::Processed,
                 $plan->status === RecurringPlanStatus::Failed
-                    ? "A payment from {$donor->display_name} failed for the last time. The plan has stopped."
+                    ? "A payment from {$donor->display_name} failed, and no further attempt is scheduled for that payment."
                     : "A payment from {$donor->display_name} failed. The plan is past due.",
             );
         }

@@ -115,7 +115,7 @@ it('lists a recurring gift for its card while it is active, paid by card, and wi
     'a card whose month the gateway has not given' => ['2026-12-12 10:00:00', fn () => RecurringPlan::factory()->create(), 0],
     'a gift paid from a bank account' => ['2026-12-12 10:00:00', fn () => RecurringPlan::factory()->create(['payment_method' => PaymentMethod::Ach]), 0],
     'a gift whose charge has failed, which the queue already lists' => ['2026-12-12 10:00:00', fn () => RecurringPlan::factory()->cardExpires('2026-12-31')->pastDue()->create(), 0],
-    'a gift that has stopped' => ['2026-12-12 10:00:00', fn () => RecurringPlan::factory()->cardExpires('2026-12-31')->failed()->create(), 0],
+    'a gift whose payment failed' => ['2026-12-12 10:00:00', fn () => RecurringPlan::factory()->cardExpires('2026-12-31')->failed()->create(), 0],
     'a gift that is paused' => ['2026-12-12 10:00:00', fn () => RecurringPlan::factory()->cardExpires('2026-12-31')->create(['status' => RecurringPlanStatus::Paused]), 0],
     'a gift that was canceled' => ['2026-12-12 10:00:00', fn () => RecurringPlan::factory()->cardExpires('2026-12-31')->canceled()->create(), 0],
 ]);

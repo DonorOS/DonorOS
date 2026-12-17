@@ -374,8 +374,8 @@ it('marks the plan failed once Stripe has given up', function () {
 
     expect($plan->refresh()->status)->toBe(RecurringPlanStatus::Failed)
         ->and($plan->failure_count)->toBe(4)
-        ->and(plansNeedingStewardship())->toBe([['Monthly gift has stopped', 'No further attempts are scheduled · 4 failed attempts']])
-        ->and(PaymentWebhookEvent::query()->sole()->summary)->toBe('A payment from Ada Lovelace failed for the last time. The plan has stopped.');
+        ->and(plansNeedingStewardship())->toBe([['Monthly gift payment failed', 'No further attempts are scheduled · 4 failed attempts']])
+        ->and(PaymentWebhookEvent::query()->sole()->summary)->toBe('A payment from Ada Lovelace failed, and no further attempt is scheduled for that payment.');
 });
 
 it('leaves a failure that arrives after its charge was paid', function () {

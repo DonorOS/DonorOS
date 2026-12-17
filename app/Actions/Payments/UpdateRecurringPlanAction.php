@@ -81,7 +81,7 @@ final class UpdateRecurringPlanAction
 
             return WebhookOutcome::processed($willRetry
                 ? "A payment from {$plan->constituent->display_name} failed. The plan is past due."
-                : "A payment from {$plan->constituent->display_name} failed for the last time. The plan has stopped.");
+                : "A payment from {$plan->constituent->display_name} failed, and no further attempt is scheduled for that payment.");
         });
     }
 
@@ -174,8 +174,8 @@ final class UpdateRecurringPlanAction
     }
 
     /**
-     * A plan that has stopped stays stopped while the gateway only reports
-     * it past due: the stronger warning is kept.
+     * A plan whose payment failed with no further attempt stays failed while
+     * the gateway only reports it past due: the stronger warning is kept.
      */
     private function nextStatus(RecurringPlan $plan, ?RecurringPlanStatus $reported): RecurringPlanStatus
     {

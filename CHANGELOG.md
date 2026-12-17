@@ -75,6 +75,7 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 - Funds and campaigns are saved through actions of their own, by the workspace, by setup, and by an import alike. A fund's name and code, and a campaign's code, are compared without their case, so a second fund named "general fund" is refused. A new campaign takes the organization's currency.
 - A row of an import that matches a record on file leaves its legacy ID with that record, whatever is done with the row. The gifts of a constituent who was already on file now find their donor by the ID in the file.
 - Completing a task, on Home or on a profile, names the task and whom it concerns, and the notice offers Undo while it shows. On Home, the task's row fades out of the stewardship queue as the rows below move up, so it is clear which one went.
+- A recurring payment that failed with no further attempt scheduled is described as just that. The webhook activity says the payment failed and that no further attempt is scheduled for it, and Home's queue reads "Monthly gift payment failed". Before, both said the plan had stopped, which overstated it: a gateway may still charge the plan's later payments, and a later payment that succeeds makes the plan active again.
 
 ### Fixed
 

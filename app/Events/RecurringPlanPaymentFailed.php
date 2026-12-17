@@ -10,7 +10,7 @@ use App\Models\RecurringPlan;
 
 /**
  * A payment on a recurring plan has failed. The plan is past due while the
- * gateway will try again, and stopped once it will not.
+ * gateway will try that payment again, and failed once it will not.
  */
 final readonly class RecurringPlanPaymentFailed implements DomainEvent
 {

@@ -58,7 +58,7 @@ final class StewardshipQueueService
                 key: "plan-{$plan->id}",
                 constituent: $plan->constituent,
                 heading: $plan->status === RecurringPlanStatus::Failed
-                    ? "{$plan->frequency->getLabel()} gift has stopped"
+                    ? "{$plan->frequency->getLabel()} gift payment failed"
                     : "{$plan->frequency->getLabel()} gift is past due",
                 detail: $this->failure($plan),
                 dueOn: $plan->last_failed_at === null ? null : CarbonImmutable::parse($plan->last_failed_at)->startOfDay(),

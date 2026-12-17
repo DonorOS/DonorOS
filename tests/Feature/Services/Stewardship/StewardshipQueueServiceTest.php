@@ -66,7 +66,7 @@ it('says who to contact and why a plan needs attention', function () {
     $item = app(StewardshipQueueService::class)->items()->sole();
 
     expect($item->constituent?->is($donor))->toBeTrue()
-        ->and($item->heading)->toBe('Monthly gift has stopped')
+        ->and($item->heading)->toBe('Monthly gift payment failed')
         ->and($item->detail)->toBe('Expired card · 4 failed attempts');
 });
 

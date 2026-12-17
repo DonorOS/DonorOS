@@ -257,7 +257,7 @@ describe('a subscription charge that failed', function () {
             null,
             RecurringPlanStatus::Failed,
             'No further attempts are scheduled',
-            'A payment from Grace Hopper failed for the last time. The plan has stopped.',
+            'A payment from Grace Hopper failed, and no further attempt is scheduled for that payment.',
         ],
     ]);
 
@@ -384,7 +384,7 @@ describe('a subscription that changed', function () {
             ->and(northwindPlan()->gifts()->count())->toBe(2);
     });
 
-    it('keeps a plan that has stopped as stopped while the gateway only calls it past due', function () {
+    it('keeps a failed plan failed while the gateway only calls it past due', function () {
         northwindSends(FakeGateway::INSTALLMENT_FAILED, NorthwindEvents::failedInstallment(['next_attempt_at' => null]), 'nwe_2');
 
         northwindSends(FakeGateway::SUBSCRIPTION_CHANGED, NorthwindEvents::subscription(['status' => 'past_due']), 'nwe_3')
