@@ -88,6 +88,10 @@ services:
             POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
         volumes:
             - database:/var/lib/postgresql/data
+        # The processes that share one query's work pass it through shared
+        # memory, which Docker limits to 64 MB unless told otherwise. A
+        # count over a million constituents needs more.
+        shm_size: 256mb
         healthcheck:
             # Asked over TCP: while a new database is being created,
             # PostgreSQL answers on its socket and is not yet ready.

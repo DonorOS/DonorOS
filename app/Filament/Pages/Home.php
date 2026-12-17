@@ -34,6 +34,7 @@ use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 
 /**
@@ -51,7 +52,20 @@ final class Home extends Page
 
     protected static ?int $navigationSort = 1;
 
+    /**
+     * The rows of the stewardship queue drawn at a time. A long queue is
+     * drawn a page at a time, so that Home does not wait for the rows below
+     * the first.
+     */
+    public const int QUEUE_PAGE = 25;
+
     protected string $view = 'filament.app.home';
+
+    /**
+     * How many of the queue's rows are drawn.
+     */
+    #[Locked]
+    public int $queueShown = self::QUEUE_PAGE;
 
     /**
      * Whether a task left the stewardship queue or came back to it during
@@ -80,6 +94,11 @@ final class Home extends Page
         if (DataHealth::canAccess()) {
             $build->start();
         }
+    }
+
+    public function showMoreOfQueue(): void
+    {
+        $this->queueShown += self::QUEUE_PAGE;
     }
 
     /**
@@ -167,10 +186,13 @@ final class Home extends Page
     protected function getViewData(): array
     {
         $dashboard = app(HomeDashboardService::class);
+        $queue = app(StewardshipQueueService::class)->items();
 
         return [
             'kpis' => $dashboard->kpis(),
-            'queue' => app(StewardshipQueueService::class)->items(),
+            'queue' => $queue->take($this->queueShown),
+            'queueCount' => $queue->count(),
+            'queueMore' => min(self::QUEUE_PAGE, max(0, $queue->count() - $this->queueShown)),
             'recentGifts' => $dashboard->recentGifts(),
             'money' => app(MoneyService::class),
             'extensionWidgets' => app(ExtensionParts::class)->homeWidgets(),

@@ -380,6 +380,8 @@ The Compose stack is one way to run the image. On a platform that runs container
 
 On start, a container applies pending migrations and then caches its configuration. Set `AUTORUN_LARAVEL_MIGRATION=false` on the worker and the scheduler, so that only the web container migrates.
 
+Run in a container of its own, PostgreSQL needs more shared memory than the 64 MB Docker gives a container by default, or a count over a large ledger fails. The Compose stack gives it 256 MB of shared memory with `shm_size`.
+
 When the database is on another network, set `DB_DISABLE_PREPARES=true`. DonorOS then sends each query to PostgreSQL in one trip instead of three, and a page that runs many queries is answered sooner. The database still binds the values, so nothing else changes. With the database beside the application, as in the Compose stack, leave it off.
 
 ## Running a public demo

@@ -64,3 +64,8 @@ it('gives the worker the options the Compose stack runs it with', function (stri
     expect(composeFile())->toContain("\"{$option}\"")
         ->and(selfHostingGuide())->toContain($option);
 })->with(['--tries=3', '--backoff=30', '--timeout=60', '--max-time=3600']);
+
+it('gives PostgreSQL the shared memory the guide says', function () {
+    expect(composeFile())->toContain("\n        shm_size: 256mb\n")
+        ->and(selfHostingGuide())->toContain('256 MB of shared memory');
+});

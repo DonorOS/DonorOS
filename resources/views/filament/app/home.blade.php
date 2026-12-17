@@ -102,7 +102,7 @@
         <section class="flex flex-col gap-3 xl:col-span-3" aria-labelledby="stewardship-heading">
             <div class="flex items-baseline justify-between gap-3">
                 <h2 id="stewardship-heading" class="font-display text-ink text-lg font-semibold">Stewardship queue</h2>
-                <span class="text-ink-muted text-sm tabular-nums">{{ $queue->count() }} {{ Str::plural('item', $queue->count()) }}</span>
+                <span class="text-ink-muted text-sm tabular-nums">{{ number_format($queueCount) }} {{ Str::plural('item', $queueCount) }}</span>
             </div>
 
             @if ($queue->isEmpty())
@@ -185,6 +185,14 @@
                         </li>
                     @endforeach
                 </ul>
+
+                @if ($queueMore > 0)
+                    <div class="flex justify-center">
+                        <x-filament::link tag="button" wire:click="showMoreOfQueue" color="gray" size="sm" icon="heroicon-o-chevron-down">
+                            Show {{ $queueMore }} more
+                        </x-filament::link>
+                    </div>
+                @endif
             @endif
         </section>
 

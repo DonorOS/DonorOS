@@ -110,6 +110,19 @@ it('queues failed and past-due recurring gifts with open tasks, most urgent firs
         ->assertDontSee('Already handled');
 });
 
+it('draws a long queue a page at a time', function () {
+    foreach (range(1, Home::QUEUE_PAGE + 3) as $number) {
+        Interaction::factory()->task()->create(['subject' => sprintf('Thank-you call %02d', $number), 'due_on' => sprintf('2026-12-%02d', min($number, 28))]);
+    }
+
+    openHome()
+        ->assertSee([(Home::QUEUE_PAGE + 3).' items', 'Thank-you call 01', sprintf('Thank-you call %02d', Home::QUEUE_PAGE), 'Show 3 more'])
+        ->assertDontSee(sprintf('Thank-you call %02d', Home::QUEUE_PAGE + 1))
+        ->call('showMoreOfQueue')
+        ->assertSee(sprintf('Thank-you call %02d', Home::QUEUE_PAGE + 3))
+        ->assertDontSee('Show 3 more');
+});
+
 it('completes a task from the queue, names it in the notice, and offers to undo it', function () {
     $grace = Constituent::factory()->create(['first_name' => 'Grace', 'last_name' => 'Vance']);
     $task = Interaction::factory()->task()->create(['constituent_id' => $grace->id, 'subject' => 'Send a renewal letter', 'due_on' => '2026-12-19']);
