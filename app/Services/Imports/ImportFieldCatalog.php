@@ -87,9 +87,10 @@ final class ImportFieldCatalog
      * as a field's own key or label, so a file written with the keys needs
      * no matching. The headers a source says its system's own files use
      * are read before any of these. A second column of email addresses or
-     * of phone numbers is suggested as the field that counts them. Of two
-     * such columns, the one whose header names the field more plainly is
-     * the one imported, wherever it stands: Email before Work Email.
+     * of phone numbers is suggested as the field of the others, which is
+     * imported only when the main one is blank. Of two such columns, the
+     * one whose header names the field more plainly is the main one,
+     * wherever it stands: Email before Work Email.
      *
      * @param  list<string>  $headers
      * @param  array<string, list<string>>  $presets  Headers by the key of the field each holds, as `ProvidesHeaderPresets` gives them.
@@ -303,10 +304,10 @@ final class ImportFieldCatalog
                 'phone', 'phone number', 'telephone', 'primary phone', 'home phone', 'mobile', 'mobile phone', 'cell', 'cell phone', 'work phone',
                 'phone 1', 'phone1',
             ]),
-            new ImportField('other_emails', 'More email addresses (counted, not imported)', [
+            new ImportField('other_emails', 'More email addresses (imported only when Email is blank)', [
                 'email 2', 'email2', 'second email', 'secondary email', 'other email', 'other emails', 'alternate email', 'alt email',
             ]),
-            new ImportField('other_phones', 'More phone numbers (counted, not imported)', [
+            new ImportField('other_phones', 'More phone numbers (imported only when Phone is blank)', [
                 'phone 2', 'phone2', 'second phone', 'secondary phone', 'other phone', 'other phones', 'alternate phone', 'alt phone',
             ]),
             new ImportField('address_line1', 'Street address', [

@@ -110,7 +110,7 @@ Each row is one person or one organization. A row that names two people, such as
 
 A constituent comes with a name, one email address, one phone number, one postal address, the opt-outs for email, mail, and calls, and whether they are deceased. An opt-out is never removed by an import.
 
-**One email address and one phone number are kept for a constituent.** When a record has more, the first is imported and the others are left behind. Of two email or phone columns in a file, the one whose header names it more plainly is imported, wherever it stands: `Email` before `Work Email`, and `Home Phone` before `Mobile`. The other is matched to a field that is counted and not imported, and the import's page says how many constituents have more than one, so that you know what stayed in the other system.
+**One email address and one phone number are kept for a constituent.** Of two email or phone columns in a file, the one whose header names it more plainly is the main one, wherever it stands: `Email` before `Work Email`, and `Home Phone` before `Mobile`. The other is matched to the field of further ones. A row's main email address is imported, or, when that is blank, the first of the others, and the same goes for its phone number. The rest are left behind, and the import's page says how many constituents have more than one, so that you know what stayed in the other system. An address or a number given twice, such as `617-555-0100` and `(617) 555-0100`, is one.
 
 ### Gifts
 
@@ -184,7 +184,7 @@ These are the fields an import reads, by key. A source names each value by its k
 | `organization_name` | An organization's name |
 | `household_key` | The household's ID. Rows that share one join one household |
 | `email`, `phone` | The one email address and the one phone number that are kept |
-| `other_emails`, `other_phones` | Further ones. They are counted and not imported |
+| `other_emails`, `other_phones` | Further ones, several to a value when separated by commas, semicolons, or line breaks. The first is imported when `email` or `phone` is blank. The rest are counted and not imported |
 | `address_line1`, `address_line2`, `city`, `region`, `postal_code`, `country` | A postal address |
 | `do_not_email`, `do_not_mail`, `do_not_call` | Opt-outs |
 | `deceased` | Whether the person has died |

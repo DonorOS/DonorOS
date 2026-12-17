@@ -104,7 +104,10 @@ it('shows what a checked migration would do before anything is imported', functi
 it('says how many constituents have more email addresses or phone numbers than are brought over', function () {
     $records = recordsOnThePage();
     $records['constituents'][0]['other_emails'] = 'ada@work.example';
+    $records['constituents'][1]['phone'] = '617-555-0101';
     $records['constituents'][1]['other_phones'] = '617-555-0199';
+    // Mary's only email address is brought over, so nothing of hers is left behind.
+    $records['constituents'][2]['other_emails'] = 'mary@example.org';
     FakeImportSource::install($records);
 
     migrationPage(migrationOnThePage($this->admin), $this->admin)
@@ -112,7 +115,7 @@ it('says how many constituents have more email addresses or phone numbers than a
         ->assertSeeHtml('data-migration-more-contact-details')
         ->assertSee('2 constituents have')
         ->assertSee('more than one email address or phone number in Northwind Records.')
-        ->assertSee('the first is brought over and the others are left behind.');
+        ->assertSee('one is brought over and the others are left behind.');
 });
 
 it('leaves that out when every constituent has one of each', function () {

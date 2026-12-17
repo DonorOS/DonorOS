@@ -141,8 +141,9 @@ final class ImportRunService
 
     /**
      * How many constituents that passed the check have more than one
-     * email address or phone number where they come from. One of each is
-     * imported, and these rows say that more were left behind.
+     * email address or phone number where they come from, not counting one
+     * given twice. One of each is imported, and these rows say that more
+     * were left behind.
      */
     public function moreContactDetailsCount(ImportRun $run): int
     {

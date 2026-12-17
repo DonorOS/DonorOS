@@ -1339,7 +1339,7 @@ A row that matches a record on file leaves its legacy identifier with that recor
 
 The donor of a gift row is the constituent with its legacy identifier, or failing that the one with its email address. Constituents are therefore imported before their gifts. An email address shared by several constituents is narrowed by the row's first and last name, and a row that still fits more than one is an issue. A gift row names its fund and campaign by legacy identifier, or by name or code.
 
-Rows that share a household identifier join one household. A row that names two people is an issue: each person is a row of their own. One email address and one phone number are imported for a constituent. A row may say that it has more, and the check counts those rows so that staff know what was left behind.
+Rows that share a household identifier join one household. A row that names two people is an issue: each person is a row of their own. One email address and one phone number are imported for a constituent: the row's own, or, when that is blank, the first of the others it gives. A row may give more, and the check counts the rows whose others are not the same, so that staff know what was left behind.
 
 What happens to a match is chosen before the import starts:
 
@@ -1707,3 +1707,4 @@ Changes made to the accepted design after it was implemented. The sections above
 | 2026-12-16 | Rows that share a gift identifier are one split gift, a negative amount is a refund recorded as a reversal, and a gift row may carry a soft credit and anonymity. | Without them a migrated ledger cannot equal the one it came from. |
 | 2026-12-16 | A split gift has at most 50 rows, takes its details from the first, and is matched by the total of its rows. A refund has an identifier of its own. A soft credit has a kind. A note is logged in the name of the person who imported it. | Settled as the import of each was built: the rows of one gift are locked and imported together, so their number has a bound, and a refund that shared an identifier could not be told from a part of a gift. |
 | 2026-12-16 | Added an index on `lower(organization_name)` to `constituents`. The check locks each row as the import does. | An import found an organization by its name by reading every constituent, for each row. A second worker that took up a check after it had ended would have found its rows again without the keys of the rows before them. |
+| 2026-12-16 | A constituent row whose email address or phone number is blank brings over the first of the others it gives, and only another that is not the same is counted as left behind. | A record kept in a second column, or a work address only, was left behind and counted, though nothing on file held it. |

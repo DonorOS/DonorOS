@@ -379,7 +379,7 @@ it('says how many constituents have more email addresses or phone numbers than D
 
     importPage($run, $this->admin)
         ->assertSeeHtml('data-import-more-contact-details')
-        ->assertSeeInOrder(['2', 'constituents have', 'more than one email address or phone number', 'the first is imported and the others are left behind.']);
+        ->assertSeeInOrder(['2', 'constituents have', 'more than one email address or phone number', 'one is imported and the others are left behind.']);
 
     importPage(checkImport(ImportType::Constituents, "First Name,Last Name,Email,Email 2\nMary,Somerville,mary@example.org,\n", by: $this->admin), $this->admin)
         ->assertDontSeeHtml('data-import-more-contact-details');

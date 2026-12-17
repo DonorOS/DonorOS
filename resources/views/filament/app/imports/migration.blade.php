@@ -95,7 +95,7 @@
                             <p class="text-ink-soft" data-migration-more-contact-details>
                                 {{ number_format($report->moreContactDetails) }} {{ $report->moreContactDetails === 1 ? 'constituent has' : 'constituents have' }}
                                 more than one email address or phone number in {{ $source }}.
-                                DonorOS keeps one of each for a constituent, so the first is brought over and the others are left behind.
+                                DonorOS keeps one of each for a constituent, so one is brought over and the others are left behind.
                             </p>
                         @endif
 

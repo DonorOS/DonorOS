@@ -151,7 +151,7 @@
                         <span class="text-ink font-medium tabular-nums">{{ number_format($moreContactDetails) }}</span>
                         {{ $moreContactDetails === 1 ? 'constituent has' : 'constituents have' }} more than one email address or phone number where
                         {{ $moreContactDetails === 1 ? 'the record comes' : 'these records come' }} from.
-                        DonorOS keeps one of each for a constituent, so the first is imported and the others are left behind.
+                        DonorOS keeps one of each for a constituent, so one is imported and the others are left behind.
                     </p>
                 @endif
 

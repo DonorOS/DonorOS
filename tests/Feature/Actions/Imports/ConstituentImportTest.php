@@ -294,21 +294,44 @@ it('imports one email address and one phone number, and counts the constituents 
         ,,nameless@example.org,nameless@work.example,,
         CSV);
 
-    // The second column of each kind is matched to the field that counts it.
+    // The second column of each kind is matched to the field of the others.
     expect($run->mapping)->toBe([0 => 'first_name', 1 => 'last_name', 2 => 'email', 3 => 'other_emails', 4 => 'phone', 5 => 'other_phones'])
         ->and($run->rows()->orderBy('row_number')->get()->map(fn (ImportRunRow $row): array => [$row->parsed['other_emails'] ?? null, $row->parsed['other_phones'] ?? null])->all())
-        ->toBe([[true, true], [null, null], [true, null], [true, null]])
+        ->toBe([[true, true], [null, null], [null, null], [true, null]])
         // A row with a problem brings nothing over, so it leaves nothing behind.
-        ->and(app(ImportRunService::class)->moreContactDetailsCount($run))->toBe(2);
+        ->and(app(ImportRunService::class)->moreContactDetailsCount($run))->toBe(1);
 
     $run = runImport($run);
     $ada = Constituent::query()->where('first_name', 'Ada')->sole();
 
     expect($ada->emailAddresses()->pluck('email')->all())->toBe(['ada@example.org'])
         ->and($ada->phoneNumbers()->count())->toBe(1)
-        ->and(Constituent::query()->where('first_name', 'Mary')->sole()->emailAddresses()->count())->toBe(0)
-        ->and(app(ImportRunService::class)->moreContactDetailsCount($run))->toBe(2)
+        ->and(Constituent::query()->where('first_name', 'Mary')->sole()->emailAddresses()->pluck('email')->all())->toBe(['mary@work.example'])
+        ->and(app(ImportRunService::class)->moreContactDetailsCount($run))->toBe(1)
         ->and(app(ImportRunService::class)->moreContactDetailsCount(checkImport(ImportType::Gifts, "Donor ID,Amount,Date\nC-1,5,3/15/2024\n")))->toBe(0);
+});
+
+it('imports the main email address and phone number, or the first of the others when the main one is blank', function (string $emails, string $phones, ?string $email, ?string $phone, bool $hasMore) {
+    $run = runImport(checkImport(ImportType::Constituents, "First Name,Last Name,Email,Email 2,Home Phone,Mobile\nAda,Lovelace,{$emails},{$phones}\n"));
+    $ada = Constituent::query()->sole();
+
+    expect($ada->emailAddresses()->pluck('email')->all())->toBe($email === null ? [] : [$email])
+        ->and($ada->phoneNumbers()->pluck('number')->all())->toBe($phone === null ? [] : [$phone])
+        ->and(app(ImportRunService::class)->moreContactDetailsCount($run))->toBe($hasMore ? 1 : 0);
+})->with([
+    'both filled: the main one, and counted' => ['ada@example.org,ada@work.example', '617-555-0100,617-555-0199', 'ada@example.org', '617-555-0100', true],
+    'the main one blank: the other, and not counted' => [',ada@work.example', ',617-555-0199', 'ada@work.example', '617-555-0199', false],
+    'both blank' => [',', ',', null, null, false],
+    'only the email has another' => ['ada@example.org,ada@work.example', '617-555-0100,', 'ada@example.org', '617-555-0100', true],
+    'the same address and number twice, written differently' => ['Ada@Example.org,ada@example.ORG', '617-555-0100,(617) 555-0100', 'ada@example.org', '617-555-0100', false],
+    'several others in one value, the main one blank' => [',"ada@work.example, ada@home.example"', ',"617-555-0199; 617-555-0198"', 'ada@work.example', '617-555-0199', true],
+    'the main one blank, and the others the same' => [',"ada@work.example; ADA@work.example"', ',', 'ada@work.example', null, false],
+]);
+
+it('reads the other email address it would import as it reads the main one', function () {
+    $run = checkImport(ImportType::Constituents, "First Name,Last Name,Email,Email 2\nAda,Lovelace,,ada at work\n");
+
+    expect(importRows($run))->toBe([2 => ['issue', '"ada at work" is not an email address.']]);
 });
 
 it('imports the email address and phone number whose column names them most plainly, wherever that column stands', function (string $headers, array $mapping) {

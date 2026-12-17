@@ -5,12 +5,18 @@ declare(strict_types=1);
 namespace App\Services\Imports;
 
 use App\Enums\ConstituentType;
+use App\Services\Constituents\MatchKeyService;
 use App\Services\Imports\Data\ParsedRow;
 use App\Services\Organization\OrganizationSettingsService;
+use Closure;
 
 /**
  * Reads one row of a constituent file: who it is, how to reach them, and
  * what they have asked not to be sent.
+ *
+ * One email address and one phone number are imported: the row's own, or,
+ * when that is blank, the first of the others it gives. A row that gives
+ * another that is not the same says so, to be counted.
  */
 final class ConstituentRowInterpreter
 {
@@ -48,6 +54,7 @@ final class ConstituentRowInterpreter
     public function __construct(
         private readonly ImportValueParser $parser,
         private readonly OrganizationSettingsService $settings,
+        private readonly MatchKeyService $matchKeys,
     ) {}
 
     /**
@@ -85,7 +92,12 @@ final class ConstituentRowInterpreter
             }
         }
 
-        $email = $field('email');
+        ['kept' => $email, 'more' => $moreEmails] = $this->oneOf($field('email'), $field('other_emails'), mb_strtolower(...));
+        ['kept' => $phone, 'more' => $morePhones] = $this->oneOf(
+            $field('phone'),
+            $field('other_phones'),
+            fn (string $number): string => $this->matchKeys->phoneKey($number) ?? mb_strtolower($number),
+        );
 
         if ($email !== null) {
             $email = mb_strtolower($email);
@@ -106,10 +118,10 @@ final class ConstituentRowInterpreter
             'legacy_id' => $field('legacy_id'),
             'household_key' => $type === ConstituentType::Individual ? $field('household_key') : null,
             'email' => $email,
-            'phone' => $field('phone'),
+            'phone' => $phone,
             // One of each is imported. A row that has more says so, and what they are is left where it was.
-            'other_emails' => $field('other_emails') === null ? null : true,
-            'other_phones' => $field('other_phones') === null ? null : true,
+            'other_emails' => $moreEmails ? true : null,
+            'other_phones' => $morePhones ? true : null,
             'address' => $this->address($field, $issues),
             'do_not_email' => $this->flag($field('do_not_email'), 'Do not email', $issues),
             'do_not_mail' => $this->flag($field('do_not_mail'), 'Do not mail', $issues),
@@ -217,6 +229,39 @@ final class ConstituentRowInterpreter
         }
 
         return $issues;
+    }
+
+    /**
+     * The one email address or phone number a row brings over, and whether
+     * it gives another that is not the same. The main field's value is
+     * brought over, or, when it is blank, the first of the others. Those
+     * may be several to a value, separated by commas, semicolons, or line
+     * breaks.
+     *
+     * @param  Closure(string): string  $comparedAs  What a value comes to when two are compared.
+     * @return array{kept: string|null, more: bool}
+     */
+    private function oneOf(?string $main, ?string $others, Closure $comparedAs): array
+    {
+        $values = array_values(array_filter(
+            [$main, ...array_map(trim(...), preg_split('/[,;\r\n]+/', $others ?? '') ?: [])],
+            fn (?string $value): bool => $value !== null && $value !== '',
+        ));
+        $kept = $values[0] ?? null;
+
+        if ($kept === null) {
+            return ['kept' => null, 'more' => false];
+        }
+
+        $keptAs = $comparedAs($kept);
+
+        foreach (array_slice($values, 1) as $value) {
+            if ($comparedAs($value) !== $keptAs) {
+                return ['kept' => $kept, 'more' => true];
+            }
+        }
+
+        return ['kept' => $kept, 'more' => false];
     }
 
     /**
