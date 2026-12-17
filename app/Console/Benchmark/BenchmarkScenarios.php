@@ -26,6 +26,7 @@ use App\Services\Stewardship\StewardshipQueueService;
 use Carbon\CarbonImmutable;
 use Filament\Facades\Filament;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Database\Connection;
 use Illuminate\Support\Str;
 use RuntimeException;
 
@@ -44,6 +45,7 @@ final readonly class BenchmarkScenarios
         private DataHealthService $dataHealth,
         private LapsedDonorService $lapsed,
         private ReceiptPreflightService $preflight,
+        private Connection $connection,
     ) {}
 
     /**
@@ -112,6 +114,36 @@ final readonly class BenchmarkScenarios
             new BenchmarkScenario('search.global', 'Search in the top bar for one email address', fn () => $search->getResults($rare)),
             new BenchmarkScenario('mcp.lapsed', 'Lapsed donors over MCP, the first page', fn () => $this->lapsed->find('lybunt', null, null, 1)),
             new BenchmarkScenario('receipts.statements', "Who would be sent last year's statement", fn () => $this->preflight->forYear($lastYear)),
+            ...$this->reporting(),
         ];
+    }
+
+    /**
+     * Queries a reporting tool would send to the reporting views, which
+     * only PostgreSQL has.
+     *
+     * @return list<BenchmarkScenario>
+     */
+    private function reporting(): array
+    {
+        if ($this->connection->getDriverName() !== 'pgsql') {
+            return [];
+        }
+
+        $queries = [
+            'reporting.revenue-by-year' => ['Revenue by fiscal year, from reporting_gifts', 'select fiscal_year, currency, sum(amount_cents) from reporting_gifts group by fiscal_year, currency'],
+            'reporting.top-donors' => ['The fifty donors who have given most, from reporting_donors', 'select constituent_id, lifetime_cents, gift_count from reporting_donors order by lifetime_cents desc limit 50'],
+            'reporting.funds' => ['Every fund with its totals, from reporting_funds', 'select * from reporting_funds'],
+            'reporting.campaigns' => ['Every campaign with its totals, from reporting_campaigns', 'select * from reporting_campaigns'],
+            'reporting.retention' => ['Retention for every fiscal year, from reporting_retention', 'select * from reporting_retention'],
+        ];
+
+        $scenarios = [];
+
+        foreach ($queries as $name => [$description, $sql]) {
+            $scenarios[] = new BenchmarkScenario($name, $description, fn () => $this->connection->select($sql));
+        }
+
+        return $scenarios;
     }
 }
