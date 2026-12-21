@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Fixtures\Demo;
 
+use App\Services\Demo\DemoActivityLog;
 use Tests\Fixtures\Environment;
 
 /**
@@ -13,6 +14,9 @@ use Tests\Fixtures\Environment;
  * phpunit.xml sets the variable for the whole run. A variable that is first
  * read from .env is read from it again on every boot, which would replace
  * the value set here.
+ *
+ * The demo's activity log is written to memory, not to the run's output.
+ * `DemoActivityCapture` reads it where a test asks what was written.
  */
 trait BootsInDemoMode
 {
@@ -20,6 +24,10 @@ trait BootsInDemoMode
 
     public function createApplication()
     {
-        return Environment::during([self::VARIABLE => 'true'], fn () => parent::createApplication());
+        $app = Environment::during([self::VARIABLE => 'true'], fn () => parent::createApplication());
+
+        $app['config']->set('logging.channels.'.DemoActivityLog::CHANNEL.'.handler_with.stream', 'php://memory');
+
+        return $app;
     }
 }

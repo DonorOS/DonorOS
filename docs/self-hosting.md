@@ -419,6 +419,7 @@ While demo mode is on:
 - The giving pages use a demo gateway in place of Stripe. A donor is shown a page that asks for no card, and completing it records the gift.
 - First-run setup is closed.
 - AI connections are on and read-only, and an admin cannot change that or disconnect every visitor's connections. A connection keeps its name only when it is an AI app the demo knows. The AI Connections page shows sample activity.
+- DonorOS writes an activity log for the demo's operator to standard error: one JSON line for each sign-in, page view, and action, and for each view of the sign-in page by someone who has not signed in. A line names the demo account and the page's route, or the component and the methods an action called, and groups one visitor's lines by a key drawn from their session. It holds no IP address, browser, typed value, name, email address, amount, or record. Each line's `channel` is `demo_activity`, so a log service such as Google Cloud Logging can filter on it.
 
 `donoros:demo-reset` erases the database, applies the migrations, seeds the sample data, and clears the cache. It refuses to run unless `DONOROS_DEMO_MODE` is true, and it refuses a database whose accounts are not the demo's. The scheduler runs it every six hours, at 00:00, 06:00, 12:00, and 18:00 UTC. For a minute or two a visitor is shown a page that says the demo is being reset.
 

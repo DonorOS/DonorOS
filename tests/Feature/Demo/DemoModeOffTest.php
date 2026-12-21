@@ -9,14 +9,19 @@ use App\Enums\UserStatus;
 use App\Filament\Pages\TeamAndAccess;
 use App\Livewire\DemoSignIn;
 use App\Models\User;
+use App\Services\Demo\DemoActivityLog;
 use App\Services\Payments\PaymentGatewayManager;
 use App\Services\Payments\StripePaymentGateway;
+use Illuminate\Auth\Events\Login;
 use Illuminate\Console\Scheduling\Event as ScheduledTask;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Foundation\Http\Events\RequestHandled;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Livewire;
+use Tests\Fixtures\Demo\DemoActivityCapture;
 
 /*
  * An installation that is not a demo, which is every installation unless
@@ -107,4 +112,20 @@ it('schedules no reset', function () {
         ->filter(fn (ScheduledTask $task): bool => str_contains((string) $task->command, 'donoros:demo-reset'));
 
     expect($reset)->toBeEmpty();
+});
+
+it('keeps no activity log of what visitors do', function () {
+    $activity = DemoActivityCapture::start();
+    $listeners = collect([Login::class, RequestHandled::class])
+        ->flatMap(fn (string $event): array => Event::getRawListeners()[$event] ?? [])
+        ->filter(fn (mixed $listener): bool => is_array($listener) && $listener[0] === DemoActivityLog::class);
+
+    $admin = User::factory()->create(['email' => DemoAccount::Admin->email()]);
+
+    $this->get('/login')->assertOk();
+    $this->actingAs($admin)->get('/')->assertOk();
+    Livewire::test(TeamAndAccess::class)->mountAction('invite');
+
+    expect($listeners)->toBeEmpty()
+        ->and($activity->raw())->toBe('');
 });

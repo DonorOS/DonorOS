@@ -7,14 +7,18 @@ namespace App\Providers;
 use App\Contracts\Extensions\PublicDemo;
 use App\Contracts\Payments\PaymentGateway;
 use App\Livewire\DemoSignIn;
+use App\Services\Demo\DemoActivityLog;
 use App\Services\Demo\DemoMode;
 use App\Services\Payments\DemoPaymentGateway;
 use App\Services\Payments\PaymentGatewayManager;
 use Filament\Support\Facades\FilamentView;
 use Filament\View\PanelsRenderHook;
+use Illuminate\Auth\Events\Login;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\View\View;
+use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -23,7 +27,7 @@ use Illuminate\Support\ServiceProvider;
  *
  * Everything demo mode adds is added here, and only while it is on: the
  * demo gateway, the mailer that sends nothing, the notice in the top bar,
- * and the one-click sign-in. What it refuses is refused by the actions,
+ * the one-click sign-in, and the activity log of what visitors do. What it refuses is refused by the actions,
  * which ask `DemoMode`. Off, this provider adds nothing: it only answers
  * an extension that asks whether this is a demo.
  */
@@ -71,6 +75,11 @@ final class DemoModeServiceProvider extends ServiceProvider
             PanelsRenderHook::AUTH_LOGIN_FORM_BEFORE,
             fn (): string => Blade::render('@livewire(\''.DemoSignIn::class.'\')'),
         );
+
+        // For the demo's operator: sign-ins, page views, and actions, with
+        // nothing of who the visitor is or what they typed.
+        Event::listen(Login::class, [DemoActivityLog::class, 'signedIn']);
+        Event::listen(RequestHandled::class, [DemoActivityLog::class, 'requestHandled']);
     }
 
     private function isEnabled(): bool

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Monolog\Formatter\GoogleCloudLoggingFormatter;
 use Monolog\Handler\NullHandler;
 use Monolog\Handler\StreamHandler;
 use Monolog\Handler\SyslogUdpHandler;
@@ -113,6 +114,19 @@ return [
             ],
             'formatter' => env('LOG_STDERR_FORMATTER'),
             'processors' => [PsrLogMessageProcessor::class],
+        ],
+
+        // What visitors do on a public demo, one JSON line each, written by
+        // App\Services\Demo\DemoActivityLog only while demo mode is on.
+        'demo_activity' => [
+            'driver' => 'monolog',
+            'name' => 'demo_activity',
+            'level' => 'info',
+            'handler' => StreamHandler::class,
+            'handler_with' => [
+                'stream' => 'php://stderr',
+            ],
+            'formatter' => GoogleCloudLoggingFormatter::class,
         ],
 
         'syslog' => [
