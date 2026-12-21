@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Enums\ConstituentType;
+use App\Enums\DemoAccount;
 use App\Enums\GiftEntryType;
 use App\Livewire\QuickGift;
 use App\Models\Constituent;
@@ -129,7 +130,7 @@ it('keeps every page behind sign-in', function (string $path) {
 
 it('renders the workspace against the demo data', function () {
     seedDemoNonprofit();
-    $this->actingAs(User::query()->firstOrFail());
+    $this->actingAs(User::query()->where('email', DemoAccount::Admin->email())->firstOrFail());
 
     $household = Household::query()->has('members', '=', 2)->orderBy('id')->firstOrFail();
     $member = $household->members()->orderBy('id')->firstOrFail();
