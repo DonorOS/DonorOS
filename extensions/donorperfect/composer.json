@@ -1,0 +1,26 @@
+{
+    "name": "donoros/extension-donorperfect",
+    "description": "DonorPerfect for DonorOS: reads codes, donors, gifts, contacts, and narratives for a migration, over the API or from exported files, and changes nothing in DonorPerfect.",
+    "type": "library",
+    "license": "MIT",
+    "version": "0.1.0",
+    "require": {
+        "php": "^8.4",
+        "ext-simplexml": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "DonorOS\\DonorPerfect\\": "src/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "DonorOS\\DonorPerfect\\DonorPerfectServiceProvider"
+            ]
+        },
+        "donoros": {
+            "requires": "1.4"
+        }
+    }
+}
