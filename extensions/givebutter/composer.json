@@ -1,0 +1,25 @@
+{
+    "name": "donoros/extension-givebutter",
+    "description": "Givebutter for DonorOS: reads funds, campaigns, contacts, transactions, and contact activities for a migration, and changes nothing in Givebutter.",
+    "type": "library",
+    "license": "MIT",
+    "version": "0.1.0",
+    "require": {
+        "php": "^8.4"
+    },
+    "autoload": {
+        "psr-4": {
+            "DonorOS\\Givebutter\\": "src/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "DonorOS\\Givebutter\\GivebutterServiceProvider"
+            ]
+        },
+        "donoros": {
+            "requires": "1.4"
+        }
+    }
+}
