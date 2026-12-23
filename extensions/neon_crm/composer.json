@@ -1,0 +1,26 @@
+{
+    "name": "donoros/extension-neon-crm",
+    "description": "Neon CRM for DonorOS: brings an organization's records over from Neon CRM when it moves to DonorOS.",
+    "type": "library",
+    "license": "MIT",
+    "version": "0.1.0",
+    "require": {
+        "php": "^8.4",
+        "ext-intl": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "DonorOS\\NeonCrm\\": "src/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "DonorOS\\NeonCrm\\NeonCrmServiceProvider"
+            ]
+        },
+        "donoros": {
+            "requires": "1.4"
+        }
+    }
+}
