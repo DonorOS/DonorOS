@@ -135,7 +135,7 @@ The second official extension is a payment gateway. It takes one-time and monthl
 
 ### Sources for a migration
 
-Official extensions also read other systems' records over their APIs, for [a migration](docs/migrating.md#migrating-from-another-system), and change nothing in those systems. Each has a guide in its own directory under `extensions/` that says what it reads, what each record becomes, what it leaves out, and the settings that connect it. Each is pending verification against a live account until a maintainer has run it against one.
+Official extensions also read other systems' records, over their APIs or from a folder of the files they export, for [a migration](docs/migrating.md#migrating-from-another-system), and change nothing in those systems. Each has a guide in its own directory under `extensions/` that says what it reads, what each record becomes, what it leaves out, and the settings that connect it. Each is pending verification against a live account until a maintainer has run it against one.
 
 ## Principles
 

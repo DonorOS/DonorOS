@@ -6,6 +6,7 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 
 ### Added
 
+- Four more official migration sources, each an extension with a guide of its own that says what it reads, what each record becomes, and what it leaves out. Settings → Imports names the system each one reads. One of them reads a folder of the files that system exports as well as its API, for an organization whose API access is closed. Each is pending verification against a live account.
 - An uploaded file is matched to fields by more of the headers other systems write, such as `Close Date`, `Contribution Date`, `Mailing Street` and the rest of a mailing address, `State/Region`, `Main Phone`, and `Campaign Title`.
 - More words are read as payment methods: cashier's check, Apple Pay, Google Pay, credit/debit card, bank account, DAFpay, Stripe, Square, Zelle, and Cash App among them. A date followed by `UTC` is read.
 

@@ -88,6 +88,7 @@ One migration from a system is under way at a time. A migration can be discarded
 ### Before and after a migration
 
 - **Read the guide of the extension that reads the system.** It says what each kind of record becomes and what it leaves out. The report counts what was read and left out, such as private notes, and keeps none of it.
+- **Some sources read exported files as well.** When the other system's API is closed to you, the extension's guide says whether it can read a folder of the files that system exports, and how to put the folder where DonorOS can read it. Delete the files once the migration is done: they hold your donors' details.
 - **Pause changes in the other system** while a migration reads it. A system read a page at a time moves its records along when one is added or deleted, and one can be missed. A source that notices stops reading, lets go of what it read, and starts again from the beginning when you carry on.
 - **Review gifts given through a donor-advised fund or matched by an employer.** A migration keeps the donor the other system credited, so that its totals and DonorOS's agree. Where that system credited the fund or the employer, the person behind the gift is recognized only by a soft credit the system held.
 
