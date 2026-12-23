@@ -316,6 +316,31 @@ describe('people in one record', function () {
     });
 });
 
+describe('a donor marked for no mail', function () {
+    it('takes the organization at its word on what a reason means, and the code only where nothing describes it', function (string $code, string $meaning, bool $isAWish, bool $hasAddress) {
+        $this->donorperfect->replace('dpcodes', [donorPerfectCode('NOMAIL_REASON', $code, $meaning)]);
+        $this->donorperfect->replace('dp', [[...$this->donorperfect->records('dp')[2], 'nomail' => 'Y', 'nomail_reason' => $code]]);
+
+        $donor = donorPerfectRows(ImportType::Constituents)[0];
+
+        expect(isset($donor['do_not_mail']))->toBe($isAWish)
+            ->and(isset($donor['address_line1']))->toBe($hasAddress);
+    })->with([
+        'a bad address' => ['BA', 'Bad Address', false, false],
+        'a bad address, in other words' => ['X1', 'Wrong addr', false, false],
+        'a bad address by its code alone' => ['BA', '', false, false],
+        'a bad address described by its code' => ['ba', 'BA', false, false],
+        'no forwarding address by its code alone' => ['FA', '', false, false],
+        'a missing ZIP code' => ['NZ', 'No Zip Code', false, true],
+        'an incomplete address' => ['X2', 'Incomplete Address', false, true],
+        'a missing ZIP code by its code alone' => ['NZ', '', false, true],
+        'a wish under the code for a bad address' => ['BA', 'Board asked for none', true, true],
+        'a wish under the code for no forwarding address' => ['FA', 'Family asked for none', true, true],
+        'a wish under the code for a missing ZIP code' => ['NZ', 'Newsletter only', true, true],
+        'a code that says nothing' => ['X3', '', true, true],
+    ]);
+});
+
 describe('gifts one at a time', function () {
     it('reads how a gift was paid from what its code means', function (string $code, string $meaning, string $method) {
         expect(Codes::paymentMethod($code, $meaning))->toBe($method);

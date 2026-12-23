@@ -72,11 +72,15 @@ final class Codes
 
     /**
      * Whether a reason for no mail says that the address is wrong, and not
-     * that the donor asked for none.
+     * that the donor asked for none. An organization may give one of
+     * DonorPerfect's codes a meaning of its own, so the code speaks only
+     * where nothing describes it.
      */
     public static function saysAddressIsBad(string $code, string $description): bool
     {
-        return in_array(strtoupper($code), ['BA', 'FA'], true) || preg_match('/\bbad address\b|\bno forwarding\b|\bundeliverable\b|\breturned mail\b|\bmoved\b/i', $description) === 1;
+        return self::isDescribed($code, $description)
+            ? preg_match('/\b(?:bad|wrong|incorrect|invalid) addr(?:ess)?\b|\bno forwarding\b|\bundeliverable\b|\breturned mail\b|\bmoved\b/i', $description) === 1
+            : in_array(strtoupper($code), ['BA', 'FA'], true);
     }
 
     /**
@@ -85,7 +89,17 @@ final class Codes
      */
     public static function saysAddressIsMissing(string $code, string $description): bool
     {
-        return strtoupper($code) === 'NZ' || preg_match('/\bno (?:zip|address)\b|\bmissing (?:zip|address)\b/i', $description) === 1;
+        return self::isDescribed($code, $description)
+            ? preg_match('/\b(?:no|missing|incomplete) (?:zip|addr(?:ess)?)\b/i', $description) === 1
+            : strtoupper($code) === 'NZ';
+    }
+
+    /**
+     * Whether a description says more than the code itself does.
+     */
+    private static function isDescribed(string $code, string $description): bool
+    {
+        return $description !== '' && strcasecmp($description, $code) !== 0;
     }
 
     /**
