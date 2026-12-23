@@ -2,13 +2,14 @@
 
 All notable changes to DonorOS are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and DonorOS follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.4.0] - 2026-12-23
 
 ### Added
 
 - Four more official migration sources, each an extension with a guide of its own that says what it reads, what each record becomes, and what it leaves out. Settings → Imports names the system each one reads. One of them reads a folder of the files that system exports as well as its API, for an organization whose API access is closed. Each is pending verification against a live account.
 - An uploaded file is matched to fields by more of the headers other systems write, such as `Close Date`, `Contribution Date`, `Mailing Street` and the rest of a mailing address, `State/Region`, `Main Phone`, and `Campaign Title`.
 - More words are read as payment methods: cashier's check, Apple Pay, Google Pay, credit/debit card, bank account, DAFpay, Stripe, Square, Zelle, and Cash App among them. A date followed by `UTC` is read.
+- On a public demo only, a log of what visitors do, for the demo's operator: each sign-in, page view, and action, under a key drawn from the visitor's session. It keeps no IP address, browser, typed value, name, or record. An ordinary installation logs nothing of the kind.
 
 ### Changed
 
@@ -228,6 +229,7 @@ The first stable release.
 - Nothing leaves a demo: email is held back, Outbound Webhooks records each delivery as simulated, and the giving pages use a demo gateway that takes no payment.
 - `php artisan donoros:demo-reset`, which erases a demo's database and seeds it again, runs every six hours, and refuses to run anywhere else.
 
+[1.4.0]: https://github.com/DonorOS/DonorOS/releases/tag/v1.4.0
 [1.3.0]: https://github.com/DonorOS/DonorOS/releases/tag/v1.3.0
 [1.2.0]: https://github.com/DonorOS/DonorOS/releases/tag/v1.2.0
 [1.1.0]: https://github.com/DonorOS/DonorOS/releases/tag/v1.1.0
