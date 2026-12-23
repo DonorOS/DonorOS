@@ -47,7 +47,7 @@ IDs from an uploaded file and IDs from a connected system are kept apart, so tha
 Open **Settings**, then **Imports**, and choose **New import**.
 
 1. **Say what is in the file** and upload it. A file holds up to 10 MB and 50,000 rows, in UTF-8, UTF-16, or Windows-1252, delimited by commas, semicolons, tabs, or pipes.
-2. **Match the columns.** DonorOS suggests a field for each column from its header and shows a few of its values. Change a suggestion that is wrong, and leave a column on Ignore to leave it out. A file with the same headers as an earlier import starts from the matching chosen then.
+2. **Match the columns.** DonorOS suggests a field for each column from its header and shows a few of its values. Of two columns that could hold the same field, it suggests the one whose header names it more plainly. Change a suggestion that is wrong, and leave a column on Ignore to leave it out. A file with the same headers as an earlier import starts from the matching chosen then.
 3. **Read the findings.** The page shows how many rows are new, how many are already on file, and how many need attention, and lists the rows with the ones to fix first.
 4. **Choose what happens to rows already on file**, where there is a choice, and start the import.
 5. **Download the rows to fix.** They come back as they were uploaded, with an `import_error` column that gives each row's reason. Correct them in a spreadsheet and upload the file again.
@@ -112,7 +112,7 @@ A fund comes with its name, code, GL code, description, whether it is restricted
 
 ### Constituents and households
 
-Each row is one person or one organization. A row that names two people, such as a couple, is set aside: each person is a row of their own. Rows that share a household ID join one household, and a person without one gets a household of their own.
+Each row is one person or one organization. A row that names two people, such as a couple, is set aside: each person is a row of their own. So is a row that is a household and names no person in it, such as Vale Household. Rows that share a household ID join one household, and a person without one gets a household of their own.
 
 A constituent comes with a name, one email address, one phone number, one postal address, the opt-outs for email, mail, and calls, and whether they are deceased. An opt-out is never removed by an import.
 

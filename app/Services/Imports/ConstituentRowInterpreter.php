@@ -20,7 +20,13 @@ use Closure;
  */
 final class ConstituentRowInterpreter
 {
-    private const array INDIVIDUAL = ['individual', 'person', 'people', 'ind', 'i', 'household', 'family'];
+    private const array INDIVIDUAL = ['individual', 'person', 'people', 'ind', 'i', ...self::HOUSEHOLD];
+
+    /**
+     * The types that say a row is a household. One that also gives a
+     * person's name is that person.
+     */
+    private const array HOUSEHOLD = ['household', 'householdaccount', 'family'];
 
     private const array ORGANIZATION = [
         'organization', 'organisation', 'org', 'o', 'company', 'business', 'corporation', 'corporate', 'foundation', 'nonprofit',
@@ -87,6 +93,8 @@ final class ConstituentRowInterpreter
 
             if ($first === null && $last === null) {
                 $issues[] = 'This row has no name.';
+            } elseif ($this->isHouseholdAlone($field)) {
+                $issues[] = 'This row is a household, and names no person in it. A household is made with its people: give each person a row, with the same household ID to keep them together, and leave this one out.';
             } elseif (preg_match('/\s(&|and)\s/i', " {$first} ") === 1) {
                 $issues[] = 'This row names two people. Give each person a row of their own, with the same household ID to keep them together. If it is an organization, say so in a type column.';
             }
@@ -130,6 +138,19 @@ final class ConstituentRowInterpreter
         ];
 
         return new ParsedRow($values, [...$issues, ...$this->tooLong($values, self::LIMITS)]);
+    }
+
+    /**
+     * Whether a row is a household and not one of its people: its type says
+     * so, and all it gives is a household's name, such as Vale Household.
+     *
+     * @param  callable(string): ?string  $field
+     */
+    private function isHouseholdAlone(callable $field): bool
+    {
+        return in_array($this->parser->key((string) $field('type')), self::HOUSEHOLD, true)
+            && $field('first_name') === null
+            && preg_match('/\b(household|family)\b/i', "{$field('last_name')} {$field('full_name')}") === 1;
     }
 
     /**

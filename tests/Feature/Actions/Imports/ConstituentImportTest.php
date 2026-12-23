@@ -400,6 +400,10 @@ it('sets a row aside with the reason, in plain words', function (string $row, st
         'John & Jane,Smith,,,,,,,',
         'This row names two people. Give each person a row of their own, with the same household ID to keep them together. If it is an organization, say so in a type column.',
     ],
+    'a household, and not one of its people' => [
+        ',Vale Household,,Household,,,,,',
+        'This row is a household, and names no person in it. A household is made with its people: give each person a row, with the same household ID to keep them together, and leave this one out.',
+    ],
     'an email address that is not one' => ['Ada,Lovelace,,,ada at example,,,,', '"ada at example" is not an email address.'],
     'a type that is not one' => ['Ada,Lovelace,,Robot,,,,,', '"Robot" is not a type DonorOS knows. Use individual or organization.'],
     'an address with no street' => ['Ada,Lovelace,,,,,Springfield,,', 'The address has no street address. Add one, or leave the address columns out of the import.'],
@@ -411,6 +415,12 @@ it('sets a row aside with the reason, in plain words', function (string $row, st
         'This row has more values than the file has columns. A value with a comma in it may be missing its quotation marks.',
     ],
 ]);
+
+it('reads a person whose record is kept as a household', function () {
+    $run = checkImport(ImportType::Constituents, "First Name,Last Name,Type\nAda,Lovelace,Household\n,Household,Individual\n,Turing,Household\n");
+
+    expect(importRows($run))->toBe([2 => ['new', null], 3 => ['new', null], 4 => ['new', null]]);
+});
 
 it('imports the rows that passed, and leaves the rest for the file of rows to fix', function () {
     $run = runImport(checkImport(ImportType::Constituents, <<<'CSV'

@@ -33,18 +33,22 @@ final class ImportValueParser
     private const array PAYMENT_METHODS = [
         'check' => PaymentMethod::Check, 'cheque' => PaymentMethod::Check, 'ck' => PaymentMethod::Check, 'chk' => PaymentMethod::Check,
         'personalcheck' => PaymentMethod::Check, 'businesscheck' => PaymentMethod::Check, 'moneyorder' => PaymentMethod::Check,
+        'cashierscheck' => PaymentMethod::Check, 'cashiercheck' => PaymentMethod::Check, 'cashierscheque' => PaymentMethod::Check,
         'cash' => PaymentMethod::Cash, 'currency' => PaymentMethod::Cash,
         'card' => PaymentMethod::Card, 'creditcard' => PaymentMethod::Card, 'credit' => PaymentMethod::Card, 'cc' => PaymentMethod::Card,
         'debitcard' => PaymentMethod::Card, 'debit' => PaymentMethod::Card, 'visa' => PaymentMethod::Card, 'mastercard' => PaymentMethod::Card,
         'amex' => PaymentMethod::Card, 'americanexpress' => PaymentMethod::Card, 'discover' => PaymentMethod::Card,
+        'creditdebitcard' => PaymentMethod::Card, 'creditcardonline' => PaymentMethod::Card, 'creditcardoffline' => PaymentMethod::Card,
+        'applepay' => PaymentMethod::Card, 'googlepay' => PaymentMethod::Card, 'digitalwallet' => PaymentMethod::Card,
         'ach' => PaymentMethod::Ach, 'eft' => PaymentMethod::Ach, 'echeck' => PaymentMethod::Ach, 'banktransfer' => PaymentMethod::Ach,
-        'bank' => PaymentMethod::Ach, 'bankdraft' => PaymentMethod::Ach, 'directdebit' => PaymentMethod::Ach, 'wire' => PaymentMethod::Ach,
+        'bank' => PaymentMethod::Ach, 'bankaccount' => PaymentMethod::Ach, 'usbankaccount' => PaymentMethod::Ach, 'bankdraft' => PaymentMethod::Ach, 'directdebit' => PaymentMethod::Ach, 'wire' => PaymentMethod::Ach,
         'wiretransfer' => PaymentMethod::Ach, 'electronicfundstransfer' => PaymentMethod::Ach,
-        'daf' => PaymentMethod::Daf, 'donoradvisedfund' => PaymentMethod::Daf, 'dafgrant' => PaymentMethod::Daf,
+        'daf' => PaymentMethod::Daf, 'donoradvisedfund' => PaymentMethod::Daf, 'dafgrant' => PaymentMethod::Daf, 'dafpay' => PaymentMethod::Daf,
         'stock' => PaymentMethod::Stock, 'stocks' => PaymentMethod::Stock, 'securities' => PaymentMethod::Stock, 'security' => PaymentMethod::Stock,
         'inkind' => PaymentMethod::InKind, 'giftinkind' => PaymentMethod::InKind, 'gik' => PaymentMethod::InKind, 'noncash' => PaymentMethod::InKind,
         'other' => PaymentMethod::Other, 'unknown' => PaymentMethod::Other, 'online' => PaymentMethod::Other, 'paypal' => PaymentMethod::Other,
-        'venmo' => PaymentMethod::Other, 'crypto' => PaymentMethod::Other, 'cryptocurrency' => PaymentMethod::Other,
+        'venmo' => PaymentMethod::Other, 'cashapp' => PaymentMethod::Other, 'zelle' => PaymentMethod::Other, 'stripe' => PaymentMethod::Other,
+        'square' => PaymentMethod::Other, 'offline' => PaymentMethod::Other, 'crypto' => PaymentMethod::Other, 'cryptocurrency' => PaymentMethod::Other,
     ];
 
     private const array COUNTRIES = [
@@ -85,7 +89,7 @@ final class ImportValueParser
      */
     public function date(string $value, ImportDateOrder $order = ImportDateOrder::MonthFirst, ?CarbonImmutable $today = null): ?string
     {
-        $value = trim((string) preg_replace('/[ T]\d{1,2}:\d{2}(:\d{2})?(\.\d+)?\s*([AaPp]\.?[Mm]\.?)?\s*(Z|[+-]\d{2}:?\d{2})?$/', '', trim($value)));
+        $value = trim((string) preg_replace('/[ T]\d{1,2}:\d{2}(:\d{2})?(\.\d+)?\s*([AaPp]\.?[Mm]\.?)?\s*(Z|UTC|GMT|[+-]\d{2}:?\d{2})?$/', '', trim($value)));
         $currentYear = (int) ($today ?? CarbonImmutable::now())->year;
         $year = $month = $day = null;
 

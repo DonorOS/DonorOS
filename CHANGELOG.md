@@ -2,6 +2,18 @@
 
 All notable changes to DonorOS are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and DonorOS follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- An uploaded file is matched to fields by more of the headers other systems write, such as `Close Date`, `Contribution Date`, `Mailing Street` and the rest of a mailing address, `State/Region`, `Main Phone`, and `Campaign Title`.
+- More words are read as payment methods: cashier's check, Apple Pay, Google Pay, credit/debit card, bank account, DAFpay, Stripe, Square, Zelle, and Cash App among them. A date followed by `UTC` is read.
+
+### Changed
+
+- Of two columns that could hold the same field, the one whose header names it more plainly is suggested, wherever it stands: `Payment Type` before `Gift Type`, and `Contact ID` before `Account ID`. This was already so for email addresses and phone numbers.
+- A row that is a household and names no person in it, such as Vale Household with the type Household, is set aside with the reason. It was imported as a person with that name.
+
 ## [1.3.0] - 2026-12-17
 
 ### Added

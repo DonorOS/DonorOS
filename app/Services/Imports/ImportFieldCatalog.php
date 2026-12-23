@@ -86,11 +86,12 @@ final class ImportFieldCatalog
      * header is read as the name a field commonly goes by, and failing that
      * as a field's own key or label, so a file written with the keys needs
      * no matching. The headers a source says its system's own files use
-     * are read before any of these. A second column of email addresses or
-     * of phone numbers is suggested as the field of the others, which is
-     * imported only when the main one is blank. Of two such columns, the
-     * one whose header names the field more plainly is the main one,
-     * wherever it stands: Email before Work Email.
+     * are read before any of these. Of two columns that could hold a field,
+     * the one whose header names it more plainly is suggested, wherever it
+     * stands: Payment Type before Gift Type, and Email before Work Email. A
+     * second column of email addresses or of phone numbers is suggested as
+     * the field of the others, which is imported only when the main one is
+     * blank.
      *
      * @param  list<string>  $headers
      * @param  array<string, list<string>>  $presets  Headers by the key of the field each holds, as `ProvidesHeaderPresets` gives them.
@@ -130,14 +131,14 @@ final class ImportFieldCatalog
             }
         }
 
-        // The column a field with a counted overflow is imported from: the one whose header names it most plainly.
+        // The column each field is imported from: the one whose header names it most plainly, and the first of two that do alike.
         $imported = [];
 
         foreach ($claims as $index => $claim) {
             $field = $claim['field'];
             $current = $imported[$field] ?? null;
 
-            if (in_array(self::OVERFLOW[$field] ?? null, $known, true) && ($current === null || $claim['plainness'] < $claims[$current]['plainness'])) {
+            if ($current === null || $claim['plainness'] < $claims[$current]['plainness']) {
                 $imported[$field] = $index;
             }
         }
@@ -147,7 +148,7 @@ final class ImportFieldCatalog
         foreach ($claims as $index => $claim) {
             $field = $claim['field'];
 
-            if (in_array($field, $mapping, true) || ($imported[$field] ?? $index) !== $index) {
+            if ($imported[$field] !== $index) {
                 $field = in_array(self::OVERFLOW[$field] ?? null, $known, true) ? self::OVERFLOW[$field] : null;
             }
 
@@ -252,7 +253,7 @@ final class ImportFieldCatalog
             new ImportField('legacy_id', 'Legacy ID', [
                 'id', 'legacy id', 'campaign id', 'campaign number', 'campaign no', 'appeal id', 'appeal number', 'record id', 'external id', 'old id',
             ]),
-            new ImportField('name', 'Name', ['name', 'campaign', 'campaign name', 'appeal', 'appeal name', 'title']),
+            new ImportField('name', 'Name', ['name', 'campaign', 'campaign name', 'campaign title', 'appeal', 'appeal name', 'title']),
             new ImportField('code', 'Code', ['code', 'campaign code', 'appeal code', 'short code']),
             new ImportField('parent_legacy_id', 'Part of: the campaign\'s legacy ID', ['parent id', 'parent campaign id', 'parent legacy id']),
             new ImportField('parent', 'Part of: the campaign\'s name or code', ['parent', 'parent campaign', 'parent name', 'part of']),
@@ -285,7 +286,7 @@ final class ImportFieldCatalog
         return [
             new ImportField('legacy_id', 'Legacy ID', [
                 'id', 'legacy id', 'constituent id', 'constituent number', 'constituent no', 'donor id', 'donor number', 'donor no',
-                'account id', 'account number', 'account no', 'record id', 'contact id', 'customer id', 'member id', 'external id', 'old id',
+                'contact id', 'account id', 'account number', 'account no', 'record id', 'customer id', 'member id', 'external id', 'old id',
             ]),
             new ImportField('type', 'Individual or organization', ['type', 'constituent type', 'record type', 'donor type', 'account type', 'contact type']),
             new ImportField('prefix', 'Prefix', ['prefix', 'title', 'name prefix', 'honorific']),
@@ -301,7 +302,7 @@ final class ImportFieldCatalog
             new ImportField('household_key', 'Household ID', ['household id', 'household number', 'household no', 'household', 'family id', 'hh id']),
             new ImportField('email', 'Email', ['email', 'email address', 'primary email', 'home email', 'work email', 'email 1', 'email1']),
             new ImportField('phone', 'Phone', [
-                'phone', 'phone number', 'telephone', 'primary phone', 'home phone', 'mobile', 'mobile phone', 'cell', 'cell phone', 'work phone',
+                'phone', 'phone number', 'telephone', 'primary phone', 'main phone', 'home phone', 'mobile', 'mobile phone', 'cell', 'cell phone', 'work phone',
                 'phone 1', 'phone1',
             ]),
             new ImportField('other_emails', 'More email addresses (imported only when Email is blank)', [
@@ -311,13 +312,19 @@ final class ImportFieldCatalog
                 'phone 2', 'phone2', 'second phone', 'secondary phone', 'other phone', 'other phones', 'alternate phone', 'alt phone',
             ]),
             new ImportField('address_line1', 'Street address', [
-                'address', 'address 1', 'address line 1', 'street', 'street address', 'street 1', 'mailing address', 'home address', 'addr', 'addr 1',
+                'address', 'address 1', 'address line 1', 'street', 'street address', 'street 1', 'mailing address', 'mailing street', 'home address',
+                'addr', 'addr 1',
             ]),
             new ImportField('address_line2', 'Address line 2', ['address 2', 'address line 2', 'street 2', 'apt', 'apartment', 'suite', 'unit', 'addr 2']),
-            new ImportField('city', 'City', ['city', 'town', 'city town']),
-            new ImportField('region', 'State or province', ['state', 'province', 'state province', 'state or province', 'region', 'st']),
-            new ImportField('postal_code', 'Postal code', ['zip', 'zip code', 'postal code', 'postcode', 'postal', 'zip postal code', 'zip postal']),
-            new ImportField('country', 'Country', ['country', 'country code']),
+            new ImportField('city', 'City', ['city', 'town', 'city town', 'mailing city']),
+            new ImportField('region', 'State or province', [
+                'state', 'province', 'state province', 'state or province', 'state region', 'region', 'st', 'mailing state', 'mailing state province',
+            ]),
+            new ImportField('postal_code', 'Postal code', [
+                'zip', 'zip code', 'postal code', 'postcode', 'postal', 'zip postal code', 'zip postal', 'postal zip code', 'postal zip',
+                'mailing zip', 'mailing zip postal code', 'mailing postal code',
+            ]),
+            new ImportField('country', 'Country', ['country', 'country code', 'mailing country']),
             new ImportField('do_not_email', 'Do not email', ['do not email', 'no email', 'email opt out', 'opt out email', 'unsubscribed']),
             new ImportField('do_not_mail', 'Do not mail', ['do not mail', 'no mail', 'mail opt out', 'opt out mail']),
             new ImportField('do_not_call', 'Do not call', ['do not call', 'no call', 'do not phone', 'no phone', 'phone opt out']),
@@ -332,8 +339,8 @@ final class ImportFieldCatalog
     {
         return [
             new ImportField('constituent_legacy_id', 'Constituent\'s legacy ID', [
-                'constituent id', 'constituent number', 'constituent no', 'donor id', 'donor number', 'donor no', 'account id', 'account number',
-                'account no', 'contact id', 'customer id', 'member id', 'legacy id',
+                'constituent id', 'constituent number', 'constituent no', 'donor id', 'donor number', 'donor no', 'contact id', 'account id',
+                'account number', 'account no', 'customer id', 'member id', 'legacy id',
             ]),
             new ImportField('email', 'Constituent\'s email', ['email', 'email address', 'donor email', 'primary email']),
             new ImportField('first_name', 'First name', ['first name', 'first', 'fname', 'given name']),
@@ -347,7 +354,8 @@ final class ImportFieldCatalog
             ]),
             new ImportField('currency', 'Currency', ['currency', 'currency code', 'gift currency', 'transaction currency']),
             new ImportField('gift_date', 'Gift date', [
-                'date', 'gift date', 'donation date', 'date received', 'received date', 'received', 'transaction date', 'date of gift', 'payment date',
+                'date', 'gift date', 'donation date', 'contribution date', 'date received', 'received date', 'received', 'transaction date',
+                'date of gift', 'payment date', 'donated at', 'close date',
             ]),
             new ImportField('payment_method', 'Payment method', [
                 'payment method', 'method', 'payment type', 'pay method', 'tender', 'tender type', 'gift type', 'type', 'payment',
@@ -358,11 +366,13 @@ final class ImportFieldCatalog
             ]),
             new ImportField('fund', 'Fund', ['fund', 'fund name', 'fund code', 'gl code', 'gl', 'gl account', 'general ledger', 'designation']),
             new ImportField('fund_legacy_id', 'Fund\'s legacy ID', ['fund id', 'fund number', 'fund no', 'fund legacy id']),
-            new ImportField('campaign', 'Campaign', ['campaign', 'campaign name', 'campaign code', 'appeal', 'appeal name', 'appeal code']),
+            new ImportField('campaign', 'Campaign', [
+                'campaign', 'campaign name', 'campaign title', 'campaign code', 'appeal', 'appeal name', 'appeal code',
+            ]),
             new ImportField('campaign_legacy_id', 'Campaign\'s legacy ID', [
                 'campaign id', 'campaign number', 'campaign no', 'appeal id', 'appeal number', 'campaign legacy id',
             ]),
-            new ImportField('memo', 'Memo', ['memo', 'note', 'notes', 'comment', 'comments', 'gift note', 'gift notes']),
+            new ImportField('memo', 'Memo', ['memo', 'note', 'notes', 'comment', 'comments', 'gift note', 'gift notes', 'internal note']),
             new ImportField('asset_description', 'Description of a non-cash gift', [
                 'description', 'gift description', 'asset description', 'item', 'item description', 'in kind description',
             ]),
@@ -399,8 +409,8 @@ final class ImportFieldCatalog
                 'id', 'legacy id', 'note id', 'interaction id', 'activity id', 'contact report id', 'record id', 'external id', 'old id',
             ]),
             new ImportField('constituent_legacy_id', 'Constituent\'s legacy ID', [
-                'constituent id', 'constituent number', 'constituent no', 'donor id', 'donor number', 'donor no', 'account id', 'account number',
-                'account no', 'contact id', 'customer id', 'member id',
+                'constituent id', 'constituent number', 'constituent no', 'donor id', 'donor number', 'donor no', 'contact id', 'account id',
+                'account number', 'account no', 'customer id', 'member id',
             ]),
             new ImportField('email', 'Constituent\'s email', ['email', 'email address', 'donor email', 'primary email']),
             new ImportField('first_name', 'First name', ['first name', 'first', 'fname', 'given name']),
