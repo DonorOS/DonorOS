@@ -1,0 +1,25 @@
+{
+    "name": "donoros/extension-salesforce",
+    "description": "Salesforce with the Nonprofit Success Pack for DonorOS: reads funds, campaigns, contacts, organizations, donations, payments, and activities for a migration, and changes nothing in Salesforce.",
+    "type": "library",
+    "license": "MIT",
+    "version": "0.1.0",
+    "require": {
+        "php": "^8.4"
+    },
+    "autoload": {
+        "psr-4": {
+            "DonorOS\\Salesforce\\": "src/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "DonorOS\\Salesforce\\SalesforceServiceProvider"
+            ]
+        },
+        "donoros": {
+            "requires": "1.4"
+        }
+    }
+}
