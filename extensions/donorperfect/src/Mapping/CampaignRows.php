@@ -15,6 +15,10 @@ use App\Contracts\Imports\Data\SourcePage;
  * larger one. So a solicitation becomes a campaign within each campaign its
  * gifts name, and one of its own for gifts that name none. A gift goes to
  * its solicitation there, and counts toward its campaign as well.
+ *
+ * Where a campaign is chosen, only its name is shown, so each has a name
+ * of its own. A campaign keeps the name it has in DonorPerfect, and a
+ * solicitation whose name another would share says which it is.
  */
 final class CampaignRows
 {
@@ -58,6 +62,9 @@ final class CampaignRows
             }
         }
 
+        $campaignNames = array_map(fn (array $campaign): string => $campaign[1], $campaignsByCode);
+        $taken = array_fill_keys(array_map(Names::compared(...), $campaignNames), true);
+
         // The campaigns first, as a solicitation's row names the one it is part of.
         foreach ($campaignsByCode as [$record, $name]) {
             $rows[] = $this->row(self::id($record->text('code'), ''), $name, '', $record);
@@ -68,8 +75,11 @@ final class CampaignRows
             $used = $within[$code] ?? [''];
             sort($used, SORT_STRING);
 
+            $isTaken = isset($taken[Names::compared($name)]);
+
             foreach ($used as $campaign) {
-                $row = $this->row(self::id($campaign, $record->text('code')), $name, self::id($campaign, ''), $record);
+                $called = $this->solicitationName($name, $campaignNames[mb_strtoupper($campaign)] ?? '', $isTaken, count($used) > 1);
+                $row = $this->row(self::id($campaign, $record->text('code')), $called, self::id($campaign, ''), $record);
 
                 // A goal set once is not multiplied by the campaigns it was shared with.
                 $rows[] = count($used) > 1 ? [...$row, 'goal' => ''] : $row;
@@ -77,6 +87,23 @@ final class CampaignRows
         }
 
         return new SourcePage($rows, null, count($rows));
+    }
+
+    /**
+     * What a solicitation is called in one of the places it is used.
+     *
+     * @param  string  $campaign  The name of the campaign it is within there, or blank.
+     * @param  bool  $isTaken  Whether a campaign has the solicitation's name.
+     * @param  bool  $isElsewhere  Whether the solicitation is used in another place too.
+     */
+    private function solicitationName(string $name, string $campaign, bool $isTaken, bool $isElsewhere): string
+    {
+        return match (true) {
+            $campaign === '' => $isTaken ? Names::apart($name, 'solicitation, no campaign') : $name,
+            ! $isTaken && ! $isElsewhere => $name,
+            Names::compared($campaign) === Names::compared($name) => Names::apart($name, 'solicitation'),
+            default => Names::apart($name, $campaign),
+        };
     }
 
     /**

@@ -99,6 +99,16 @@ function donorPerfectGift(FakeDonorPerfect $fake, array $values): array
     return donorPerfectRows(ImportType::Gifts)[0] ?? [];
 }
 
+/**
+ * One code of an organization's lists, with every column DonorPerfect keeps.
+ *
+ * @return array<string, string>
+ */
+function donorPerfectCode(string $field, string $code, string $description): array
+{
+    return ['field_name' => $field, 'code' => $code, 'description' => $description, 'inactive' => 'N', 'goal' => '', 'start_date' => '', 'end_date' => ''];
+}
+
 beforeEach(function () {
     $this->donorperfect = DonorPerfectRecords::install();
 });
@@ -128,9 +138,9 @@ describe('what each kind becomes', function () {
             // No gift names this one.
             ['legacy_id' => 'S-LUNCH', 'name' => 'Fall Luncheon', 'active' => 'no'],
             ['legacy_id' => 'C-ANNUAL/S-SPRING', 'name' => 'Spring Appeal', 'parent_legacy_id' => 'C-ANNUAL', 'goal' => '10000.00', 'active' => 'yes'],
-            // Used with a campaign and without one: its goal is given to neither.
+            // Used with a campaign and without one: each has a name of its own, and its goal is given to neither.
             ['legacy_id' => 'S-WEB', 'name' => 'Website', 'active' => 'yes'],
-            ['legacy_id' => 'C-ANNUAL/S-WEB', 'name' => 'Website', 'parent_legacy_id' => 'C-ANNUAL', 'active' => 'yes'],
+            ['legacy_id' => 'C-ANNUAL/S-WEB', 'name' => 'Website (Annual Fund)', 'parent_legacy_id' => 'C-ANNUAL', 'active' => 'yes'],
         ]);
     });
 
@@ -140,9 +150,33 @@ describe('what each kind becomes', function () {
         $campaigns = array_column(donorPerfectRows(ImportType::Campaigns), 'name', 'legacy_id');
         $named = array_filter(array_column(donorPerfectRows(ImportType::Gifts), 'campaign_legacy_id'));
 
-        expect($campaigns)->toBe(['C-ANNUAL' => 'ANNUAL', 'C-ANNUAL/S-SPRING' => 'SPRING', 'S-WEB' => 'WEB', 'C-ANNUAL/S-WEB' => 'WEB'])
+        expect($campaigns)->toBe(['C-ANNUAL' => 'ANNUAL', 'C-ANNUAL/S-SPRING' => 'SPRING', 'S-WEB' => 'WEB', 'C-ANNUAL/S-WEB' => 'WEB (ANNUAL)'])
             ->and(array_diff($named, array_keys($campaigns)))->toBe([]);
     });
+
+    it('gives each campaign a name of its own', function (string $solicitation, array $gifts, array $names) {
+        $this->donorperfect->replace('dpcodes', [
+            donorPerfectCode('CAMPAIGN', 'ANNUAL', 'Annual Fund'),
+            donorPerfectCode('CAMPAIGN', 'SPRING', 'Spring Appeal'),
+            donorPerfectCode('SOLICIT_CODE', 'SP', $solicitation),
+        ]);
+        $gift = $this->donorperfect->records('dpgift')[0];
+        $this->donorperfect->replace('dpgift', array_map(fn (string $campaign, int $at): array => [...$gift, 'gift_id' => (string) (2001 + $at), 'campaign' => $campaign, 'solicit_code' => 'SP'], $gifts, array_keys($gifts)));
+
+        $campaigns = array_column(donorPerfectRows(ImportType::Campaigns), 'name', 'legacy_id');
+
+        expect($campaigns)->toBe(['C-ANNUAL' => 'Annual Fund', 'C-SPRING' => 'Spring Appeal', ...$names]);
+    })->with([
+        'used in one campaign' => ['Mailing', ['ANNUAL'], ['C-ANNUAL/S-SP' => 'Mailing']],
+        'used in two campaigns' => ['Mailing', ['ANNUAL', 'SPRING'], ['C-ANNUAL/S-SP' => 'Mailing (Annual Fund)', 'C-SPRING/S-SP' => 'Mailing (Spring Appeal)']],
+        'used in a campaign and alone' => ['Mailing', ['ANNUAL', ''], ['S-SP' => 'Mailing', 'C-ANNUAL/S-SP' => 'Mailing (Annual Fund)']],
+        'used in the campaign it is named as' => ['Spring appeal', ['SPRING'], ['C-SPRING/S-SP' => 'Spring appeal (solicitation)']],
+        'named as a campaign it is not used in' => ['Spring Appeal', ['ANNUAL'], ['C-ANNUAL/S-SP' => 'Spring Appeal (Annual Fund)']],
+        'named as a campaign, and used everywhere' => ['Spring Appeal', ['ANNUAL', 'SPRING', ''], [
+            'S-SP' => 'Spring Appeal (solicitation, no campaign)', 'C-ANNUAL/S-SP' => 'Spring Appeal (Annual Fund)', 'C-SPRING/S-SP' => 'Spring Appeal (solicitation)',
+        ]],
+        'as long as a name can be' => [str_repeat('a', 255), ['ANNUAL', ''], ['S-SP' => str_repeat('a', 255), 'C-ANNUAL/S-SP' => str_repeat('a', 241).' (Annual Fund)']],
+    ]);
 
     it('reads a couple in one record as two people, and keeps each wish, address, and way to reach a donor', function () {
         expect(donorPerfectRows(ImportType::Constituents))->toBe([
@@ -524,7 +558,7 @@ describe('reading exported files', function () {
                 ['legacy_id' => 'GEN', 'name' => 'General Operating', 'code' => 'GEN', 'gl_code' => 'GEN'],
             ])
             ->and(array_column(donorPerfectRows(ImportType::Campaigns), 'name', 'legacy_id'))->toBe([
-                'C-ANNUAL' => 'Annual Fund', 'C-ANNUAL/S-SPRING' => 'Spring Appeal', 'S-WEB' => 'Website', 'C-ANNUAL/S-WEB' => 'Website',
+                'C-ANNUAL' => 'Annual Fund', 'C-ANNUAL/S-SPRING' => 'Spring Appeal', 'S-WEB' => 'Website', 'C-ANNUAL/S-WEB' => 'Website (Annual Fund)',
             ]);
     });
 

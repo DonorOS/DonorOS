@@ -95,6 +95,7 @@ Each record keeps its DonorPerfect ID, so a later migration finds it again. A ca
 
 - **Codes of one description** each keep their code in their name, so that they can be told apart.
 - **Solicitations.** DonorPerfect does not say that a solicitation belongs to a campaign: each gift names both, or either. A gift in DonorOS names one campaign, which may be part of a larger one. So Spring Appeal, used with Annual Fund, becomes Spring Appeal within Annual Fund. A solicitation used with several campaigns becomes one in each, and its goal is then left out, as it was set once for all of them.
+- **A name for each.** Where you choose a campaign for a gift, DonorOS shows its name and not what it is part of. So a campaign keeps its name, and a solicitation whose name another would share says which it is: Spring Appeal (Annual Fund) within Annual Fund, Spring Appeal (solicitation) within a campaign that is also named Spring Appeal, and Spring Appeal (solicitation, no campaign) for gifts that name no campaign when a campaign has that name. Rename any of them in DonorOS after the import: a later migration finds a campaign by its ID and leaves its name as it is.
 - **`SEE_SPLIT`** is what DonorPerfect writes on a split gift in place of a code. It is not a fund or a campaign, and a gift that names it is taken to name none.
 - **Sub-solicitations** are not brought over.
 

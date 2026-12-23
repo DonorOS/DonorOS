@@ -98,7 +98,7 @@ it('records each gift to the cent, with its funds, campaigns, and soft credits',
         ['2001', '1001', 100_000, 'check', ['Food Pantry (FOOD) 100000 (Annual Fund, Spring Appeal)'], ['1004 40000']],
         ['2002', '1002', 25_000, 'check', ['Food Pantry (FOOD) 15010 (Annual Fund)', 'General Operating 9990 (Annual Fund)'], ['1003 25000']],
         ['2007', '1001', 10_000, 'card', ['General Operating 10000 (Website)'], []],
-        ['2008', '1004', 5_000, 'other', ['General Operating 5000 (Annual Fund, Website)'], []],
+        ['2008', '1004', 5_000, 'other', ['General Operating 5000 (Annual Fund, Website (Annual Fund))'], []],
         ['2012', '1002', 125_000, 'in_kind', ['Food Pantry (FOOD) 125000'], []],
         ['2013', '1003', 7_550, 'cash', ['General Fund 7550'], []],
     ])
