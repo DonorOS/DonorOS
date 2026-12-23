@@ -57,7 +57,7 @@ use Laravel\Mcp\Server\Transport\StdioTransport;
 #[Instructions(DonorOsServer::INSTRUCTIONS)]
 final class DonorOsServer extends Server
 {
-    public const string VERSION = '1.4.0';
+    public const string VERSION = '1.4.1';
 
     /**
      * What every client reads first. The opening paragraph stands on its

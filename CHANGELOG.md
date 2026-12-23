@@ -2,6 +2,13 @@
 
 All notable changes to DonorOS are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and DonorOS follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.1] - 2026-12-23
+
+### Fixed
+
+- The official migration source that also reads exported files gave several campaigns one name, when an appeal was used in more than one campaign or was named as a campaign is. A campaign is chosen for a gift by its name, so each now has a name of its own. Their IDs are as they were: a later migration finds the campaigns already imported, and leaves their names as they are.
+- The same source took a donor marked for no mail as one with a bad address by the reason's standard code, whatever the organization had described that code to mean. The description now decides, and the code only where there is none, so that a donor who asked for no mail is not sent any.
+
 ## [1.4.0] - 2026-12-23
 
 ### Added
@@ -229,6 +236,7 @@ The first stable release.
 - Nothing leaves a demo: email is held back, Outbound Webhooks records each delivery as simulated, and the giving pages use a demo gateway that takes no payment.
 - `php artisan donoros:demo-reset`, which erases a demo's database and seeds it again, runs every six hours, and refuses to run anywhere else.
 
+[1.4.1]: https://github.com/DonorOS/DonorOS/releases/tag/v1.4.1
 [1.4.0]: https://github.com/DonorOS/DonorOS/releases/tag/v1.4.0
 [1.3.0]: https://github.com/DonorOS/DonorOS/releases/tag/v1.3.0
 [1.2.0]: https://github.com/DonorOS/DonorOS/releases/tag/v1.2.0
