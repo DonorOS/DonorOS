@@ -2,7 +2,7 @@
 
 All notable changes to DonorOS are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and DonorOS follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.5.0] - 2026-12-25
 
 ### Changed
 
@@ -14,7 +14,7 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 
 ### Fixed
 
-- On a phone, batch entry and Settings no longer scroll sideways, and the Quick Gift button keeps to one line.
+- On a phone, batch entry and Settings no longer scroll sideways, the Quick Gift button keeps to one line, and the user menu is no longer squeezed at the edge of the top bar.
 - The row for keying a gift into a batch fits its card at every width. In a window narrower than about 1,400 pixels, its last fields were cut off.
 
 ## [1.4.1] - 2026-12-23
@@ -251,6 +251,7 @@ The first stable release.
 - Nothing leaves a demo: email is held back, Outbound Webhooks records each delivery as simulated, and the giving pages use a demo gateway that takes no payment.
 - `php artisan donoros:demo-reset`, which erases a demo's database and seeds it again, runs every six hours, and refuses to run anywhere else.
 
+[1.5.0]: https://github.com/DonorOS/DonorOS/releases/tag/v1.5.0
 [1.4.1]: https://github.com/DonorOS/DonorOS/releases/tag/v1.4.1
 [1.4.0]: https://github.com/DonorOS/DonorOS/releases/tag/v1.4.0
 [1.3.0]: https://github.com/DonorOS/DonorOS/releases/tag/v1.3.0
