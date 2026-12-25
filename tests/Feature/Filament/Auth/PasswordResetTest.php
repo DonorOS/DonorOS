@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 use App\Actions\Users\ResetPasswordAction;
 use App\Exceptions\InvariantViolationException;
+use App\Filament\Auth\Login;
 use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
 use App\Models\User;
 use App\Notifications\PasswordResetNotification;
-use Filament\Auth\Pages\Login;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;

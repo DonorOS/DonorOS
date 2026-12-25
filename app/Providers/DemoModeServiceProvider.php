@@ -6,6 +6,7 @@ namespace App\Providers;
 
 use App\Contracts\Extensions\PublicDemo;
 use App\Contracts\Payments\PaymentGateway;
+use App\Filament\Auth\Login;
 use App\Livewire\DemoSignIn;
 use App\Services\Demo\DemoActivityLog;
 use App\Services\Demo\DemoMode;
@@ -13,7 +14,7 @@ use App\Services\Payments\DemoPaymentGateway;
 use App\Services\Payments\PaymentGatewayManager;
 use Filament\Support\Facades\FilamentView;
 use Filament\View\PanelsRenderHook;
-use Illuminate\Auth\Events\Login;
+use Illuminate\Auth\Events\Login as SignedIn;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\View\View;
 use Illuminate\Foundation\Http\Events\RequestHandled;
@@ -76,9 +77,15 @@ final class DemoModeServiceProvider extends ServiceProvider
             fn (): string => Blade::render('@livewire(\''.DemoSignIn::class.'\')'),
         );
 
+        FilamentView::registerRenderHook(
+            PanelsRenderHook::SIMPLE_LAYOUT_END,
+            fn (): View => view('filament.app.demo.about'),
+            scopes: Login::class,
+        );
+
         // For the demo's operator: sign-ins, page views, and actions, with
         // nothing of who the visitor is or what they typed.
-        Event::listen(Login::class, [DemoActivityLog::class, 'signedIn']);
+        Event::listen(SignedIn::class, [DemoActivityLog::class, 'signedIn']);
         Event::listen(RequestHandled::class, [DemoActivityLog::class, 'requestHandled']);
     }
 

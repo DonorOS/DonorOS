@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use App\Enums\Ability;
 use App\Enums\DemoAccount;
 use App\Enums\UserRole;
+use App\Filament\Auth\Login;
 use App\Livewire\DemoSignIn;
 use App\Models\User;
 use Livewire\Livewire;
@@ -33,14 +35,55 @@ it('offers the four roles on the sign-in page, each with a line on what it can d
         ->assertOk()
         ->assertSeeInOrder([
             'Choose a role to explore',
-            'This is a public demo on sample data. No password is needed.',
-            'Admin', 'Everything: settings, team, imports, extensions, and all the work below.',
-            'Development staff', 'People and households, gifts, receipts, campaigns, funds, and reports.',
-            'Finance or bookkeeper', 'Key a batch of checks, post it, and issue receipts.',
-            'Viewer', 'Read-only: the Home page, campaigns, funds, and reports.',
-            'Or sign in below with an account you were invited to.',
+            'This is a working copy of DonorOS with the records of a made-up nonprofit.', 'There is no password.',
+            'Admin', 'Sees and changes everything, including settings, the team, imports, and extensions.',
+            'Development staff', 'Keeps people and households, gifts, receipts, campaigns, and funds. Does not see settings.',
+            'Finance or bookkeeper', 'Keys a batch of checks, posts it, and issues receipts. Reads people, campaigns, and funds without changing them.',
+            'Viewer', 'Reads Home, campaigns, funds, and reports, and changes nothing. Made for a board member.',
+            'The sample data is put back every 6 hours, nothing is emailed, and no card is charged.',
+            'Sign in with an email address',
             'Email address', 'Password',
-        ]);
+            'Back to donoros.org',
+        ])
+        ->assertDontSeeHtml('autofocus');
+});
+
+it('says of each role only what the role allows', function (DemoAccount $account, array $can, array $cannot) {
+    foreach ($can as $ability) {
+        expect($account->role()->allows($ability))->toBeTrue();
+    }
+
+    foreach ($cannot as $ability) {
+        expect($account->role()->allows($ability))->toBeFalse();
+    }
+})->with([
+    'admin' => [DemoAccount::Admin, Ability::cases(), []],
+    'development' => [
+        DemoAccount::Development,
+        [Ability::ManageConstituents, Ability::ManageGifts, Ability::ManageCampaignsAndFunds, Ability::ViewReports],
+        [Ability::ManageSettings],
+    ],
+    'finance' => [
+        DemoAccount::Finance,
+        [Ability::ManageGifts, Ability::ViewConstituents, Ability::ViewCampaignsAndFunds],
+        [Ability::ManageConstituents, Ability::ManageCampaignsAndFunds],
+    ],
+    'viewer' => [
+        DemoAccount::Viewer,
+        [Ability::ViewCampaignsAndFunds, Ability::ViewReports],
+        [Ability::ViewConstituents, Ability::ManageGifts, Ability::ManageCampaignsAndFunds],
+    ],
+]);
+
+it('still signs in someone with an email address and a password', function () {
+    $user = User::factory()->finance()->create(['password' => 'correct horse battery']);
+
+    Livewire::test(Login::class)
+        ->fillForm(['email' => $user->email, 'password' => 'correct horse battery'])
+        ->call('authenticate')
+        ->assertHasNoFormErrors();
+
+    $this->assertAuthenticatedAs($user);
 });
 
 it('signs a visitor in as the account they chose', function (DemoAccount $account, UserRole $role) {

@@ -9,6 +9,7 @@ use App\Contracts\Extensions\ContributesToHome;
 use App\Contracts\Extensions\Data\ProfileSection;
 use App\Contracts\Extensions\DonorOSExtension;
 use App\Enums\Ability;
+use App\Filament\Auth\Login;
 use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
 use App\Filament\Avatars\InitialsAvatarProvider;
@@ -173,7 +174,7 @@ final class AppPanelProvider extends PanelProvider
             ->default()
             ->id('app')
             ->path('')
-            ->login()
+            ->login(Login::class)
             ->passwordReset(RequestPasswordReset::class, ResetPassword::class)
             ->brandName('DonorOS')
             ->brandLogo(fn (): string => asset('brand/donoros-logo.svg'))

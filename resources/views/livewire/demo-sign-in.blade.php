@@ -2,33 +2,30 @@
     The demo accounts, on the sign-in page of a public demo. Choosing one
     signs the visitor in as it.
 --}}
-<section class="flex flex-col gap-3" aria-labelledby="demo-sign-in-heading" data-demo-sign-in>
-    <div class="flex flex-col gap-1">
-        <h2 id="demo-sign-in-heading" class="text-ink text-sm font-medium">Choose a role to explore</h2>
-        <p class="text-ink-muted text-sm">This is a public demo on sample data. No password is needed.</p>
-    </div>
-
-    <ul class="flex flex-col gap-2">
+<section class="flex flex-col gap-4" aria-label="Demo accounts" data-demo-sign-in>
+    <ul class="border-hairline divide-hairline flex flex-col divide-y border-y">
         @foreach ($accounts as $account)
             <li>
                 <button
                     type="button"
                     wire:click="signIn('{{ $account->value }}')"
                     wire:loading.attr="disabled"
-                    class="ring-hairline bg-canvas hover:bg-rail focus-visible:ring-primary-600 flex w-full items-center gap-3 rounded-lg px-3.5 py-2.5 text-start ring-1 transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:opacity-60 dark:bg-white/5 dark:hover:bg-white/10"
+                    class="group hover:bg-canvas focus-visible:outline-primary-600 dark:focus-visible:outline-primary-400 -mx-3 flex w-[calc(100%+1.5rem)] cursor-pointer flex-col gap-x-6 gap-y-2 rounded-md px-3 py-4 text-start transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 disabled:cursor-wait disabled:opacity-60 sm:flex-row sm:items-center dark:hover:bg-white/5"
                     data-demo-account="{{ $account->value }}"
                 >
-                    <span class="flex min-w-0 flex-1 flex-col">
-                        <span class="text-ink text-sm font-medium">{{ $account->label() }}</span>
-                        <span class="text-ink-muted text-xs">{{ $account->description() }}</span>
+                    <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span class="text-ink text-base font-semibold">{{ $account->label() }}</span>
+                        <span class="text-ink-soft text-sm">{{ $account->description() }}</span>
                     </span>
-                    <x-filament::icon :icon="\Filament\Support\Icons\Heroicon::OutlinedArrowRight" class="text-ink-muted size-4 shrink-0" />
+                    <span class="ring-field text-primary-600 dark:text-primary-300 group-hover:bg-primary-600 group-hover:ring-primary-600 bg-panel inline-flex shrink-0 items-center self-start rounded-lg px-3.5 py-2 text-sm font-medium ring-1 transition-colors group-hover:text-white sm:self-center">
+                        Sign in
+                    </span>
                 </button>
             </li>
         @endforeach
     </ul>
 
-    <p class="text-ink-muted border-hairline border-t pt-3 text-xs">
-        Or sign in below with an account you were invited to.
+    <p class="text-ink-muted text-sm">
+        Change anything you like. The sample data is put back every {{ $resetHours }} hours, nothing is emailed, and no card is charged.
     </p>
 </section>

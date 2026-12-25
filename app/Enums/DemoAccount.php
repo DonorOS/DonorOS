@@ -60,15 +60,15 @@ enum DemoAccount: string
     }
 
     /**
-     * What a visitor can try with the account, in a line.
+     * What the account can see and do, and what it cannot.
      */
     public function description(): string
     {
         return match ($this) {
-            self::Admin => 'Everything: settings, team, imports, extensions, and all the work below.',
-            self::Development => 'People and households, gifts, receipts, campaigns, funds, and reports.',
-            self::Finance => 'Key a batch of checks, post it, and issue receipts.',
-            self::Viewer => 'Read-only: the Home page, campaigns, funds, and reports.',
+            self::Admin => 'Sees and changes everything, including settings, the team, imports, and extensions.',
+            self::Development => 'Keeps people and households, gifts, receipts, campaigns, and funds. Does not see settings.',
+            self::Finance => 'Keys a batch of checks, posts it, and issues receipts. Reads people, campaigns, and funds without changing them.',
+            self::Viewer => 'Reads Home, campaigns, funds, and reports, and changes nothing. Made for a board member.',
         };
     }
 }

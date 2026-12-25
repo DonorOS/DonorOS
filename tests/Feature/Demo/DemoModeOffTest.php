@@ -39,7 +39,11 @@ it('offers no account to sign in as on the sign-in page', function () {
         ->assertOk()
         ->assertDontSee('Choose a role to explore')
         ->assertDontSee('public demo')
-        ->assertDontSeeHtml('data-demo-sign-in');
+        ->assertDontSeeHtml('data-demo-sign-in')
+        ->assertDontSeeHtml('data-demo-about')
+        ->assertSeeInOrder(['Sign in', 'Email address', 'Password'])
+        ->assertDontSee('Sign in with an email address')
+        ->assertSeeHtml('autofocus');
 });
 
 it('signs no one in without a password, even when asked directly', function () {

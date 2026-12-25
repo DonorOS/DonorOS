@@ -68,6 +68,9 @@ final class DemoSignIn extends Component
 
     public function render(): View
     {
-        return view('livewire.demo-sign-in', ['accounts' => DemoAccount::cases()]);
+        return view('livewire.demo-sign-in', [
+            'accounts' => DemoAccount::cases(),
+            'resetHours' => DemoMode::RESET_EVERY_HOURS,
+        ]);
     }
 }

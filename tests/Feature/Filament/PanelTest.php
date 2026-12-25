@@ -5,12 +5,12 @@ declare(strict_types=1);
 use App\Enums\ConstituentType;
 use App\Enums\DemoAccount;
 use App\Enums\GiftEntryType;
+use App\Filament\Auth\Login;
 use App\Livewire\QuickGift;
 use App\Models\Constituent;
 use App\Models\Gift;
 use App\Models\Household;
 use App\Models\User;
-use Filament\Auth\Pages\Login;
 use Livewire\Livewire;
 
 it('redirects guests to the sign-in page', function () {
