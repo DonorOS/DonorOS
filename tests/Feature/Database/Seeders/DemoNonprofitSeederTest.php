@@ -82,11 +82,11 @@ it('seeds one example of everything Data Health finds, and donors for every cue'
             'dormant' => 2,
         ])
         ->and($pairs(DuplicateConfidence::Likely))->toBe([
-            ['Clara Stavros', 'Clara Stavros', ['Same name and email address']],
+            ['Diane Schmidt', 'Diane Schmidt', ['Same name and email address']],
             ['Josephine Arkwright', 'Josephine Arkwright', ['Same name and street address']],
         ])
         ->and($pairs(DuplicateConfidence::Possible))->toBe([
-            ['Sofia Achebe', 'Simone Achebe', ['Similar name and the same postal code']],
+            ['Maria Brooks', 'Michelle Brooks', ['Similar name and the same postal code']],
         ])
         ->and(array_column(app(StewardshipCuesService::class)->cues(), 'count', 'key'))->toBe([
             'first-time-donors' => 2,
@@ -184,7 +184,7 @@ it('seeds giving pages the public can open, and gifts made on them', function ()
         ->toBe(['General Fund', 'Scholarship Fund', 'Youth Programs'])
         ->and(Gift::query()->posted()->whereNotNull('giving_page_id')->count())->toBe(6);
 
-    $this->get('/give')->assertOk()->assertSee('Give to Cedar Hollow Community Center');
+    $this->get('/give')->assertOk()->assertSee('Give to Mill Street Community Center');
 });
 
 it('seeds an import that finished, and a file of gifts that is ready to be matched and checked', function () {

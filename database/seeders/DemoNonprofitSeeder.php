@@ -123,7 +123,7 @@ class DemoNonprofitSeeder extends Seeder
 
     private const int SEED = 20_260_101;
 
-    private const string ORGANIZATION = 'Cedar Hollow Community Center';
+    private const string ORGANIZATION = 'Mill Street Community Center';
 
     /**
      * What the organization means to raise in a year.
@@ -131,32 +131,32 @@ class DemoNonprofitSeeder extends Seeder
     private const int ANNUAL_GOAL_CENTS = 300_000_00;
 
     private const array FIRST_NAMES = [
-        'Elena', 'David', 'Samuel', 'Priya', 'Marcus', 'Hannah', 'Luis', 'Grace', 'Omar', 'Julia',
-        'Ethan', 'Naomi', 'Victor', 'Leah', 'Andre', 'Mei', 'Jonah', 'Sofia', 'Caleb', 'Amara',
-        'Thomas', 'Ingrid', 'Rafael', 'Clara', 'Isaac', 'Yuki', 'Daniel', 'Renee', 'Kwame', 'Abigail',
-        'Peter', 'Lucia', 'Henry', 'Fatima', 'Owen', 'Beatrice', 'Mateo', 'Ruth', 'Felix', 'Dalia',
-        'George', 'Anika', 'Walter', 'Simone', 'Hugo', 'Miriam', 'Arthur', 'Teresa', 'Nolan', 'Esther',
-        'Julian', 'Carmen', 'Louis', 'Nadia', 'Silas', 'Helen', 'Emil', 'Rosa', 'Theo', 'Vera',
+        'Karen', 'David', 'Samuel', 'Nancy', 'Mark', 'Hannah', 'Luis', 'Susan', 'Paul', 'Julie',
+        'Brian', 'Linda', 'Victor', 'Laura', 'Kevin', 'Amy', 'Scott', 'Maria', 'Eric', 'Angela',
+        'Thomas', 'Carol', 'Carlos', 'Diane', 'Jason', 'Emily', 'Daniel', 'Denise', 'Greg', 'Deborah',
+        'Peter', 'Cindy', 'Henry', 'Janet', 'Tim', 'Patricia', 'Miguel', 'Ruth', 'Frank', 'Sandra',
+        'George', 'Anita', 'Walter', 'Michelle', 'Doug', 'Barbara', 'Kenneth', 'Teresa', 'Keith', 'Joyce',
+        'Steven', 'Carmen', 'Ronald', 'Lisa', 'Craig', 'Helen', 'Jeff', 'Rosa', 'Andrew', 'Wendy',
     ];
 
     private const array LAST_NAMES = [
-        'Morales', 'Okafor', 'Chen', 'Whitfield', 'Nakamura', 'Alvarez', 'Lindqvist', 'Haddad', 'Brennan', 'Castillo',
-        'Novak', 'Adeyemi', 'Fitzgerald', 'Petrov', 'Sandoval', 'Ibrahim', 'Marchetti', 'Holloway', 'Banerjee', 'Kowalski',
-        'Thibault', 'Mwangi', 'Ashford', 'Delgado', 'Rosen', 'Vance', 'Oyelaran', 'Stavros', 'Kimura', 'Hargrove',
-        'Benitez', 'Lund', 'Achebe', 'Prescott', 'Varga', 'Quintero', 'Sato', 'Ellery', 'Dubois', 'Farouk',
-        'Abernathy', 'Cortez', 'Ng', 'Halvorsen', 'Reyes', 'Pemberton', 'Kaplan', 'Osei', 'Winslow', 'Mirza',
-        'Calloway', 'Ferreira', 'Tran', 'Blackwood', 'Suzuki', 'Greer', 'Montoya', 'Voss', 'Eze', 'Larkin',
+        'Martinez', 'Johnson', 'Nguyen', 'Miller', 'Olson', 'Garcia', 'Peterson', 'Baker', 'Murphy', 'Lopez',
+        'Hansen', 'Walker', 'Sullivan', 'Wagner', 'Sanchez', 'Patel', 'Russo', 'Howard', 'Kim', 'Novak',
+        'Fisher', 'Carter', 'Bennett', 'Delgado', 'Rosen', 'Hughes', 'Jackson', 'Schmidt', 'Tanaka', 'Harris',
+        'Ramirez', 'Larson', 'Brooks', 'Price', 'Meyer', 'Torres', 'Wong', 'Foster', 'Cooper', 'Ahmed',
+        'Anderson', 'Cruz', 'Lee', 'Jensen', 'Reyes', 'Parker', 'Kaplan', 'Thompson', 'Watson', 'Shah',
+        'Collins', 'Silva', 'Tran', 'Turner', 'Davis', 'Gray', 'Mendoza', 'Weber', 'Robinson', 'Kelly',
     ];
 
     private const array NICKNAMES = [
-        'Samuel' => 'Sam', 'Thomas' => 'Tom', 'Daniel' => 'Dan', 'Abigail' => 'Abby', 'Beatrice' => 'Bea',
-        'Walter' => 'Walt', 'Arthur' => 'Art', 'Teresa' => 'Tess', 'Julian' => 'Jules', 'Louis' => 'Lou',
+        'Samuel' => 'Sam', 'Thomas' => 'Tom', 'Daniel' => 'Dan', 'Deborah' => 'Deb', 'Patricia' => 'Pat',
+        'Walter' => 'Walt', 'Kenneth' => 'Ken', 'Teresa' => 'Terri', 'Steven' => 'Steve', 'Ronald' => 'Ron',
     ];
 
     private const array BUSINESSES = [
-        'Northfield Manufacturing', 'Summit Path Credit Union', 'Harbor Street Bakery', 'Cedar Ridge Dental',
-        'Alder & Finch Architects', 'Tidewater Printing', 'Riverbend Hardware', 'Mill Creek Veterinary Clinic',
-        'Larkspur Books', 'Greenline Landscaping',
+        'Northfield Manufacturing', 'Summit Path Credit Union', 'Main Street Bakery', 'Oak Street Dental',
+        'Reed & Carlson Architects', 'Springfield Printing', 'Riverbend Hardware', 'Mill Creek Veterinary Clinic',
+        'Second Street Books', 'Carlson Landscaping',
     ];
 
     private const array FOUNDATIONS = [
@@ -346,11 +346,11 @@ class DemoNonprofitSeeder extends Seeder
             ein: '12-3456789',
             addressLine1: '200 Mill Street',
             addressLine2: 'Suite 3',
-            city: 'Riverbend',
-            region: 'OH',
-            postalCode: '45202',
+            city: 'Springfield',
+            region: 'OR',
+            postalCode: '97477',
             contactEmail: 'giving@example.org',
-            contactPhone: '(513) 555-0100',
+            contactPhone: '(541) 555-0100',
             signerName: 'Jordan Ellis',
             signerTitle: 'Executive Director',
             closing: 'Your support keeps our programs open to every family in the valley. Thank you.',

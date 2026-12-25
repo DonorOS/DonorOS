@@ -159,7 +159,7 @@ it('renders the workspace against the demo data', function () {
     $this->get('/reports/recurring-attention')->assertOk()->assertSee('Showing 1 to 4 of 4 results');
     $this->get('/reports/unacknowledged-gifts')->assertOk()->assertSee('of 72 results');
     $this->get('/reports/open-pledges')->assertOk()->assertSee('Showing 1 to 4 of 4 results');
-    $this->get('/settings')->assertOk()->assertSee('Cedar Hollow Community Center');
+    $this->get('/settings')->assertOk()->assertSee('Mill Street Community Center');
     $this->get("/people/{$member->id}")->assertOk()->assertSee($member->display_name)->assertSee('aria-label="View as"', false);
     $this->get("/people/{$member->id}?scope=household")->assertOk()->assertSee($household->name)->assertSee('Household lifetime giving');
     $this->get("/people/{$organization->id}")->assertOk()->assertSee($organization->display_name)->assertDontSee('aria-label="View as"', false);
