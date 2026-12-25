@@ -89,7 +89,7 @@ final class GivingPageService
     public function embedSnippet(GivingPage $page): string
     {
         return sprintf(
-            '<a href="%s" style="display:inline-block;padding:12px 22px;border-radius:4px;background:#1b4d3e;color:#ffffff;font-family:system-ui,sans-serif;font-weight:600;text-decoration:none;">Give now</a>',
+            '<a href="%s" style="display:inline-block;padding:12px 22px;border-radius:10px;background:#1b4d3e;color:#ffffff;font-family:system-ui,sans-serif;font-weight:600;text-decoration:none;">Give now</a>',
             e($this->url($page)),
         );
     }

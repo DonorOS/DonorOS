@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ $isStatement ? 'Your giving statement' : 'Your gift receipt' }}</title>
 </head>
-<body style="margin: 0; padding: 0; background: #faf9f7; color: #1c1b18; font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; font-size: 16px; line-height: 1.55;">
+<body style="margin: 0; padding: 0; background: #f6f7f5; color: #111111; font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; font-size: 16px; line-height: 1.55;">
     <div style="max-width: 560px; margin: 0 auto; padding: 32px 24px;">
-        <div style="background: #ffffff; border: 1px solid #e4e1da; border-radius: 6px; padding: 32px;">
+        <div style="background: #ffffff; border: 1px solid #e3e7e4; border-radius: 16px; padding: 32px;">
             <p style="margin: 0 0 4px; font-size: 20px; font-weight: 600;">{{ data_get($snapshot, 'organization.name') }}</p>
-            <p style="margin: 0 0 24px; color: #67625a; font-size: 13px;">{{ $isStatement ? "{$year} giving statement" : 'Tax receipt' }} No. {{ $number }}</p>
+            <p style="margin: 0 0 24px; color: #5c6661; font-size: 13px;">{{ $isStatement ? "{$year} giving statement" : 'Tax receipt' }} No. {{ $number }}</p>
 
             <p style="margin: 0 0 16px;">Dear {{ data_get($snapshot, 'recipient.name') }},</p>
 
@@ -26,12 +26,12 @@
             @if (filled(data_get($snapshot, 'signer.name')))
                 <p style="margin: 24px 0 0;">
                     <strong>{{ data_get($snapshot, 'signer.name') }}</strong><br>
-                    <span style="color: #67625a;">{{ collect([data_get($snapshot, 'signer.title'), data_get($snapshot, 'organization.name')])->filter()->join(', ') }}</span>
+                    <span style="color: #5c6661;">{{ collect([data_get($snapshot, 'signer.title'), data_get($snapshot, 'organization.name')])->filter()->join(', ') }}</span>
                 </p>
             @endif
         </div>
 
-        <p style="margin: 16px 8px 0; color: #67625a; font-size: 12px;">
+        <p style="margin: 16px 8px 0; color: #5c6661; font-size: 12px;">
             {{ collect([
                 data_get($snapshot, 'organization.legal_name'),
                 filled(data_get($snapshot, 'organization.ein')) ? 'EIN '.data_get($snapshot, 'organization.ein') : null,

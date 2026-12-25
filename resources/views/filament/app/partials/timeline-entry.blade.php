@@ -9,9 +9,8 @@
 @if ($entry->type === TimelineEntryType::Gift)
     @php($gift = $entry->gift)
     <span @class([
-        'flex size-5 shrink-0 items-center justify-center',
-        'text-success-600 dark:text-success-400' => ! $gift->isReversal(),
-        'text-warning-600 dark:text-warning-400' => $gift->isReversal(),
+        'dos-tile',
+        'dos-tile-sun' => $gift->isReversal(),
     ])>
         <x-filament::icon :icon="$gift->isReversal() ? 'heroicon-o-arrow-uturn-left' : 'heroicon-o-gift'" class="size-5" />
     </span>
@@ -40,7 +39,7 @@
     </div>
 @elseif ($entry->type === TimelineEntryType::SoftCredit)
     @php($gift = $entry->gift)
-    <span class="text-info-600 dark:text-info-400 flex size-5 shrink-0 items-center justify-center">
+    <span class="dos-tile">
         <x-filament::icon icon="heroicon-o-users" class="size-5" />
     </span>
 
@@ -63,7 +62,7 @@
 @else
     @php($interaction = $entry->interaction)
     @php($isOpenTask = $interaction->type === InteractionType::Task && $interaction->completed_at === null)
-    <span class="text-ink-muted flex size-5 shrink-0 items-center justify-center">
+    <span class="dos-tile">
         <x-filament::icon :icon="$interaction->type->getIcon()" class="size-5" />
     </span>
 

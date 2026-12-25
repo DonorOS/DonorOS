@@ -6,7 +6,7 @@
 <div class="contents">
     @if ($cues !== [])
     <section class="flex flex-col gap-3" aria-labelledby="cues-heading" data-cues>
-        <h2 id="cues-heading" class="text-ink text-lg font-semibold">Worth a look</h2>
+        <h2 id="cues-heading" class="font-display text-ink text-lg font-semibold">Worth a look</h2>
 
         <ul class="dos-card divide-hairline flex flex-col divide-y">
             @foreach ($cues as $item)

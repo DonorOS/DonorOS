@@ -6,9 +6,9 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 
 ### Changed
 
-- The workspace, the giving pages, and the emails have a new look: warm paper, white panels, hairline borders, and deep green kept for what can be done. Text, field borders, and placeholders have more contrast, table rows are closer together, and shadows are gone from everything but menus, dialogs, and notices. Dark mode follows. The logo is as it was, and nothing has moved.
-- IBM Plex Sans is the interface font and IBM Plex Mono sets codes and check numbers, in place of Inter and JetBrains Mono. Source Serif 4 sets the headings of the public pages and the sign-in pages. All three are served by the application.
-- An extension that uses the workspace's tokens and `dos-*` utilities takes on the new look with no change. `panel` and `field` are new tokens, for a white surface and for the edge of a field.
+- The workspace, the sign-in pages, the giving pages, and the emails share the look of donoros.org: sturdier headings, soft corners, mint for the open page and behind icons, and yellow for what could use attention. Text, field borders, and placeholders have more contrast, and table rows are a little closer together. Dark mode follows. The logo is as it was, and nothing has moved.
+- Schibsted Grotesk sets the headings, in place of Bricolage Grotesque. It is served by the application, as Inter and JetBrains Mono are.
+- An extension that uses the workspace's tokens and `dos-*` utilities takes on the new look with no change. `panel`, `field`, `mint`, `mint-strong`, and `sun` are new tokens, and `dos-tile` is the tile an icon stands in.
 - The button a giving page offers to paste into a website is deep green. One already pasted stays as it is.
 - On a public demo, the sign-in page is a choice of roles that says what each can see and do, and when the sample data is put back. The email address and password are under it, closed until they are wanted. The sample nonprofit is Mill Street Community Center, and its people have new names.
 

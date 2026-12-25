@@ -1,8 +1,6 @@
 @import '../../../../vendor/filament/filament/resources/css/theme.css';
-@import '@fontsource-variable/ibm-plex-sans/wght.css';
-@import '@fontsource-variable/source-serif-4/opsz.css';
-@import '@fontsource/ibm-plex-mono/400.css';
-@import '@fontsource/ibm-plex-mono/500.css';
+@import '@fontsource-variable/schibsted-grotesk/wght.css';
+@import '@fontsource-variable/jetbrains-mono/wght.css';
 
 @source '../../../../app/Filament/**/*';
 @source '../../../../app/Livewire/**/*';
@@ -15,86 +13,88 @@
 /*
  * Design tokens
  *
- * The workspace looks like a well-kept ledger: ink on warm paper, white
- * panels, hairline rules, and Deep Forest only where something can be done
- * or is under way.
+ * The workspace shares the website's look: white and Mist, sturdy headings,
+ * soft corners, Deep Forest for what can be done, Emerald for what went
+ * well, and Sun for what could use a person's attention.
  *
  * The color scales are registered in AppPanelProvider and reach CSS as
  * --primary-*, --gray-*, --success-*, --info-*, --warning-*, and --danger-*:
  *
- *   primary  Deep Forest    buttons, links, focus, active navigation
- *   gray     Stone          text, borders, Paper, dark surfaces
- *   success  Ledger Green   posted, paid, done
- *   info     Ruled Blue     a fact that asks for nothing
- *   warning  Warm Oak       gentle stewardship warnings
- *   danger   Brick          failed, voided, cannot be undone
+ *   primary  Deep Forest       buttons, links, focus, active navigation
+ *   gray     Mist to Obsidian  text, borders, dark surfaces
+ *   success  Emerald           the logo's green: meters, posted, done
+ *   info     Fresh Sage        a fact that asks for nothing
+ *   warning  Sun               gentle stewardship warnings
+ *   danger   Warm Red          failed, voided, cannot be undone
+ *
+ * Emerald is shade 600 on light surfaces and shade 400, Bright Emerald, on
+ * dark ones, as in the logo. It is too light for text on white: words take
+ * shade 700.
  *
  * The tokens below name the surfaces and borders built from those scales.
  * Reference the tokens, not individual shades, so light and dark mode stay
  * in step.
  */
 :root {
-    --canvas: var(--gray-50); /* the workspace: Paper */
+    --canvas: var(--color-white); /* the workspace */
     --panel: var(--color-white); /* cards, tables, and fields */
-    --rail: var(--gray-100); /* left navigation rail and quiet bands */
+    --rail: var(--gray-50); /* left navigation rail and quiet bands: Mist */
+    --mint: #eaf5ef; /* an icon's tile, the open tab, a row under the pointer */
+    --mint-strong: #d5ecdf; /* the open destination in the rail */
+    --sun: var(--warning-100); /* the tile of what needs attention */
     --hairline: var(--gray-200); /* 1px borders and dividers */
-    --field: #8a8478; /* the edge of a field, 3 to 1 on a panel */
-    --ink: #1c1b18; /* headings and figures */
+    --field: #8a958f; /* the edge of a field, 3 to 1 on a panel */
+    --ink: #111111; /* headings and figures: Ink, as in the wordmark */
     --ink-soft: var(--gray-700); /* body text */
     --ink-muted: var(--gray-500); /* labels and secondary text */
 }
 
 :root.dark {
-    --canvas: var(--gray-950);
+    --canvas: var(--gray-950); /* Obsidian */
     --panel: var(--gray-900);
     --rail: color-mix(in oklab, var(--gray-950) 55%, var(--gray-900));
+    --mint: color-mix(in oklab, var(--primary-400) 16%, transparent);
+    --mint-strong: color-mix(in oklab, var(--primary-400) 22%, transparent);
+    --sun: color-mix(in oklab, var(--warning-400) 16%, transparent);
     --hairline: color-mix(in oklab, var(--color-white) 12%, transparent);
     --field: color-mix(in oklab, var(--color-white) 38%, transparent);
-    --ink: var(--gray-50);
+    --ink: var(--color-white);
     --ink-soft: var(--gray-200);
     --ink-muted: color-mix(in oklab, var(--gray-400) 75%, var(--gray-200));
 }
 
 /*
- * Expose the tokens as utilities: bg-canvas, bg-panel, bg-rail,
- * border-hairline, ring-field, text-ink, text-ink-soft, text-ink-muted.
+ * Expose the tokens as utilities: bg-canvas, bg-panel, bg-rail, bg-mint,
+ * bg-sun, border-hairline, ring-field, text-ink, text-ink-soft,
+ * text-ink-muted, font-display, font-mono.
  *
- * There are three faces, named to Filament in AppPanelProvider. IBM Plex
- * Sans is the interface: headings, body text, labels, and every figure. IBM
- * Plex Mono, font-mono, is for codes and numbers that are read character by
- * character. Source Serif 4, font-display, is the face of the pages at the
- * front door, and inside the panel it sets the sign-in pages' heading alone.
+ * There are three faces. Inter, set by Filament, is the interface: body
+ * text, labels, and every figure. Schibsted Grotesk, the face of the
+ * website's headings, is for headings alone. JetBrains Mono is for codes
+ * and numbers that are read character by character.
  */
 @theme inline {
     --color-canvas: var(--canvas);
     --color-panel: var(--panel);
     --color-rail: var(--rail);
+    --color-mint: var(--mint);
+    --color-mint-strong: var(--mint-strong);
+    --color-sun: var(--sun);
     --color-hairline: var(--hairline);
     --color-field: var(--field);
     --color-ink: var(--ink);
     --color-ink-soft: var(--ink-soft);
     --color-ink-muted: var(--ink-muted);
 
+    /* Headings. */
     --font-display:
-        var(--font-family-serif), ui-serif, Georgia, 'Times New Roman', serif;
-}
+        'Schibsted Grotesk Variable', var(--font-family), ui-sans-serif,
+        system-ui, sans-serif;
 
-/*
- * Corners are small, and what lies on the page casts no shadow. Only what
- * opens over the page, a menu or a dialog, is lifted from it.
- */
-@theme {
-    --radius-sm: 0.125rem;
-    --radius-md: 0.1875rem;
-    --radius-lg: 0.25rem;
-    --radius-xl: 0.375rem;
-    --radius-2xl: 0.5rem;
-
-    --shadow-xs: 0 0 #0000;
-    --shadow-sm: 0 0 #0000;
-    --shadow-md: 0 0 #0000;
-    --shadow-lg: 0 4px 12px -2px rgb(28 27 24 / 0.12);
-    --shadow-xl: 0 8px 24px -4px rgb(28 27 24 / 0.18);
+    /* Receipt numbers, GL codes, check and reference numbers. */
+    --font-mono:
+        'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, Monaco,
+        Consolas, 'Liberation Mono', 'Courier New', monospace;
 }
 
 /* Workspace */
@@ -125,12 +125,26 @@
     @apply whitespace-nowrap;
 }
 
+.fi-topbar-end {
+    @apply max-sm:min-w-0 max-sm:gap-x-3;
+
+    & .fi-global-search-ctn,
+    & .fi-global-search-field,
+    & .fi-input {
+        @apply max-sm:min-w-0;
+    }
+
+    & .fi-user-menu {
+        @apply shrink-0;
+    }
+}
+
 .fi-topbar .fi-global-search-field .fi-input-wrp-suffix {
     @apply max-sm:hidden;
 }
 
 .fi-sidebar-item-btn {
-    @apply rounded-md;
+    @apply rounded-lg;
 
     & > .fi-icon {
         @apply text-ink-muted;
@@ -141,39 +155,36 @@
     }
 }
 
-/* Where the reader is: a rule of Deep Forest at the edge of a white tab. */
+/* Where the reader is: a mint tab, with its name in Deep Forest. */
 .fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
-    @apply bg-panel;
-
-    box-shadow:
-        inset 3px 0 0 0 var(--primary-600),
-        0 0 0 1px var(--hairline);
+    @apply bg-mint-strong;
 
     & > .fi-icon,
     & .fi-sidebar-item-label {
-        @apply text-primary-600 dark:text-primary-300;
+        @apply text-primary-600 dark:text-primary-200;
     }
 
-    &:dir(rtl) {
-        box-shadow:
-            inset -3px 0 0 0 var(--primary-600),
-            0 0 0 1px var(--hairline);
-    }
-
-    &:where(.dark, .dark *) {
-        box-shadow:
-            inset 3px 0 0 0 var(--primary-400),
-            0 0 0 1px var(--hairline);
+    & .fi-sidebar-item-label {
+        @apply font-semibold;
     }
 }
 
-/* Panels are flat: a hairline outline, no drop shadow. */
+/* What lies on the page is flat: a hairline outline, no drop shadow. */
 .fi-section:not(.fi-section-not-contained):not(.fi-aside),
 .fi-section.fi-aside > .fi-section-content-ctn,
 .fi-ta-ctn,
 .fi-wi-stats-overview-stat,
 .fi-empty-state:not(.fi-empty-state-not-contained),
-.fi-simple-main,
+.fi-tabs:not(.fi-contained) {
+    @apply ring-hairline shadow-none;
+}
+
+/* A page's tabs start where its heading does, and are as wide as their words. */
+.fi-tabs:not(.fi-contained):not(.fi-vertical) {
+    @apply mx-0 w-fit max-w-full;
+}
+
+/* What opens over the page is lifted from it. */
 .fi-dropdown-panel,
 .fi-modal-window,
 .fi-no-notification,
@@ -181,35 +192,13 @@
     @apply ring-hairline;
 }
 
-/*
- * Tabs are a row of words on a rule, with the open one underlined, as
- * dividers in a binder are read. Vertical tabs keep Filament's own shape.
- */
-.fi-tabs:not(.fi-vertical) {
-    @apply border-hairline gap-x-6 border-b;
+/* The open tab is mint, as the open destination is. */
+.fi-tabs .fi-tabs-item.fi-active {
+    @apply bg-mint;
 
-    &:not(.fi-contained) {
-        @apply mx-0 w-full rounded-none bg-transparent p-0 ring-0 dark:bg-transparent;
-    }
-
-    &.fi-contained {
-        @apply px-6 py-0;
-    }
-
-    & .fi-tabs-item {
-        @apply -mb-px rounded-none border-b-2 border-transparent px-0 py-2.5 hover:bg-transparent dark:hover:bg-transparent;
-
-        &:hover {
-            @apply border-gray-300 dark:border-white/25;
-        }
-
-        &:focus-visible {
-            @apply border-primary-600 dark:border-primary-400 bg-transparent dark:bg-transparent;
-        }
-
-        &.fi-active {
-            @apply border-primary-600 dark:border-primary-400 bg-transparent dark:bg-transparent;
-        }
+    & .fi-tabs-item-label,
+    & > .fi-icon {
+        @apply text-primary-600 dark:text-primary-200;
     }
 }
 
@@ -236,15 +225,56 @@
 .fi-header-heading,
 .fi-section-header-heading,
 .fi-modal-heading,
+.fi-simple-header-heading,
 .fi-empty-state-heading {
-    @apply text-ink;
+    @apply font-display text-ink;
+}
+
+/* The heading face sets its words close. Give them a little more room. */
+.font-display,
+.fi-header-heading,
+.fi-section-header-heading,
+.fi-modal-heading,
+.fi-simple-header-heading,
+.fi-empty-state-heading {
+    word-spacing: 0.05em;
 }
 
 .fi-header-heading {
-    @apply text-2xl font-semibold tracking-tight;
+    @apply text-[1.75rem] leading-tight font-bold tracking-tight;
 }
 
-/* The pages at the front door, which the marketing site leads to. */
+.fi-header-subheading {
+    @apply text-ink-muted text-base;
+}
+
+.fi-wi-stats-overview-stat-value {
+    @apply text-ink;
+}
+
+/*
+ * The pages at the front door: signing in and choosing a password. They
+ * open on the same wash of mint and sun as the website that leads to them.
+ */
+.fi-simple-layout {
+    background-image:
+        radial-gradient(60rem 32rem at 90% -10%, #d5ecdf, transparent 70%),
+        radial-gradient(40rem 26rem at -8% 8%, #fdf2d8, transparent 70%);
+    background-repeat: no-repeat;
+
+    &:where(.dark, .dark *) {
+        background-image: radial-gradient(60rem 32rem at 90% -10%, color-mix(in oklab, var(--primary-500) 45%, transparent), transparent 70%);
+    }
+}
+
+.fi-simple-main {
+    @apply ring-hairline my-0 rounded-none py-10 shadow-none max-sm:ring-0 sm:my-12 sm:rounded-3xl sm:px-10 sm:shadow-[0_24px_60px_-28px_rgb(17_58_46/0.28)];
+}
+
+.fi-simple-main .fi-section {
+    @apply rounded-2xl;
+}
+
 .fi-simple-header {
     @apply items-start;
 
@@ -254,28 +284,16 @@
 }
 
 .fi-simple-header-heading {
-    @apply font-display text-ink text-start text-3xl font-medium tracking-[-0.02em];
+    @apply text-start text-3xl font-extrabold tracking-tight;
 }
 
 .fi-simple-header-subheading {
     @apply text-ink-soft mt-3 text-start text-base text-pretty;
 }
 
-.fi-simple-main {
-    @apply my-0 py-10 sm:my-12 sm:px-10;
-}
-
-.fi-wi-stats-overview-stat-value {
-    @apply text-ink;
-}
-
-.fi-header-subheading {
-    @apply text-ink-muted text-base;
-}
-
-/* The head of a table is ruled off from its rows, as a column head is. */
+/* The head of a table is a quiet band above its rows. */
 .fi-ta-table > thead > tr {
-    @apply bg-canvas dark:bg-white/3;
+    @apply bg-rail dark:bg-white/3;
 }
 
 .fi-ta-header-cell {
@@ -292,16 +310,16 @@
     @apply text-ink-muted;
 }
 
-/* Rows are set close enough to read a page of a ledger at a glance. */
+/* Rows are close enough to compare, with room around each. */
 .fi-ta-table > tbody > .fi-ta-row > .fi-ta-cell {
     & > .fi-ta-col > :is(.fi-ta-text, .fi-ta-icon, .fi-ta-image),
     & > :is(.fi-ta-text, .fi-ta-icon, .fi-ta-image) {
-        @apply py-2.5;
+        @apply py-3;
     }
 
     &.fi-ta-actions-cell,
     &.fi-ta-selection-cell {
-        @apply py-2.5;
+        @apply py-3;
     }
 }
 
@@ -335,6 +353,16 @@
     @apply ring-hairline bg-panel rounded-xl ring-1;
 }
 
+/* The tile an icon stands in, beside what it stands for. */
+@utility dos-tile {
+    @apply bg-mint text-primary-600 dark:text-primary-200 flex size-9 shrink-0 items-center justify-center rounded-xl;
+}
+
+/* The tile of something that needs a person's attention. */
+@utility dos-tile-sun {
+    @apply bg-sun text-warning-700 dark:text-warning-300;
+}
+
 /* The small label above a figure, a field, or a column. */
 @utility dos-eyebrow {
     @apply text-ink-muted text-[0.8125rem] leading-5 font-medium;
@@ -353,11 +381,11 @@
 }
 
 @utility dos-meter {
-    @apply h-1.5 w-full overflow-hidden rounded-xs bg-gray-950/8 dark:bg-white/12;
+    @apply h-1.5 w-full overflow-hidden rounded-full bg-gray-950/8 dark:bg-white/12;
 }
 
 @utility dos-meter-fill {
-    @apply bg-primary-600 dark:bg-primary-400 h-full;
+    @apply bg-success-600 dark:bg-success-400 h-full rounded-full;
 }
 
 /*
@@ -381,16 +409,16 @@
     }
 }
 
-/* A page's own tabs, drawn as Filament's are: words on a rule. */
+/* A page's own tabs. The open one is mint, as Filament's are here. */
 @utility dos-tabs {
-    @apply border-hairline flex flex-wrap items-center gap-x-6 border-b;
+    @apply flex flex-wrap items-center gap-1;
 }
 
 @utility dos-tab {
-    @apply text-ink-muted hover:text-ink focus-visible:outline-primary-600 dark:focus-visible:outline-primary-400 -mb-px flex cursor-pointer items-center gap-1.5 border-b-2 border-transparent py-2 text-sm font-medium transition-colors hover:border-gray-300 focus-visible:outline-2 focus-visible:outline-offset-2 dark:hover:border-white/25;
+    @apply text-ink-muted hover:bg-rail hover:text-ink focus-visible:outline-primary-600 dark:focus-visible:outline-primary-400 flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 dark:hover:bg-white/5;
 
     &[aria-selected='true'] {
-        @apply border-primary-600 text-primary-700 dark:border-primary-400 dark:text-primary-300;
+        @apply bg-mint text-primary-600 dark:text-primary-200;
     }
 }
 

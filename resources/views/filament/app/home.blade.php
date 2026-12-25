@@ -11,7 +11,7 @@
         <section class="dos-card flex flex-col gap-4 p-5" aria-labelledby="getting-started-heading" data-getting-started>
             <div class="flex items-start justify-between gap-4">
                 <div>
-                    <h2 id="getting-started-heading" class="text-ink text-lg font-semibold tracking-tight">Getting started</h2>
+                    <h2 id="getting-started-heading" class="font-display text-ink text-lg font-semibold tracking-tight">Getting started</h2>
                     <p class="text-ink-soft text-sm">Four things most organizations do first. Take them in any order.</p>
                 </div>
                 {{ $this->dismissGettingStartedAction }}
@@ -105,7 +105,7 @@
         {{-- Stewardship queue --}}
         <section class="flex flex-col gap-3 xl:col-span-3" aria-labelledby="stewardship-heading">
             <div class="flex items-baseline justify-between gap-3">
-                <h2 id="stewardship-heading" class="text-ink text-lg font-semibold">Stewardship queue</h2>
+                <h2 id="stewardship-heading" class="font-display text-ink text-lg font-semibold">Stewardship queue</h2>
                 <span class="text-ink-muted text-sm tabular-nums">{{ number_format($queueCount) }} {{ Str::plural('item', $queueCount) }}</span>
             </div>
 
@@ -116,9 +116,8 @@
                     @foreach ($queue as $item)
                         <li wire:key="{{ $item->key }}" wire:transition class="flex gap-3 p-4">
                             <span @class([
-                                'flex h-5 w-5 shrink-0 items-center justify-center',
-                                'text-warning-600 dark:text-warning-400' => $item->type === StewardshipItemType::RecurringPlan,
-                                'text-ink-muted' => $item->type === StewardshipItemType::Task,
+                                'dos-tile',
+                                'dos-tile-sun' => $item->type === StewardshipItemType::RecurringPlan,
                             ])>
                                 <x-filament::icon
                                     :icon="$item->type === StewardshipItemType::RecurringPlan ? 'heroicon-o-arrow-path' : 'heroicon-o-clipboard-document-check'"
@@ -138,7 +137,7 @@
                                     @if ($item->type === StewardshipItemType::Task)
                                         <span @class([
                                             'text-xs tabular-nums',
-                                            'text-warning-600 dark:text-warning-400 font-medium' => $item->isOverdue,
+                                            'text-warning-700 dark:text-warning-400 font-medium' => $item->isOverdue,
                                             'text-ink-muted' => ! $item->isOverdue,
                                         ])>
                                             {{ $item->dueOn === null ? 'No due date' : ($item->isOverdue ? 'Overdue · ' : 'Due ').$item->dueOn->format('M j') }}
@@ -208,7 +207,7 @@
         {{-- Recent gifts --}}
         <section class="flex flex-col gap-3" aria-labelledby="recent-gifts-heading">
             <div class="flex items-baseline justify-between gap-3">
-                <h2 id="recent-gifts-heading" class="text-ink text-lg font-semibold">Recent gifts</h2>
+                <h2 id="recent-gifts-heading" class="font-display text-ink text-lg font-semibold">Recent gifts</h2>
                 @can(Ability::ManageGifts)
                     <a class="dos-link text-sm" href="{{ GiftResource::getUrl() }}">All gifts</a>
                 @endcan

@@ -65,7 +65,7 @@
             @case(ImportMigrationStatus::Checking)
                 @if ($stoppedReason === null)
                     <section class="dos-card flex max-w-3xl flex-col gap-3 p-5 text-sm" aria-live="polite">
-                        <h2 class="text-ink text-lg font-semibold tracking-tight">Reading and checking the records of {{ $source }}</h2>
+                        <h2 class="font-display text-ink text-lg font-semibold tracking-tight">Reading and checking the records of {{ $source }}</h2>
                         <p class="text-ink-soft">
                             Each kind is read and then checked, in the order below, so that a gift finds its donor, its fund, and its campaign
                             among the rows before it.
@@ -79,13 +79,13 @@
             @case(ImportMigrationStatus::Ready)
                 <section class="dos-card flex max-w-3xl flex-col gap-4 p-5 text-sm" data-migration-review>
                     @if ($report->importable === 0)
-                        <h2 class="text-ink text-lg font-semibold tracking-tight">No row can be imported yet</h2>
+                        <h2 class="font-display text-ink text-lg font-semibold tracking-tight">No row can be imported yet</h2>
                         <p class="text-ink-soft">
                             Every row has a problem. Open a kind below to see the reasons. Correct the records in {{ $source }},
                             discard this migration, and start it again.
                         </p>
                     @else
-                        <h2 class="text-ink text-lg font-semibold tracking-tight">Ready to import</h2>
+                        <h2 class="font-display text-ink text-lg font-semibold tracking-tight">Ready to import</h2>
                         <p class="text-ink-soft">
                             This is what the migration would do. Nothing has been saved to your records yet.
                             A record that is on file under the same ID from {{ $source }} is never brought in twice.
@@ -149,7 +149,7 @@
 
             @case(ImportMigrationStatus::Importing)
                 <section class="dos-card flex max-w-3xl flex-col gap-2 p-5 text-sm" aria-live="polite">
-                    <h2 class="text-ink text-lg font-semibold tracking-tight">Importing</h2>
+                    <h2 class="font-display text-ink text-lg font-semibold tracking-tight">Importing</h2>
                     <p class="text-ink-soft">Each kind is imported in the order below, and each row is saved as it is imported.</p>
                     <p class="text-ink-muted">You can leave this page and come back.</p>
                 </section>
@@ -157,7 +157,7 @@
 
             @case(ImportMigrationStatus::Finished)
                 <section class="dos-card flex max-w-3xl flex-col gap-3 p-5 text-sm" data-migration-finished>
-                    <h2 class="text-ink text-lg font-semibold tracking-tight">The migration has finished</h2>
+                    <h2 class="font-display text-ink text-lg font-semibold tracking-tight">The migration has finished</h2>
                     <p class="text-ink-soft">
                         @if ($report->notImported > 0)
                             {{ number_format($report->notImported) }} {{ $report->notImported === 1 ? 'row was' : 'rows were' }} not imported.
@@ -178,7 +178,7 @@
 
             @case(ImportMigrationStatus::Canceled)
                 <section class="dos-card flex max-w-3xl flex-col gap-2 p-5 text-sm">
-                    <h2 class="text-ink text-lg font-semibold tracking-tight">This migration was discarded</h2>
+                    <h2 class="font-display text-ink text-lg font-semibold tracking-tight">This migration was discarded</h2>
                     <p class="text-ink-soft">Nothing that was read was saved to your records. Start a migration again from Imports to read the records once more.</p>
                     <div><a href="{{ \App\Filament\Pages\Imports::getUrl() }}" class="dos-link">Back to imports</a></div>
                 </section>

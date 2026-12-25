@@ -1,7 +1,7 @@
 <x-public.layout :title="'Thank you · '.$organization" :heading="$organization">
     <div class="dos-card text-center">
-        <div class="text-action mx-auto flex justify-center" aria-hidden="true">
-            <svg class="size-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
+        <div class="bg-mint text-action mx-auto flex size-14 items-center justify-center rounded-full" aria-hidden="true">
+            <svg class="size-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
         </div>
         <h1 class="dos-heading mt-4">Thank you</h1>
         <p class="text-ink-soft mt-3">

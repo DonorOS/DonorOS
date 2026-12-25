@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Enums;
 
+use Filament\Support\Icons\Heroicon;
+
 /**
  * The accounts of the demo nonprofit, one for each role, by the address
  * each signs in with.
@@ -56,6 +58,19 @@ enum DemoAccount: string
             self::Development => 'Development staff',
             self::Finance => 'Finance or bookkeeper',
             self::Viewer => 'Viewer',
+        };
+    }
+
+    /**
+     * What stands for the account on the sign-in page.
+     */
+    public function icon(): Heroicon
+    {
+        return match ($this) {
+            self::Admin => Heroicon::OutlinedKey,
+            self::Development => Heroicon::OutlinedHeart,
+            self::Finance => Heroicon::OutlinedCalculator,
+            self::Viewer => Heroicon::OutlinedEye,
         };
     }
 

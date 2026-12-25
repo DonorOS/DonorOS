@@ -29,7 +29,7 @@
                 >
                     @if ($firstConnectedAt !== null)
                         <div class="flex items-start gap-3">
-                            <span class="text-success-700 dark:text-success-400 mt-0.5 shrink-0">
+                            <span class="dos-tile">
                                 <x-filament::icon icon="heroicon-o-check-circle" class="size-5" />
                             </span>
                             <div>
@@ -39,7 +39,7 @@
                         </div>
                     @else
                         <div class="flex items-start gap-3">
-                            <span class="text-ink-muted mt-0.5 shrink-0">
+                            <span class="dos-tile">
                                 <x-filament::icon icon="heroicon-o-link" class="size-5" />
                             </span>
                             <div>
@@ -66,7 +66,7 @@
 
             <section class="dos-card flex flex-col gap-4 p-6" x-data="{ client: 'claude' }" data-guides>
                 <div class="flex flex-col gap-1">
-                    <h2 class="text-ink text-lg font-semibold">Connect your AI</h2>
+                    <h2 class="text-ink font-display text-lg font-semibold">Connect your AI</h2>
                     <p class="text-ink-muted text-sm">Pick the app you use. Each one signs in through DonorOS and asks you to approve it.</p>
                 </div>
 
@@ -130,7 +130,7 @@
 
             <section class="dos-card flex flex-col gap-4 p-6" data-first-message>
                 <div class="flex flex-col gap-1">
-                    <h2 class="text-ink text-lg font-semibold">Try your first message</h2>
+                    <h2 class="text-ink font-display text-lg font-semibold">Try your first message</h2>
                     <p class="text-ink-muted text-sm">Once connected, send this in a new chat. It only reads.</p>
                 </div>
 
@@ -234,7 +234,7 @@
 
             <section class="flex flex-col gap-3" data-safety-tiers>
                 <div class="flex flex-col gap-1">
-                    <h2 class="text-ink text-lg font-semibold">Three tiers of safety</h2>
+                    <h2 class="text-ink font-display text-lg font-semibold">Three tiers of safety</h2>
                     <p class="text-ink-muted text-sm">What any AI connection may do, whoever connects it. The ledger is written only by people.</p>
                 </div>
 
@@ -289,7 +289,7 @@
             <section class="dos-card flex flex-col gap-4 p-6" data-switches>
                 <div class="flex flex-wrap items-start justify-between gap-3">
                     <div class="flex flex-col gap-1">
-                        <h2 class="text-ink text-lg font-semibold">For the organization</h2>
+                        <h2 class="text-ink font-display text-lg font-semibold">For the organization</h2>
                         <p class="text-ink-muted text-sm">
                             @if ($managesSettings)
                                 These apply to everyone's connections.
@@ -322,7 +322,7 @@
             <section class="dos-card flex flex-col gap-4 p-6" data-my-connections>
                 <div class="flex flex-wrap items-start justify-between gap-3">
                     <div class="flex flex-col gap-1">
-                        <h2 class="text-ink text-lg font-semibold">Your connections</h2>
+                        <h2 class="text-ink font-display text-lg font-semibold">Your connections</h2>
                         <p class="text-ink-muted text-sm">The AI apps you approved and the tokens you made. Disconnecting one stops it at once.</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
@@ -369,7 +369,7 @@
 
             <section class="dos-card flex flex-col gap-4 p-6" data-activity>
                 <div class="flex flex-col gap-1">
-                    <h2 class="text-ink text-lg font-semibold">Recent AI activity</h2>
+                    <h2 class="text-ink font-display text-lg font-semibold">Recent AI activity</h2>
                     <p class="text-ink-muted text-sm">
                         {{ $showsEveryone ? 'What every connection asked for lately.' : 'What your connections asked for lately.' }}
                         Details a person typed are kept only as their kind and length.

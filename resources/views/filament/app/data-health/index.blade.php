@@ -15,7 +15,7 @@
                     <li>
                         <a href="{{ $item['url'] }}" class="dos-card hover:ring-primary-600/40 flex h-full flex-col gap-3 p-5 transition" data-check="{{ $item['finding']->key }}">
                             <div class="flex items-start justify-between gap-3">
-                                <h2 class="text-ink text-base font-semibold">{{ $item['finding']->label }}</h2>
+                                <h2 class="font-display text-ink text-base font-semibold">{{ $item['finding']->label }}</h2>
 
                                 @if ($item['finding']->count === 0)
                                     <span class="text-success-700 dark:text-success-400 flex items-center gap-1 text-sm font-medium" data-count="0">

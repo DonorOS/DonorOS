@@ -25,7 +25,7 @@
 
             <section class="dos-card flex flex-col gap-3 p-5">
                 <h2 class="dos-eyebrow">Year-end statements</h2>
-                <p class="text-ink text-2xl font-semibold tracking-tight">By tax year</p>
+                <p class="font-display text-ink text-2xl font-semibold tracking-tight">By tax year</p>
                 <p class="text-ink-soft text-sm">One statement for each donor's giving in a calendar year, joint for a household.</p>
                 <div class="mt-auto">{{ $this->issueStatementsAction }}</div>
             </section>

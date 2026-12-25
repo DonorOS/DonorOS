@@ -36,30 +36,30 @@ The application serves the two color logos from `public/brand` and the favicons 
 | Mist | `#F6F7F5` | Light backgrounds, light icon tile |
 | White | `#FFFFFF` | Chip lettering on light; "Donor" on dark |
 
-These are the colors of the logo. The interface, the public pages, and the website share a palette of their own, on which the logo stands:
+The interface, the public pages, and the website add these to them:
 
 | Name | Hex | Use |
 | --- | --- | --- |
-| Paper | `#FAF9F7` | The page |
-| Panel | `#FFFFFF` | Cards, tables, and fields |
-| Rail | `#F4F2ED` | The navigation rail and quiet bands |
-| Hairline | `#E4E1DA` | 1px borders and rules |
-| Field edge | `#8A8478` | The border of a field, 3.7 to 1 on white |
-| Ink | `#1C1B18` | Headings, figures, and body text |
-| Soft ink | `#423F39` | Longer text |
-| Muted ink | `#67625A` | Labels and secondary text, 5.7 to 1 on Paper |
-| Deep Forest | `#1B4D3E` | Primary buttons, links, focus, and the active destination, 9.6 to 1 on white |
-| Brick | `#9C3226` | Failed, voided, and what cannot be undone |
+| Deep Forest | `#1B4D3E` | Primary buttons, links, and focus, 9.6 to 1 on white |
+| Mint | `#EAF5EF` | The tile behind an icon, and the open tab |
+| Strong mint | `#D5ECDF` | The open destination, and the wash behind a front page |
+| Sun | `#F4B740` | What could use a person's attention |
+| Soft sun | `#FDF2D8` | The tile behind its icon |
+| Hairline | `#E3E7E4` | 1px borders and rules |
+| Field edge | `#8A958F` | The border of a field, 3.1 to 1 on white |
+| Soft ink | `#3B423F` | Body text |
+| Muted ink | `#5C6661` | Labels and secondary text, 5.9 to 1 on white |
+| Warm red | `#A92318` | Failed, voided, and what cannot be undone |
 
-Emerald is 3.6 to 1 on white, which is too light for text. Keep it to the chip.
+Emerald is 3.6 to 1 on white, which is too light for text. Use it for a mark, a meter, or a large heading.
 
 ## Typography
 
 - Logo face: **Bricolage Grotesque**, Bold (700), optical size 96, width 100. Open Font License, free on Google Fonts.
 - Construction: tracking -0.03 em on "Donor". The chip is 0.38x the word size, padded 0.12 / 0.32 / 0.16 em (top / sides / bottom, in chip ems), corner radius 0.3 em, with a 0.4 chip-em gap after "Donor". Its top edge sits flush with the cap height of the "D", so "Donor" and the chip share one top line and the logo's bounding box is exactly the word's height.
 - The logo face is for the logo. Do not set headings or text in it.
-- Interface and body text: **IBM Plex Sans**. Codes, versions, and identifiers: **IBM Plex Mono**.
-- Display headings, on the website and on the public pages: **Source Serif 4**, weight 500 to 600, tracking -0.02 em.
+- Headings: **Schibsted Grotesk**, semibold to extra bold, tracking -0.025 em.
+- Interface, body text, and figures: **Inter**. Codes and identifiers: **JetBrains Mono**.
 - All three are under the Open Font License and are served by the application, never from a font host.
 
 ## Usage

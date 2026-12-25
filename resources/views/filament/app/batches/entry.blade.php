@@ -130,7 +130,7 @@
             @if ($isOpen)
                 <form wire:submit="addGift" x-ref="form" class="dos-card @container px-4 py-3" autocomplete="off" novalidate>
                     {{-- One line where the card has room for it, and otherwise two of four. --}}
-                    <div class="grid grid-cols-2 items-end gap-3 @xl:grid-cols-4 @min-[62rem]:grid-cols-[minmax(13rem,2fr)_8rem_7rem_9.5rem_minmax(8rem,1fr)_minmax(8rem,1fr)_auto]">
+                    <div class="grid grid-cols-2 items-end gap-3 @xl:grid-cols-4 @min-[62rem]:grid-cols-[minmax(12rem,1.4fr)_7.5rem_6.5rem_9.25rem_minmax(8.5rem,1fr)_minmax(8.5rem,1fr)_auto]">
                         <div class="relative col-span-2 @min-[62rem]:col-span-1">
                             <label for="batch-donor" class="dos-eyebrow mb-1 block">Donor</label>
 

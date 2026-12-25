@@ -20,13 +20,14 @@
     <title>{{ $title }}</title>
     <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
     @include('filament.app.icons')
+    <link rel="stylesheet" href="{{ asset('fonts/filament/filament/inter/index.css') }}">
     @vite('resources/css/public.css')
     {{ $head ?? '' }}
 </head>
 <body class="min-h-screen">
     @if ($demo->isEnabled())
         {{-- A public demo says so on every page a visitor can open. --}}
-        <p class="border-hairline bg-rail text-ink-soft border-b px-4 py-1.5 text-center text-xs" role="note" data-demo-banner>
+        <p class="border-hairline bg-panel text-ink-soft border-b px-4 py-1.5 text-center text-xs" role="note" data-demo-banner>
             <span class="text-ink font-medium">Public demo</span>
             <span aria-hidden="true">·</span>
             Sample data resets every {{ $demo::RESET_EVERY_HOURS }} hours. Nothing is emailed or charged
@@ -36,7 +37,7 @@
     <div class="mx-auto flex min-h-screen w-full {{ $width }} flex-col px-4 py-8 sm:py-12">
         <header class="mb-6 flex items-center justify-center sm:mb-8">
             @if (filled($heading))
-                <p class="font-display text-ink text-center text-xl font-medium tracking-[-0.01em]">{{ $heading }}</p>
+                <p class="font-display text-ink text-center text-xl font-bold tracking-tight">{{ $heading }}</p>
             @else
                 <img src="{{ asset('brand/donoros-logo.svg') }}" alt="DonorOS" width="150" height="29">
             @endif
