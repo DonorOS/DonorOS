@@ -25,13 +25,13 @@
 
             <section class="dos-card flex flex-col gap-3 p-5">
                 <h2 class="dos-eyebrow">Year-end statements</h2>
-                <p class="font-display text-ink text-2xl font-semibold tracking-tight">By tax year</p>
+                <p class="text-ink text-2xl font-semibold tracking-tight">By tax year</p>
                 <p class="text-ink-soft text-sm">One statement for each donor's giving in a calendar year, joint for a household.</p>
                 <div class="mt-auto">{{ $this->issueStatementsAction }}</div>
             </section>
         </div>
 
-        <section class="dos-card overflow-x-auto" aria-labelledby="runs-heading">
+        <section class="dos-card relative overflow-x-auto" aria-labelledby="runs-heading">
             <h2 id="runs-heading" class="dos-eyebrow px-5 pt-4 pb-3">Runs</h2>
 
             @if ($runs->isEmpty())

@@ -1,6 +1,8 @@
 @import '../../../../vendor/filament/filament/resources/css/theme.css';
-@import '@fontsource-variable/bricolage-grotesque/opsz.css';
-@import '@fontsource-variable/jetbrains-mono/wght.css';
+@import '@fontsource-variable/ibm-plex-sans/wght.css';
+@import '@fontsource-variable/source-serif-4/opsz.css';
+@import '@fontsource/ibm-plex-mono/400.css';
+@import '@fontsource/ibm-plex-mono/500.css';
 
 @source '../../../../app/Filament/**/*';
 @source '../../../../app/Livewire/**/*';
@@ -13,66 +15,86 @@
 /*
  * Design tokens
  *
+ * The workspace looks like a well-kept ledger: ink on warm paper, white
+ * panels, hairline rules, and Deep Forest only where something can be done
+ * or is under way.
+ *
  * The color scales are registered in AppPanelProvider and reach CSS as
- * --primary-*, --gray-*, --success-*, --warning-*, and --info-*:
+ * --primary-*, --gray-*, --success-*, --info-*, --warning-*, and --danger-*:
  *
- *   primary  Deep Forest    buttons, links, active navigation
- *   success  Emerald        the logo's green: highlights, positive status
- *   info     Fresh Sage     secondary accents
+ *   primary  Deep Forest    buttons, links, focus, active navigation
+ *   gray     Stone          text, borders, Paper, dark surfaces
+ *   success  Ledger Green   posted, paid, done
+ *   info     Ruled Blue     a fact that asks for nothing
  *   warning  Warm Oak       gentle stewardship warnings
- *   gray     Slate Ink to Obsidian  text, borders, dark surfaces
- *
- * Emerald is shade 600 on light surfaces and shade 400, Bright Emerald,
- * on dark ones, as in the logo.
+ *   danger   Brick          failed, voided, cannot be undone
  *
  * The tokens below name the surfaces and borders built from those scales.
  * Reference the tokens, not individual shades, so light and dark mode stay
  * in step.
  */
 :root {
-    --canvas: var(--color-white); /* workspace and cards */
-    --rail: #f6f7f5; /* left navigation rail and quiet panels: Mist */
+    --canvas: var(--gray-50); /* the workspace: Paper */
+    --panel: var(--color-white); /* cards, tables, and fields */
+    --rail: var(--gray-100); /* left navigation rail and quiet bands */
     --hairline: var(--gray-200); /* 1px borders and dividers */
-    --ink: #111111; /* headings and figures: Ink, as in the wordmark */
-    --ink-soft: var(--gray-800); /* body text */
+    --field: #8a8478; /* the edge of a field, 3 to 1 on a panel */
+    --ink: #1c1b18; /* headings and figures */
+    --ink-soft: var(--gray-700); /* body text */
     --ink-muted: var(--gray-500); /* labels and secondary text */
 }
 
 :root.dark {
-    --canvas: var(--gray-950); /* Obsidian */
+    --canvas: var(--gray-950);
+    --panel: var(--gray-900);
     --rail: color-mix(in oklab, var(--gray-950) 55%, var(--gray-900));
-    --hairline: color-mix(in oklab, var(--color-white) 10%, transparent);
-    --ink: var(--color-white);
+    --hairline: color-mix(in oklab, var(--color-white) 12%, transparent);
+    --field: color-mix(in oklab, var(--color-white) 38%, transparent);
+    --ink: var(--gray-50);
     --ink-soft: var(--gray-200);
-    --ink-muted: var(--gray-400);
+    --ink-muted: color-mix(in oklab, var(--gray-400) 75%, var(--gray-200));
 }
 
 /*
- * Expose the tokens as utilities: bg-canvas, bg-rail, border-hairline,
- * text-ink, text-ink-soft, text-ink-muted, font-display, font-mono.
+ * Expose the tokens as utilities: bg-canvas, bg-panel, bg-rail,
+ * border-hairline, ring-field, text-ink, text-ink-soft, text-ink-muted.
  *
- * There are three faces. Inter, set by Filament, is the interface: body
- * text, labels, and every figure. Bricolage Grotesque, the face of the
- * logo, is for headings alone. JetBrains Mono is for codes and numbers
- * that are read character by character.
+ * There are three faces, named to Filament in AppPanelProvider. IBM Plex
+ * Sans is the interface: headings, body text, labels, and every figure. IBM
+ * Plex Mono, font-mono, is for codes and numbers that are read character by
+ * character. Source Serif 4, font-display, is the face of the pages at the
+ * front door, and inside the panel it sets the sign-in pages' heading alone.
  */
 @theme inline {
     --color-canvas: var(--canvas);
+    --color-panel: var(--panel);
     --color-rail: var(--rail);
     --color-hairline: var(--hairline);
+    --color-field: var(--field);
     --color-ink: var(--ink);
     --color-ink-soft: var(--ink-soft);
     --color-ink-muted: var(--ink-muted);
 
-    /* Headings. Its optical size follows the size it is set at. */
     --font-display:
-        'Bricolage Grotesque Variable', var(--font-family), ui-sans-serif,
-        system-ui, sans-serif;
+        var(--font-family-serif), ui-serif, Georgia, 'Times New Roman', serif;
+}
 
-    /* Receipt numbers, GL codes, check and reference numbers. */
-    --font-mono:
-        'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, Monaco,
-        Consolas, 'Liberation Mono', 'Courier New', monospace;
+/*
+ * Corners are small, and what lies on the page casts no shadow. Only what
+ * opens over the page, a menu or a dialog, is lifted from it.
+ */
+@theme {
+    --radius-sm: 0.125rem;
+    --radius-md: 0.1875rem;
+    --radius-lg: 0.25rem;
+    --radius-xl: 0.375rem;
+    --radius-2xl: 0.5rem;
+
+    --shadow-xs: 0 0 #0000;
+    --shadow-sm: 0 0 #0000;
+    --shadow-md: 0 0 #0000;
+    --shadow-lg: 0 4px 12px -2px rgb(28 27 24 / 0.12);
+    --shadow-xl: 0 8px 24px -4px rgb(28 27 24 / 0.18);
 }
 
 /* Workspace */
@@ -91,61 +113,196 @@
 
 .fi-topbar,
 .fi-topbar > nav {
-    @apply border-hairline bg-canvas shadow-none ring-0;
+    @apply border-hairline bg-panel shadow-none ring-0;
 }
 
 .fi-topbar {
     @apply border-b;
 }
 
-.fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
-    @apply bg-primary-600/8 dark:bg-white/8;
+/* On a phone the bar holds the menu, search, Quick Gift, and the user. */
+.fi-topbar .fi-btn {
+    @apply whitespace-nowrap;
+}
+
+.fi-topbar .fi-global-search-field .fi-input-wrp-suffix {
+    @apply max-sm:hidden;
 }
 
 .fi-sidebar-item-btn {
     @apply rounded-md;
+
+    & > .fi-icon {
+        @apply text-ink-muted;
+    }
+
+    & .fi-sidebar-item-label {
+        @apply text-ink-soft;
+    }
 }
 
-/* Cards are flat: a hairline outline on the canvas, no drop shadow. */
+/* Where the reader is: a rule of Deep Forest at the edge of a white tab. */
+.fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
+    @apply bg-panel;
+
+    box-shadow:
+        inset 3px 0 0 0 var(--primary-600),
+        0 0 0 1px var(--hairline);
+
+    & > .fi-icon,
+    & .fi-sidebar-item-label {
+        @apply text-primary-600 dark:text-primary-300;
+    }
+
+    &:dir(rtl) {
+        box-shadow:
+            inset -3px 0 0 0 var(--primary-600),
+            0 0 0 1px var(--hairline);
+    }
+
+    &:where(.dark, .dark *) {
+        box-shadow:
+            inset 3px 0 0 0 var(--primary-400),
+            0 0 0 1px var(--hairline);
+    }
+}
+
+/* Panels are flat: a hairline outline, no drop shadow. */
 .fi-section:not(.fi-section-not-contained):not(.fi-aside),
 .fi-section.fi-aside > .fi-section-content-ctn,
 .fi-ta-ctn,
 .fi-wi-stats-overview-stat,
 .fi-empty-state:not(.fi-empty-state-not-contained),
-.fi-simple-main {
-    @apply ring-hairline shadow-none;
+.fi-simple-main,
+.fi-dropdown-panel,
+.fi-modal-window,
+.fi-no-notification,
+.fi-global-search-results-ctn {
+    @apply ring-hairline;
 }
 
-:root:not(.dark) {
-    .fi-section:not(.fi-section-not-contained):not(.fi-aside),
-    .fi-section.fi-aside > .fi-section-content-ctn,
-    .fi-ta-ctn,
-    .fi-wi-stats-overview-stat,
-    .fi-empty-state:not(.fi-empty-state-not-contained),
-    .fi-simple-main {
-        @apply bg-canvas;
+/*
+ * Tabs are a row of words on a rule, with the open one underlined, as
+ * dividers in a binder are read. Vertical tabs keep Filament's own shape.
+ */
+.fi-tabs:not(.fi-vertical) {
+    @apply border-hairline gap-x-6 border-b;
+
+    &:not(.fi-contained) {
+        @apply mx-0 w-full rounded-none bg-transparent p-0 ring-0 dark:bg-transparent;
     }
+
+    &.fi-contained {
+        @apply px-6 py-0;
+    }
+
+    & .fi-tabs-item {
+        @apply -mb-px rounded-none border-b-2 border-transparent px-0 py-2.5 hover:bg-transparent dark:hover:bg-transparent;
+
+        &:hover {
+            @apply border-gray-300 dark:border-white/25;
+        }
+
+        &:focus-visible {
+            @apply border-primary-600 dark:border-primary-400 bg-transparent dark:bg-transparent;
+        }
+
+        &.fi-active {
+            @apply border-primary-600 dark:border-primary-400 bg-transparent dark:bg-transparent;
+        }
+    }
+}
+
+/*
+ * A field is drawn darker than a panel, so that where to type is plain on
+ * any monitor. Its placeholder can be read, and is not taken for an answer.
+ */
+.fi-input-wrp:not(.fi-invalid):not(.fi-disabled):not(:focus-within),
+.fi-fo-file-upload .filepond--root {
+    --tw-ring-color: var(--field);
+}
+
+.fi-input::placeholder,
+.fi-fo-textarea textarea::placeholder {
+    @apply text-ink-muted;
+}
+
+.fi-checkbox-input:not(:checked):not(:indeterminate),
+.fi-radio-input:not(:checked) {
+    --tw-ring-color: var(--field);
 }
 
 /* Typography */
 .fi-header-heading,
 .fi-section-header-heading,
 .fi-modal-heading,
-.fi-simple-header-heading,
 .fi-empty-state-heading {
-    @apply font-display text-ink;
+    @apply text-ink;
+}
+
+.fi-header-heading {
+    @apply text-2xl font-semibold tracking-tight;
+}
+
+/* The pages at the front door, which the marketing site leads to. */
+.fi-simple-header {
+    @apply items-start;
+
+    & .fi-logo {
+        @apply mb-6;
+    }
+}
+
+.fi-simple-header-heading {
+    @apply font-display text-ink text-start text-3xl font-medium tracking-[-0.02em];
+}
+
+.fi-simple-header-subheading {
+    @apply text-ink-soft mt-3 text-start text-base text-pretty;
+}
+
+.fi-simple-main {
+    @apply my-0 py-10 sm:my-12 sm:px-10;
 }
 
 .fi-wi-stats-overview-stat-value {
     @apply text-ink;
 }
 
-.fi-header-heading {
-    @apply text-2xl font-bold tracking-tight;
-}
-
 .fi-header-subheading {
     @apply text-ink-muted text-base;
+}
+
+/* The head of a table is ruled off from its rows, as a column head is. */
+.fi-ta-table > thead > tr {
+    @apply bg-canvas dark:bg-white/3;
+}
+
+.fi-ta-header-cell {
+    @apply text-ink-muted;
+
+    & .fi-ta-header-cell-sort-btn {
+        @apply text-ink-muted;
+    }
+}
+
+/* The dash in a cell with nothing to show. */
+.fi-ta-placeholder,
+.fi-in-placeholder {
+    @apply text-ink-muted;
+}
+
+/* Rows are set close enough to read a page of a ledger at a glance. */
+.fi-ta-table > tbody > .fi-ta-row > .fi-ta-cell {
+    & > .fi-ta-col > :is(.fi-ta-text, .fi-ta-icon, .fi-ta-image),
+    & > :is(.fi-ta-text, .fi-ta-icon, .fi-ta-image) {
+        @apply py-2.5;
+    }
+
+    &.fi-ta-actions-cell,
+    &.fi-ta-selection-cell {
+        @apply py-2.5;
+    }
 }
 
 /*
@@ -156,7 +313,12 @@
  * tabular-nums utility anywhere else that figures are compared.
  */
 .fi-ta-table,
+.fi-ta-summary-row,
+.fi-badge,
+.fi-in-entry,
 .fi-wi-stats-overview-stat-value,
+.fi-wi-stats-overview-stat-description,
+.fi-pagination,
 .fi-input[type='number'],
 .fi-input[inputmode='decimal'],
 .fi-input[inputmode='numeric'] {
@@ -166,14 +328,16 @@
 /*
  * Workspace components
  *
- * Shared by the Blade views under resources/views/filament/app.
+ * Shared by the Blade views under resources/views/filament/app and by the
+ * views of extensions.
  */
 @utility dos-card {
-    @apply ring-hairline bg-canvas rounded-xl ring-1 dark:bg-gray-900;
+    @apply ring-hairline bg-panel rounded-xl ring-1;
 }
 
+/* The small label above a figure, a field, or a column. */
 @utility dos-eyebrow {
-    @apply text-ink-muted text-xs font-medium tracking-wide uppercase;
+    @apply text-ink-muted text-[0.8125rem] leading-5 font-medium;
 }
 
 @utility dos-figure {
@@ -189,11 +353,11 @@
 }
 
 @utility dos-meter {
-    @apply h-1.5 w-full overflow-hidden rounded-full bg-gray-950/8 dark:bg-white/10;
+    @apply h-1.5 w-full overflow-hidden rounded-xs bg-gray-950/8 dark:bg-white/12;
 }
 
 @utility dos-meter-fill {
-    @apply bg-success-600 dark:bg-success-400 h-full rounded-full;
+    @apply bg-primary-600 dark:bg-primary-400 h-full;
 }
 
 /*
@@ -217,8 +381,21 @@
     }
 }
 
+/* A page's own tabs, drawn as Filament's are: words on a rule. */
+@utility dos-tabs {
+    @apply border-hairline flex flex-wrap items-center gap-x-6 border-b;
+}
+
+@utility dos-tab {
+    @apply text-ink-muted hover:text-ink focus-visible:outline-primary-600 dark:focus-visible:outline-primary-400 -mb-px flex cursor-pointer items-center gap-1.5 border-b-2 border-transparent py-2 text-sm font-medium transition-colors hover:border-gray-300 focus-visible:outline-2 focus-visible:outline-offset-2 dark:hover:border-white/25;
+
+    &[aria-selected='true'] {
+        @apply border-primary-600 text-primary-700 dark:border-primary-400 dark:text-primary-300;
+    }
+}
+
 @utility dos-link {
-    @apply text-primary-600 dark:text-primary-400 font-medium hover:underline;
+    @apply text-primary-600 dark:text-primary-300 font-medium hover:underline;
 }
 
 /*

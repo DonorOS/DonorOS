@@ -78,9 +78,9 @@
             <button type="button" class="dos-link text-sm" x-on:click="restored = false">Dismiss</button>
         </div>
 
-        <div class="top-16 z-10 flex flex-col gap-3 lg:sticky">
+        <div class="relative z-10 flex flex-col gap-3 lg:sticky lg:top-16">
             {{-- Reconciliation against the control totals --}}
-            <div class="dos-card grid grid-cols-2 gap-x-8 gap-y-3 px-4 py-3 tabular-nums shadow-sm lg:grid-cols-4" data-reconciliation>
+            <div class="dos-card grid grid-cols-2 gap-x-8 gap-y-3 px-4 py-3 tabular-nums lg:grid-cols-4" data-reconciliation>
                 <div>
                     <p class="dos-eyebrow">Gifts entered</p>
                     <p class="dos-figure text-lg">
@@ -128,13 +128,14 @@
 
             {{-- The row being keyed --}}
             @if ($isOpen)
-                <form wire:submit="addGift" x-ref="form" class="dos-card px-4 py-3 shadow-sm" autocomplete="off" novalidate>
-                    <div class="grid grid-cols-2 items-end gap-3 lg:grid-cols-[minmax(13rem,2fr)_8rem_7rem_9.5rem_minmax(8rem,1fr)_minmax(8rem,1fr)_auto]">
-                        <div class="relative col-span-2 lg:col-span-1">
+                <form wire:submit="addGift" x-ref="form" class="dos-card @container px-4 py-3" autocomplete="off" novalidate>
+                    {{-- One line where the card has room for it, and otherwise two of four. --}}
+                    <div class="grid grid-cols-2 items-end gap-3 @xl:grid-cols-4 @min-[62rem]:grid-cols-[minmax(13rem,2fr)_8rem_7rem_9.5rem_minmax(8rem,1fr)_minmax(8rem,1fr)_auto]">
+                        <div class="relative col-span-2 @min-[62rem]:col-span-1">
                             <label for="batch-donor" class="dos-eyebrow mb-1 block">Donor</label>
 
                             @if ($donor !== null)
-                                <div class="ring-hairline bg-canvas flex h-9 items-center justify-between gap-2 rounded-lg px-3 ring-1 dark:bg-white/5">
+                                <div class="bg-panel ring-field flex h-9 items-center justify-between gap-2 rounded-lg px-3 ring-1 dark:bg-white/5">
                                     <span class="text-ink truncate text-sm font-medium">{{ $donor->display_name }}</span>
                                     <button type="button" wire:click="clearDonor" tabindex="-1" class="dos-link shrink-0 text-xs">Change</button>
                                 </div>
@@ -313,7 +314,7 @@
                             </x-filament::input.wrapper>
                         </div>
 
-                        <div class="col-span-2 lg:col-span-1">
+                        <div class="col-span-2 @xl:col-span-1">
                             <x-filament::button type="submit" class="w-full">Add</x-filament::button>
                         </div>
                     </div>
@@ -350,7 +351,7 @@
         </div>
 
         {{-- The batch so far, newest first --}}
-        <div class="dos-card overflow-x-auto">
+        <div class="dos-card relative overflow-x-auto">
             <table class="w-full text-sm" data-batch-ledger>
                 <thead>
                     <tr class="border-hairline border-b text-left">

@@ -4,7 +4,7 @@
 --}}
 <section class="flex flex-col gap-3" aria-labelledby="data-health-heading" data-data-health>
     <div class="flex items-baseline justify-between gap-3">
-        <h2 id="data-health-heading" class="font-display text-ink text-lg font-semibold">Data health</h2>
+        <h2 id="data-health-heading" class="text-ink text-lg font-semibold">Data health</h2>
         <a class="dos-link text-sm" href="{{ $dataHealth['url'] }}">All checks</a>
     </div>
 

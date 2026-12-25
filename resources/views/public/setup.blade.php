@@ -27,7 +27,7 @@
             @csrf
 
             <fieldset class="space-y-5" data-step>
-                <legend class="font-display text-ink mb-4 text-lg font-semibold tracking-tight">Create your admin account</legend>
+                <legend class="text-ink mb-4 text-lg font-semibold">Create your admin account</legend>
 
                 <div>
                     <label class="dos-label" for="name">Your name</label>
@@ -67,7 +67,7 @@
             </fieldset>
 
             <fieldset class="mt-10 space-y-5" data-step>
-                <legend class="font-display text-ink mb-4 text-lg font-semibold tracking-tight">Your organization</legend>
+                <legend class="text-ink mb-4 text-lg font-semibold">Your organization</legend>
 
                 <div>
                     <label class="dos-label" for="organization_name">Organization name</label>
@@ -160,7 +160,7 @@
             </fieldset>
 
             <fieldset class="mt-10 space-y-5" data-step>
-                <legend class="font-display text-ink mb-4 text-lg font-semibold tracking-tight">Starting defaults</legend>
+                <legend class="text-ink mb-4 text-lg font-semibold">Starting defaults</legend>
 
                 <div>
                     <label class="dos-label" for="fund_name">Default fund</label>

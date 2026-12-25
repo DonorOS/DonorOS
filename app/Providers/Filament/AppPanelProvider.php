@@ -23,6 +23,7 @@ use App\Services\Extensions\ExtensionProblems;
 use App\Services\Extensions\ExtensionRegistry;
 use Filament\Contracts\Plugin;
 use Filament\Enums\ThemeMode;
+use Filament\FontProviders\LocalFontProvider;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
@@ -38,6 +39,7 @@ use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Vite;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 final class AppPanelProvider extends PanelProvider
@@ -52,7 +54,7 @@ final class AppPanelProvider extends PanelProvider
         100 => 'oklch(0.945 0.024 168)',
         200 => 'oklch(0.885 0.042 168)',
         300 => 'oklch(0.79 0.062 168)',
-        400 => 'oklch(0.64 0.076 169)',
+        400 => 'oklch(0.7 0.076 169)',
         500 => 'oklch(0.47 0.07 170)',
         600 => 'oklch(0.382 0.06 170.3)',
         700 => 'oklch(0.335 0.053 170)',
@@ -62,63 +64,64 @@ final class AppPanelProvider extends PanelProvider
     ];
 
     /**
-     * Gray: cool slate through Slate Ink (800, #1E293B) to Obsidian
-     * (950, #0F1412), which is the dark canvas.
+     * Gray: warm stone, from Paper (50), the light canvas, to a near-neutral
+     * charcoal (950), the dark one. Shade 500 is the lightest that sets text
+     * on Paper, at 5.7 to 1.
      *
      * @var array<int, string>
      */
-    private const array SLATE_INK = [
-        50 => 'oklch(0.984 0.003 247.9)',
-        100 => 'oklch(0.968 0.007 247.9)',
-        200 => 'oklch(0.929 0.013 255.5)',
-        300 => 'oklch(0.869 0.022 252.9)',
-        400 => 'oklch(0.704 0.04 256.8)',
-        500 => 'oklch(0.554 0.046 257.4)',
-        600 => 'oklch(0.446 0.043 257.3)',
-        700 => 'oklch(0.372 0.04 258)',
-        800 => 'oklch(0.279 0.037 260)',
-        900 => 'oklch(0.225 0.009 172)',
-        950 => 'oklch(0.185 0.009 169.2)',
+    private const array STONE = [
+        50 => '#faf9f7',
+        100 => '#f4f2ed',
+        200 => '#e4e1da',
+        300 => '#d2cdc2',
+        400 => '#979185',
+        500 => '#67625a',
+        600 => '#545048',
+        700 => '#423f39',
+        800 => '#2f2d29',
+        900 => '#1e1d1b',
+        950 => '#141412',
     ];
 
     /**
-     * Success: the green of the logo's chip. Shade 600 is Emerald
-     * (#0E9A67), for light surfaces. Shade 400 is Bright Emerald
-     * (#2BC48A), for dark surfaces.
+     * Success: Deep Forest's hue, lighter, for what is posted, paid, or done.
+     * The logo's Emerald is kept to the logo.
      *
      * @var array<int, string>
      */
-    private const array EMERALD = [
-        50 => 'oklch(0.979 0.021 164.5)',
-        100 => 'oklch(0.952 0.047 164.5)',
-        200 => 'oklch(0.905 0.085 164)',
-        300 => 'oklch(0.845 0.122 163.5)',
-        400 => 'oklch(0.73 0.15 161.9)',
-        500 => 'oklch(0.668 0.139 161.9)',
-        600 => 'oklch(0.6071 0.1331 160.65)',
-        700 => 'oklch(0.515 0.112 161.5)',
-        800 => 'oklch(0.432 0.091 162)',
-        900 => 'oklch(0.376 0.075 162.5)',
-        950 => 'oklch(0.262 0.05 163)',
+    private const array LEDGER_GREEN = [
+        50 => 'oklch(0.975 0.012 162)',
+        100 => 'oklch(0.945 0.028 162)',
+        200 => 'oklch(0.89 0.05 162)',
+        300 => 'oklch(0.81 0.075 162)',
+        400 => 'oklch(0.73 0.09 162)',
+        500 => 'oklch(0.61 0.095 162)',
+        600 => 'oklch(0.515 0.085 162)',
+        700 => 'oklch(0.445 0.072 162)',
+        800 => 'oklch(0.38 0.06 162)',
+        900 => 'oklch(0.33 0.05 162)',
+        950 => 'oklch(0.235 0.034 163)',
     ];
 
     /**
-     * Info: Fresh Sage. Shade 600 is #4E7A66.
+     * Info: the blue-gray of ruled paper, for what is only a fact, such as a
+     * campaign's name or a soft credit.
      *
      * @var array<int, string>
      */
-    private const array FRESH_SAGE = [
-        50 => 'oklch(0.975 0.008 164)',
-        100 => 'oklch(0.945 0.017 164)',
-        200 => 'oklch(0.89 0.03 164)',
-        300 => 'oklch(0.81 0.044 164)',
-        400 => 'oklch(0.69 0.055 164)',
-        500 => 'oklch(0.6 0.058 164)',
-        600 => 'oklch(0.541 0.058 164.1)',
-        700 => 'oklch(0.46 0.05 164)',
-        800 => 'oklch(0.39 0.042 164)',
-        900 => 'oklch(0.33 0.035 164)',
-        950 => 'oklch(0.24 0.026 164)',
+    private const array RULED_BLUE = [
+        50 => 'oklch(0.975 0.006 240)',
+        100 => 'oklch(0.945 0.012 240)',
+        200 => 'oklch(0.89 0.022 240)',
+        300 => 'oklch(0.81 0.034 240)',
+        400 => 'oklch(0.72 0.044 240)',
+        500 => 'oklch(0.59 0.05 240)',
+        600 => 'oklch(0.49 0.048 241)',
+        700 => 'oklch(0.425 0.043 242)',
+        800 => 'oklch(0.365 0.036 243)',
+        900 => 'oklch(0.31 0.029 244)',
+        950 => 'oklch(0.23 0.021 245)',
     ];
 
     /**
@@ -131,20 +134,41 @@ final class AppPanelProvider extends PanelProvider
         100 => 'oklch(0.945 0.025 65)',
         200 => 'oklch(0.895 0.045 63)',
         300 => 'oklch(0.82 0.065 62)',
-        400 => 'oklch(0.72 0.08 61)',
+        400 => 'oklch(0.75 0.08 61)',
         500 => 'oklch(0.631 0.086 60.4)',
-        600 => 'oklch(0.55 0.082 58)',
-        700 => 'oklch(0.47 0.072 56)',
+        600 => 'oklch(0.53 0.082 58)',
+        700 => 'oklch(0.46 0.072 56)',
         800 => 'oklch(0.4 0.06 55)',
         900 => 'oklch(0.34 0.05 54)',
         950 => 'oklch(0.25 0.038 53)',
     ];
 
+    /**
+     * Danger: brick, for what failed, was voided, or cannot be undone.
+     *
+     * @var array<int, string>
+     */
+    private const array BRICK = [
+        50 => 'oklch(0.975 0.01 28)',
+        100 => 'oklch(0.945 0.025 28)',
+        200 => 'oklch(0.89 0.05 28)',
+        300 => 'oklch(0.815 0.085 28)',
+        400 => 'oklch(0.73 0.12 28)',
+        500 => 'oklch(0.58 0.145 28)',
+        600 => 'oklch(0.5 0.14 28)',
+        700 => 'oklch(0.44 0.122 28)',
+        800 => 'oklch(0.38 0.1 28)',
+        900 => 'oklch(0.33 0.08 28)',
+        950 => 'oklch(0.24 0.055 28)',
+    ];
+
+    private const string SANS_FILE = 'node_modules/@fontsource-variable/ibm-plex-sans/files/ibm-plex-sans-latin-wght-normal.woff2';
+
     public function panel(Panel $panel): Panel
     {
-        // Body text is Filament's bundled, self-hosted Inter. Calling font()
-        // would switch it to a third-party font CDN. The display and mono
-        // faces are bundled by Vite from the theme stylesheet.
+        // The three faces are bundled by Vite from the theme stylesheet and
+        // served by the application. The local provider is named for each,
+        // because Filament otherwise asks a third-party font CDN for it.
         $panel
             ->default()
             ->id('app')
@@ -158,12 +182,16 @@ final class AppPanelProvider extends PanelProvider
             ->favicon(fn (): string => asset('favicon.svg'))
             ->renderHook(PanelsRenderHook::HEAD_END, fn (): View => view('filament.app.icons'))
             ->viteTheme('resources/css/filament/app/theme.css')
+            ->font('IBM Plex Sans Variable', provider: LocalFontProvider::class, preload: fn (): array => [Vite::asset(self::SANS_FILE)])
+            ->monoFont('IBM Plex Mono', provider: LocalFontProvider::class)
+            ->serifFont('Source Serif 4 Variable', provider: LocalFontProvider::class)
             ->colors([
                 'primary' => self::DEEP_FOREST,
-                'gray' => self::SLATE_INK,
-                'success' => self::EMERALD,
-                'info' => self::FRESH_SAGE,
+                'gray' => self::STONE,
+                'success' => self::LEDGER_GREEN,
+                'info' => self::RULED_BLUE,
                 'warning' => self::WARM_OAK,
+                'danger' => self::BRICK,
             ])
             ->darkMode()
             ->defaultThemeMode(ThemeMode::Light)

@@ -5,7 +5,7 @@
 
 <x-filament-panels::page>
     <div class="flex max-w-5xl flex-col gap-6">
-        <div class="flex flex-wrap items-center gap-1" role="tablist" aria-label="Duplicates">
+        <div class="dos-tabs" role="tablist" aria-label="Duplicates">
             @foreach ($tabs as $key => $option)
                 <button
                     type="button"
@@ -13,14 +13,10 @@
                     wire:click="showTab('{{ $key }}')"
                     aria-selected="{{ $tab === $key ? 'true' : 'false' }}"
                     data-tab="{{ $key }}"
-                    @class([
-                        'flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm font-medium transition',
-                        'bg-primary-600/8 text-primary-700 dark:text-primary-300 dark:bg-white/8' => $tab === $key,
-                        'text-ink-muted hover:text-ink' => $tab !== $key,
-                    ])
+                    class="dos-tab"
                 >
                     {{ $option['label'] }}
-                    <span class="tabular-nums opacity-70" data-count>{{ number_format($option['count']) }}</span>
+                    <span class="text-ink-muted tabular-nums" data-count>{{ number_format($option['count']) }}</span>
                 </button>
             @endforeach
         </div>

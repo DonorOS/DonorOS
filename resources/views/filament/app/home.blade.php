@@ -11,7 +11,7 @@
         <section class="dos-card flex flex-col gap-4 p-5" aria-labelledby="getting-started-heading" data-getting-started>
             <div class="flex items-start justify-between gap-4">
                 <div>
-                    <h2 id="getting-started-heading" class="font-display text-ink text-lg font-semibold tracking-tight">Getting started</h2>
+                    <h2 id="getting-started-heading" class="text-ink text-lg font-semibold tracking-tight">Getting started</h2>
                     <p class="text-ink-soft text-sm">Four things most organizations do first. Take them in any order.</p>
                 </div>
                 {{ $this->dismissGettingStartedAction }}
@@ -87,7 +87,11 @@
         <x-optional-link :href="$unacknowledgedUrl" as="article" linked="hover:ring-primary-600/40 transition" class="dos-card flex flex-col gap-3 p-5">
             <h2 class="dos-eyebrow">Unacknowledged gifts</h2>
             <p class="dos-figure text-3xl">{{ number_format($kpis->unacknowledgedCount) }}</p>
-            <p class="text-primary-600 dark:text-primary-400 text-xs font-medium">
+            <p @class([
+                'text-xs',
+                'text-primary-600 dark:text-primary-400 font-medium' => $unacknowledgedUrl !== null,
+                'text-ink-muted' => $unacknowledgedUrl === null,
+            ])>
                 {{ match (true) {
                     $kpis->unacknowledgedCount === 0 => 'Every gift has been thanked',
                     $unacknowledgedUrl === null => 'Waiting to be thanked',
@@ -101,7 +105,7 @@
         {{-- Stewardship queue --}}
         <section class="flex flex-col gap-3 xl:col-span-3" aria-labelledby="stewardship-heading">
             <div class="flex items-baseline justify-between gap-3">
-                <h2 id="stewardship-heading" class="font-display text-ink text-lg font-semibold">Stewardship queue</h2>
+                <h2 id="stewardship-heading" class="text-ink text-lg font-semibold">Stewardship queue</h2>
                 <span class="text-ink-muted text-sm tabular-nums">{{ number_format($queueCount) }} {{ Str::plural('item', $queueCount) }}</span>
             </div>
 
@@ -112,13 +116,13 @@
                     @foreach ($queue as $item)
                         <li wire:key="{{ $item->key }}" wire:transition class="flex gap-3 p-4">
                             <span @class([
-                                'flex size-8 shrink-0 items-center justify-center rounded-full',
-                                'bg-warning-500/12 text-warning-600 dark:text-warning-400' => $item->type === StewardshipItemType::RecurringPlan,
-                                'text-ink-muted bg-gray-950/5 dark:bg-white/8' => $item->type === StewardshipItemType::Task,
+                                'flex h-5 w-5 shrink-0 items-center justify-center',
+                                'text-warning-600 dark:text-warning-400' => $item->type === StewardshipItemType::RecurringPlan,
+                                'text-ink-muted' => $item->type === StewardshipItemType::Task,
                             ])>
                                 <x-filament::icon
                                     :icon="$item->type === StewardshipItemType::RecurringPlan ? 'heroicon-o-arrow-path' : 'heroicon-o-clipboard-document-check'"
-                                    class="size-4"
+                                    class="size-5"
                                 />
                             </span>
 
@@ -204,7 +208,7 @@
         {{-- Recent gifts --}}
         <section class="flex flex-col gap-3" aria-labelledby="recent-gifts-heading">
             <div class="flex items-baseline justify-between gap-3">
-                <h2 id="recent-gifts-heading" class="font-display text-ink text-lg font-semibold">Recent gifts</h2>
+                <h2 id="recent-gifts-heading" class="text-ink text-lg font-semibold">Recent gifts</h2>
                 @can(Ability::ManageGifts)
                     <a class="dos-link text-sm" href="{{ GiftResource::getUrl() }}">All gifts</a>
                 @endcan

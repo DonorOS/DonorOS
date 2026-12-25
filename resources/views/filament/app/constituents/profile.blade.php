@@ -54,7 +54,7 @@
                         aria-pressed="{{ $profile->scope === $option ? 'true' : 'false' }}"
                         @class([
                             'rounded-md px-3 py-1 text-sm font-medium transition',
-                            'bg-canvas text-ink ring-hairline shadow-xs ring-1 dark:bg-gray-800' => $profile->scope === $option,
+                            'bg-panel text-ink ring-hairline ring-1 dark:bg-gray-800' => $profile->scope === $option,
                             'text-ink-muted hover:text-ink' => $profile->scope !== $option,
                         ])
                     >
@@ -299,18 +299,14 @@
                 </form>
             @endcan
 
-            <div class="flex flex-wrap items-center gap-1" role="tablist" aria-label="Show">
+            <div class="dos-tabs" role="tablist" aria-label="Show">
                 @foreach ($filters as $option)
                     <button
                         type="button"
                         role="tab"
                         wire:click="$set('filter', '{{ $option->value }}')"
                         aria-selected="{{ $filter === $option->value ? 'true' : 'false' }}"
-                        @class([
-                            'rounded-md px-2.5 py-1 text-sm font-medium transition',
-                            'bg-primary-600/8 text-primary-700 dark:text-primary-300 dark:bg-white/8' => $filter === $option->value,
-                            'text-ink-muted hover:text-ink' => $filter !== $option->value,
-                        ])
+                        class="dos-tab"
                     >
                         {{ $option->getLabel() }}
                     </button>

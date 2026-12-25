@@ -1,6 +1,6 @@
 <x-public.layout :title="'Payment · '.$organization" :heading="$organization">
     <div class="dos-card">
-        <p class="text-ink-muted text-xs font-medium tracking-wide uppercase">Your gift</p>
+        <p class="text-ink-muted text-sm font-medium">Your gift</p>
         <h1 class="dos-heading mt-2 tabular-nums">{{ $amount }}@if ($repeats !== null) <span class="text-ink-soft text-base font-normal">{{ $repeats }}</span>@endif</h1>
         <p class="text-ink-soft mt-1">{{ $description }}</p>
 

@@ -158,7 +158,7 @@ Keep pages thin: a page takes input, calls an action, and shows the result. Wrap
 
 **Who may see it.** Gate what you add with the abilities in `App\Enums\Ability`, wherever it can be reached: `RequiresAbility` on a page, `authorize()` on an action, and a policy for a resource. A button that is hidden must also be refused when it is called. An extension does not add roles.
 
-**How it looks.** Use the workspace's tokens (`ink`, `ink-soft`, `ink-muted`, `canvas`, `hairline`) and its `dos-*` utilities, not individual shades, and check each screen in light and in dark mode. Use `tabular-nums` wherever figures are compared.
+**How it looks.** Use the workspace's tokens (`ink`, `ink-soft`, `ink-muted`, `canvas`, `panel`, `hairline`) and its `dos-*` utilities, not individual shades, and check each screen in light and in dark mode. Use `tabular-nums` wherever figures are compared.
 
 **Money on a screen.** Take an amount with `App\Filament\Forms\MoneyInput`, which hands your action integer cents. Show one with `App\Filament\Tables\MoneyColumn`, `App\Filament\Infolists\MoneyEntry`, or `MoneyService::format()`.
 

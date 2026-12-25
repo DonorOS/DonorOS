@@ -75,7 +75,7 @@
 
             @case(ImportRunStatus::Staging)
                 <section class="dos-card flex max-w-3xl flex-col gap-3 p-5" aria-live="polite" data-import-reading>
-                    <h2 class="font-display text-ink text-lg font-semibold tracking-tight">Reading the records</h2>
+                    <h2 class="text-ink text-lg font-semibold tracking-tight">Reading the records</h2>
                     @if ($reading['total'] !== null)
                         <div class="dos-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ $reading['percent'] }}">
                             <div class="dos-meter-fill" style="width: {{ $reading['percent'] }}%"></div>
@@ -98,7 +98,7 @@
             @case(ImportRunStatus::Checking)
             @case(ImportRunStatus::Importing)
                 <section class="dos-card flex max-w-3xl flex-col gap-3 p-5" aria-live="polite">
-                    <h2 class="font-display text-ink text-lg font-semibold tracking-tight">
+                    <h2 class="text-ink text-lg font-semibold tracking-tight">
                         {{ match (true) {
                             $run->status === ImportRunStatus::Importing => 'Importing',
                             $run->isFromSource() => 'Checking the rows',
@@ -123,7 +123,7 @@
 
             @case(ImportRunStatus::Canceled)
                 <section class="dos-card flex max-w-3xl flex-col gap-2 p-5 text-sm">
-                    <h2 class="font-display text-ink text-lg font-semibold tracking-tight">This import was discarded</h2>
+                    <h2 class="text-ink text-lg font-semibold tracking-tight">This import was discarded</h2>
                     <p class="text-ink-soft">
                         @if ($run->isFromSource())
                             Nothing that was read was saved to your records. Start again from Imports to read it once more.
@@ -168,7 +168,7 @@
                 @if ($run->status === ImportRunStatus::Ready)
                     <section class="dos-card flex max-w-3xl flex-col gap-4 p-5 text-sm">
                         @if ($migrationUrl !== null)
-                            <h2 class="font-display text-ink text-lg font-semibold tracking-tight">Checked, and waiting for the migration</h2>
+                            <h2 class="text-ink text-lg font-semibold tracking-tight">Checked, and waiting for the migration</h2>
                             <p class="text-ink-soft" data-import-waits-for-migration>
                                 @if ($run->issue_count > 0)
                                     {{ number_format($run->issue_count) }} {{ $run->issue_count === 1 ? 'row needs' : 'rows need' }} attention and will be left out.
@@ -179,7 +179,7 @@
                                 A row that looks like a record on file comes in as a record of its own, and is marked below.
                             </p>
                         @elseif ($run->importableCount() === 0)
-                            <h2 class="font-display text-ink text-lg font-semibold tracking-tight">No row can be imported yet</h2>
+                            <h2 class="text-ink text-lg font-semibold tracking-tight">No row can be imported yet</h2>
                             <p class="text-ink-soft">
                                 Every row has a problem. Download the rows with their reasons, fix them, and upload the file again,
                                 or change the matching if a column was read as the wrong field.
@@ -187,7 +187,7 @@
                         @else
                             @if ($run->match_count > 0)
                                 <div class="flex flex-col gap-3">
-                                    <h2 class="font-display text-ink text-lg font-semibold tracking-tight">
+                                    <h2 class="text-ink text-lg font-semibold tracking-tight">
                                         {{ number_format($run->match_count) }} {{ $run->match_count === 1 ? 'row is' : 'rows are' }} already on file
                                     </h2>
                                     @if ($hasChoice)
@@ -201,7 +201,7 @@
                                     @endif
                                 </div>
                             @else
-                                <h2 class="font-display text-ink text-lg font-semibold tracking-tight">Ready to import</h2>
+                                <h2 class="text-ink text-lg font-semibold tracking-tight">Ready to import</h2>
                             @endif
 
                             @if ($acknowledgedCount > 0)

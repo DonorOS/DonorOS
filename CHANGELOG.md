@@ -2,6 +2,21 @@
 
 All notable changes to DonorOS are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and DonorOS follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- The workspace, the giving pages, and the emails have a new look: warm paper, white panels, hairline borders, and deep green kept for what can be done. Text, field borders, and placeholders have more contrast, table rows are closer together, and shadows are gone from everything but menus, dialogs, and notices. Dark mode follows. The logo is as it was, and nothing has moved.
+- IBM Plex Sans is the interface font and IBM Plex Mono sets codes and check numbers, in place of Inter and JetBrains Mono. Source Serif 4 sets the headings of the public pages and the sign-in pages. All three are served by the application.
+- An extension that uses the workspace's tokens and `dos-*` utilities takes on the new look with no change. `panel` and `field` are new tokens, for a white surface and for the edge of a field.
+- The button a giving page offers to paste into a website is deep green. One already pasted stays as it is.
+- On a public demo, the sign-in page is a choice of roles that says what each can see and do, and when the sample data is put back. The email address and password are under it, closed until they are wanted. The sample nonprofit is Mill Street Community Center, and its people have new names.
+
+### Fixed
+
+- On a phone, batch entry and Settings no longer scroll sideways, and the Quick Gift button keeps to one line.
+- The row for keying a gift into a batch fits its card at every width. In a window narrower than about 1,400 pixels, its last fields were cut off.
+
 ## [1.4.1] - 2026-12-23
 
 ### Fixed

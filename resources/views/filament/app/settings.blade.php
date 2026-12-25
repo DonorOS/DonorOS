@@ -151,7 +151,7 @@
                     @if ($events->isEmpty())
                         <p class="text-ink-muted">No event has been received yet.</p>
                     @else
-                        <div class="ring-hairline overflow-x-auto rounded-lg ring-1">
+                        <div class="ring-hairline relative overflow-x-auto rounded-lg ring-1">
                             <table class="w-full text-sm" data-webhook-activity>
                                 <thead>
                                     <tr class="border-hairline border-b text-left">

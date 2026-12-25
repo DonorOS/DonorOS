@@ -4,14 +4,12 @@
             <li>
                 <a href="{{ $view['url'] }}" class="dos-card hover:ring-primary-600/40 flex h-full flex-col gap-3 p-5 transition">
                     <div class="flex items-start justify-between gap-3">
-                        <span class="bg-primary-600/8 text-primary-600 dark:text-primary-300 flex size-9 items-center justify-center rounded-lg dark:bg-white/8">
-                            <x-filament::icon :icon="$view['icon']" class="size-5" />
-                        </span>
+                        <x-filament::icon :icon="$view['icon']" class="text-ink-muted size-5 shrink-0" />
                         <livewire:view-count :view="$view['class']" :key="$view['class']" />
                     </div>
 
                     <div class="flex flex-col gap-1">
-                        <h2 class="font-display text-ink text-base font-semibold">{{ $view['title'] }}</h2>
+                        <h2 class="text-ink text-base font-semibold">{{ $view['title'] }}</h2>
                         <p class="text-ink-muted text-sm">{{ $view['description'] }}</p>
                     </div>
                 </a>

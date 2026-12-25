@@ -1,6 +1,6 @@
 <x-public.layout :title="'Demo checkout · '.$organization" :heading="$organization">
     <div class="dos-card">
-        <p class="text-ink-muted text-xs font-medium tracking-wide uppercase">Demo checkout</p>
+        <p class="text-ink-muted text-sm font-medium">Demo checkout</p>
         <h1 class="dos-heading mt-2 tabular-nums">{{ $amount }}</h1>
         <p class="text-ink-soft mt-1">{{ $checkout->description }}</p>
 
