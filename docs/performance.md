@@ -4,7 +4,7 @@ How DonorOS answers with a large organization's records on file, what was change
 
 ## The machine and the database
 
-- 8 processor cores, 31 GB of memory, and an NVMe solid-state disk.
+- A laptop with 4 processor cores (8 threads), 31 GB of memory, and an NVMe solid-state disk.
 - PostgreSQL 16 in the image the Compose stack runs, `postgres:16-alpine`, with its default settings: 128 MB of shared buffers and 4 MB of memory for each sort. Every write was made durable, and autovacuum was on, as in production.
 - The application ran on the same machine and reached PostgreSQL through a published port.
 
