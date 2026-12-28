@@ -1,0 +1,40 @@
+name: Audit
+
+# Looks for published advisories against the locked dependencies: each week,
+# so that one published after the last change is still found, and whenever a
+# lock file changes.
+
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  push:
+    paths:
+      - composer.lock
+      - package-lock.json
+      - .github/workflows/audit.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  composer:
+    name: PHP packages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: none
+
+      - run: composer audit --locked
+
+  npm:
+    name: JavaScript packages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - run: npm audit --audit-level=moderate
