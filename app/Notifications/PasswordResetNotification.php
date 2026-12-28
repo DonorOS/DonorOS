@@ -6,13 +6,18 @@ namespace App\Notifications;
 
 use App\Services\Organization\OrganizationSettingsService;
 use Filament\Auth\Notifications\ResetPassword;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Notifications\Messages\MailMessage;
 
 /**
  * The email with the link where a user chooses a new password, set as the
  * workspace's other mail is.
+ *
+ * It waits on the queue with its link, which is all that is needed to set
+ * the password. The job is therefore stored encrypted, in `jobs` and in
+ * `failed_jobs` alike, so that reading the database is not enough to use it.
  */
-final class PasswordResetNotification extends ResetPassword
+final class PasswordResetNotification extends ResetPassword implements ShouldBeEncrypted
 {
     /**
      * @param  mixed  $notifiable

@@ -2,6 +2,49 @@
 
 All notable changes to DonorOS are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and DonorOS follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+A review of DonorOS's security, and what it led to. Read **Upgrading** before you install this release.
+
+### Upgrading
+
+- DonorOS now answers only under the host name in `APP_URL`. If your team reaches it under another address as well, list each in the new `TRUSTED_HOSTS` setting, or a request under that address is answered with 400 and a line that says why. `localhost` and `127.0.0.1` are always answered.
+- A new password is at least 12 characters. Passwords already chosen keep working.
+- Choosing a new password through an emailed link disconnects that person's AI connections, who then connects again.
+- `php artisan donoros:oauth-keys --rotate` now disconnects every AI connection, so that none made under the old key outlives it.
+- `php artisan db:seed` no longer creates a user. It created an admin with a known password, which no installation should hold. Create the first admin through `/setup` or `php artisan donoros:admin`.
+- An AI app that asks for a connection must use PKCE with S256, as the MCP specification requires.
+
+### Security
+
+- A person whose role only reads campaigns and funds could save one by calling the page directly. Saving now checks the role, as the button did.
+- A password reset link could be made to carry a host name a visitor supplied. DonorOS refuses a request under a name it was not given.
+- Text a donor typed into a giving page, or that arrived in an imported file, was shown as markup in some notices to staff. It is now shown as text everywhere, and a giving page takes no `<` or `>` in a name or an address.
+- Choosing a new password left that person's AI connections working. They are now disconnected.
+- A person could be signed out of the workspace by an address that asked for a new sign-in on the page that approves an AI connection. That request is no longer honoured.
+- Text a person typed could close the marker that tells an AI app it is information, not instructions. The marker is removed from such text, however it is written.
+- The log of AI requests could keep a name or an email address put where an id belongs. It now keeps only numbers, dates, and fixed choices as given.
+- A column heading that a spreadsheet would run as a formula is marked as text in an exported file, as values already were.
+- A query that fails is logged without its values, which could hold a donor's details.
+- Dependencies are updated past every published advisory.
+
+### Added
+
+- Sign-in is limited for each email address as well as for each visitor's address: ten wrong tries close sign-in for that address for fifteen minutes.
+- Every answer carries headers that tell a browser not to draw DonorOS inside another site, to keep to HTTPS once it is served that way, and to read each file as the type it is given.
+- The sign-in cookie is sent over HTTPS only once `APP_URL` is an `https://` address. `SESSION_SECURE_COOKIE` overrides it, and `SESSION_LIFETIME` sets how many idle minutes sign a person out.
+- Requests to `/mcp` without a valid token are limited by address.
+- Each container's log is kept to 50 MB, and the example nginx configuration refuses a request for any other host name.
+- A weekly check of the locked dependencies against published advisories.
+- `SECURITY.md` lists what DonorOS does not protect against, and the self-hosting guide has a section, Keeping DonorOS secure, on what is left to the operator, with how to encrypt a backup.
+
+### Changed
+
+- "Remember me" keeps a person signed in for 30 days, not 400.
+- An import takes a file of up to 500 columns.
+- A password reset email is encrypted while it waits on the queue.
+- The official migration sources that read an API follow no redirect.
+
 ## [1.5.0] - 2026-12-25
 
 ### Changed

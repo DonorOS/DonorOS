@@ -8,6 +8,7 @@ use App\Http\Controllers\Mcp\AuthorizeController;
 use App\Http\Controllers\Mcp\DenyController;
 use App\Http\Controllers\Mcp\ProtectedResourceMetadataController;
 use App\Http\Controllers\Mcp\RegisterClientController;
+use App\Http\Middleware\LimitRequestsByAddress;
 use App\Mcp\McpRegistrar;
 use App\Mcp\Servers\DonorOsServer;
 use Illuminate\Support\Facades\Route;
@@ -21,9 +22,10 @@ use Laravel\Passport\Http\Controllers\AccessTokenController;
 
 // The server, for AI clients on the internet: Claude, ChatGPT, Grok Build,
 // and any other MCP client. Each request carries a token, and acts as the
-// person who approved it.
+// person who approved it. An address is limited before its token is read,
+// since the limit for each person counts only requests that carry a good one.
 Mcp::web('/'.McpRegistrar::PATH, DonorOsServer::class)
-    ->middleware(['auth:api', 'throttle:mcp'])
+    ->middleware([LimitRequestsByAddress::class.':mcp,'.McpRegistrar::MOST_REQUESTS_A_MINUTE_FROM_ONE_ADDRESS, 'auth:api', 'throttle:mcp'])
     ->name('mcp');
 
 // The same server over stdio, for a client on the server itself:

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests;
 
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Tests\Fixtures\Environment;
 use Tests\Fixtures\Extensions\BootsWithExtensionsDisabled;
@@ -52,6 +53,14 @@ abstract class TestCase extends BaseTestCase
 
         // Tokens are signed with a key made for the run, not one in the database.
         TestSigningKeys::install();
+    }
+
+    protected function tearDown(): void
+    {
+        // The host names a request was held to stay set for the process.
+        Request::setTrustedHosts([]);
+
+        parent::tearDown();
     }
 
     /**

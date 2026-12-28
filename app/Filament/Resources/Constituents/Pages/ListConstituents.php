@@ -71,7 +71,7 @@ final class ListConstituents extends ListRecords
                         return $constituent;
                     }));
 
-                    Notification::make()->success()->title("{$constituent->display_name} added")->send();
+                    Notification::make()->success()->title(e("{$constituent->display_name} added"))->send();
 
                     $this->redirect(ConstituentResource::getUrl('view', ['record' => $constituent]));
                 }),

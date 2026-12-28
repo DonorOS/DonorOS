@@ -81,5 +81,6 @@ it('says plainly why a file cannot be read', function (string $contents, string 
     'an older workbook' => ["\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1", 'This looks like a spreadsheet workbook.'],
     'something that is not text' => ["Name,City\nAda\0\0,London\n", 'This file is not a CSV file.'],
     'more than 10 MB' => [str_repeat('a', CsvFileReader::MAX_BYTES + 1), 'This file is larger than 10 MB.'],
+    'more columns than any export has' => [implode(',', array_map(fn (int $number): string => "Column {$number}", range(1, CsvFileReader::MAX_COLUMNS + 1)))."\nAda\n", 'This file has 501 columns. Import up to 500'],
     'more rows than one import takes' => ["Name\n".str_repeat("Ada\n", CsvFileReader::MAX_ROWS + 1), 'This file has 50,001 rows. Import up to 50,000 at a time'],
 ]);

@@ -174,7 +174,7 @@ describe('finishing setup', function () {
         'no email' => [['email' => ''], 'email', 'Enter your email address.'],
         'an email that is not one' => [['email' => 'ada at riverbend'], 'email', 'Enter a valid email address.'],
         'no password' => [['password' => '', 'password_confirmation' => ''], 'password', 'Choose a password.'],
-        'a short password' => [['password' => 'short', 'password_confirmation' => 'short'], 'password', 'The password field must be at least 8 characters.'],
+        'a password one character short of twelve' => [['password' => 'eleven-char', 'password_confirmation' => 'eleven-char'], 'password', 'The password field must be at least 12 characters.'],
         'passwords that differ' => [['password_confirmation' => 'something else entirely'], 'password', 'The two passwords do not match.'],
         'no organization name' => [['organization_name' => ' '], 'organization_name', 'Enter the name of your organization.'],
         'an EIN that is not one' => [['ein' => '12-34567'], 'ein', 'An EIN has nine digits, such as 12-3456789.'],

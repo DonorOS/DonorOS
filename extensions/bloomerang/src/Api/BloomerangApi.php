@@ -139,8 +139,10 @@ final readonly class BloomerangApi
         $url = rtrim($this->apiUrl, '/').$path.($values === [] ? '' : '?'.http_build_query($values));
 
         try {
+            // A redirect is not followed: the key would go wherever it led.
             $response = Http::withHeaders(['X-API-KEY' => $this->apiKey])
                 ->acceptJson()
+                ->withoutRedirecting()
                 ->timeout($this->timeout)
                 ->connectTimeout($this->connectTimeout)
                 ->get($url);

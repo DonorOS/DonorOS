@@ -322,7 +322,7 @@ final class ViewGift extends ViewRecord
 
     private function finish(string $message, Gift $gift): void
     {
-        Notification::make()->success()->title($message)->send();
+        Notification::make()->success()->title(e($message))->send();
 
         $this->redirect(GiftResource::getUrl('view', ['record' => $gift]));
     }

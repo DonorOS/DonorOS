@@ -14,11 +14,20 @@
 # An extension of your own has settings this file does not name. They are
 # read from .env.extensions, if you make one.
 
+# A container's log is kept to five files of 10 MB, so that it cannot fill
+# the disk, and what it holds does not stay for good.
+x-logging: &logging
+    driver: json-file
+    options:
+        max-size: 10m
+        max-file: "5"
+
 x-donoros: &donoros
     # The image is built here by the app service and is never pulled.
     image: donoros:local
     pull_policy: never
     restart: unless-stopped
+    logging: *logging
     # The settings of an extension of your own. What environment sets below
     # is taken from there, whatever this file says.
     env_file:
@@ -31,6 +40,9 @@ x-donoros: &donoros
         APP_KEY: ${APP_KEY:?Set APP_KEY in .env}
         APP_URL: ${APP_URL:-http://localhost:8000}
         TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+        TRUSTED_HOSTS: ${TRUSTED_HOSTS:-}
+        SESSION_LIFETIME: ${SESSION_LIFETIME:-120}
+        SESSION_SECURE_COOKIE: ${SESSION_SECURE_COOKIE:-}
         LOG_CHANNEL: stderr
         DB_CONNECTION: pgsql
         DB_HOST: postgres
@@ -82,6 +94,9 @@ services:
     postgres:
         image: postgres:16-alpine
         restart: unless-stopped
+        logging: *logging
+        security_opt:
+            - no-new-privileges:true
         environment:
             POSTGRES_DB: donoros
             POSTGRES_USER: donoros

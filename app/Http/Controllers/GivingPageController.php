@@ -51,7 +51,7 @@ final class GivingPageController extends Controller
         $chosen = is_string($before) ? $before : (string) ($presets[1] ?? $presets[0] ?? StartGivingCheckoutRequest::OTHER_AMOUNT);
         $typed = $request->old('custom_amount');
         $chosenCents = match (true) {
-            ctype_digit($chosen) => (int) $chosen,
+            ctype_digit($chosen) && strlen($chosen) <= 9 => (int) $chosen,
             is_string($typed) && $money->isValid($typed) => $money->toCents($typed),
             default => 0,
         };

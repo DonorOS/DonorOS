@@ -9,6 +9,7 @@ use App\Models\Constituent;
 use App\Models\DuplicateDismissal;
 use App\Models\OrganizationSetting;
 use App\Models\User;
+use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Queue;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -77,6 +78,23 @@ it('merges a pair into the record a person chooses to keep', function () {
         ->and($second->refresh()->isArchived())->toBeFalse()
         ->and($second->emailAddresses()->pluck('email')->all())->toBe(['elena@example.org'])
         ->and($second->interactions()->sole()->created_by)->toBe($user->id);
+});
+
+it('shows the name in its notice as it was typed, not as markup', function () {
+    $markup = '<a href="https://example.test/sign-in">Sign in again</a>';
+    $first = personOnFile('Elena', $markup, email: 'elena@example.org');
+    $second = personOnFile('Elena', $markup, email: 'elena@example.org');
+    buildMatchKeys();
+
+    openDuplicates()
+        ->callAction('merge', data: ['keep' => $second->id], arguments: ['first' => $first->id, 'second' => $second->id])
+        ->assertHasNoActionErrors()
+        ->assertNotified(
+            Notification::make()
+                ->success()
+                ->title('Records merged')
+                ->body('Everything is now with Elena &lt;a href=&quot;https://example.test/sign-in&quot;&gt;Sign in again&lt;/a&gt;.'),
+        );
 });
 
 it('asks which record to keep before it merges', function () {

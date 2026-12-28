@@ -6,6 +6,7 @@ use App\Enums\McpOutcome;
 use App\Enums\McpPrimitiveKind;
 use App\Enums\McpTier;
 use App\Enums\McpTransport;
+use App\Mcp\Resources\DonorResource;
 use App\Mcp\Resources\OrganizationResource;
 use App\Mcp\Servers\DonorOsServer;
 use App\Models\McpAuditLog;
@@ -96,6 +97,26 @@ it('keeps ids, amounts, and choices, and only the shape of anything a person typ
         'raw_text' => '[text, 33 characters]',
         'status' => 'open',
     ]);
+});
+
+it('keeps only the shape of a name or an address put where an id, a date, or a choice belongs', function (mixed $given, mixed $kept): void {
+    expect(app(McpArgumentRedactor::class)->redact(['donor_id' => $given], ['donor_id']))->toBe(['donor_id' => $kept]);
+})->with([
+    'a name' => ['Margaret Chen', '[text, 13 characters]'],
+    'an email address' => ['jane@example.org', '[text, 16 characters]'],
+    'a name among ids' => [[12, 'Margaret Chen'], '[list, 2 items]'],
+    'a sentence that starts like a choice' => ["posted\nand her address is 12 Mill St", '[text, 36 characters]'],
+    'an id sent as text' => ['12', '12'],
+    'a date' => ['2026-07-01', '2026-07-01'],
+    'a choice' => ['first-time-donors', 'first-time-donors'],
+]);
+
+it('does not repeat in the log what a resource was asked for', function (): void {
+    Passport::actingAs(User::factory()->create(), ['mcp:read']);
+
+    DonorOsServer::resource(DonorResource::class, ['id' => 'jane@example.org'])->assertHasErrors(['No constituent has that id.']);
+
+    expect(json_encode(McpAuditLog::query()->sole()->only(['arguments', 'message'])))->not->toContain('jane');
 });
 
 it('keeps an entry a year, and removes it after', function (): void {

@@ -6,6 +6,7 @@ namespace App\Filament\Clusters\CampaignsAndFunds\Resources\Campaigns\Pages;
 
 use App\Actions\Campaigns\Data\CampaignData;
 use App\Actions\Campaigns\ManageCampaignsAction;
+use App\Enums\Ability;
 use App\Filament\Clusters\CampaignsAndFunds\CampaignsAndFundsCluster;
 use App\Filament\Clusters\CampaignsAndFunds\Resources\Campaigns\CampaignResource;
 use App\Filament\Concerns\ReportsInvariantViolations;
@@ -16,6 +17,7 @@ use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ManageRecords;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Facades\Gate;
 
 final class ManageCampaigns extends ManageRecords
 {
@@ -80,10 +82,15 @@ final class ManageCampaigns extends ManageRecords
      * for one on file. A rule that refuses it is shown, and the form stays
      * open.
      *
+     * The ability is checked here as well as on the buttons, because a
+     * browser can call a page's public method without pressing one.
+     *
      * @param  array<string, mixed>  $data
      */
     public function save(Action $action, array $data, ?Campaign $campaign = null): Campaign
     {
+        Gate::authorize(Ability::ManageCampaignsAndFunds);
+
         $campaigns = app(ManageCampaignsAction::class);
 
         $campaignData = new CampaignData(

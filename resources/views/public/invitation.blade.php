@@ -21,7 +21,7 @@
                 @error('password')
                     <p class="dos-error" id="password-error">{{ $message }}</p>
                 @else
-                    <p class="dos-hint">At least 8 characters.</p>
+                    <p class="dos-hint">At least 12 characters. A few words you will remember work well.</p>
                 @enderror
             </div>
 

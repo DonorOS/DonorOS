@@ -34,7 +34,7 @@ return [
     |
     */
 
-    'lifetime' => (int) env('SESSION_LIFETIME', 120),
+    'lifetime' => (int) (env('SESSION_LIFETIME') ?: 120),
 
     'expire_on_close' => env('SESSION_EXPIRE_ON_CLOSE', false),
 
@@ -169,9 +169,16 @@ return [
     | to the server if the browser has a HTTPS connection. This will keep
     | the cookie from being sent to you when it can't be done securely.
     |
+    | Once APP_URL is an https:// address the cookie is sent over HTTPS
+    | only, whatever a request looks like when it arrives, so a proxy that
+    | is not yet trusted cannot have it issued without the flag. Set
+    | SESSION_SECURE_COOKIE to say otherwise.
+    |
     */
 
-    'secure' => env('SESSION_SECURE_COOKIE'),
+    'secure' => in_array(env('SESSION_SECURE_COOKIE'), [null, ''], true)
+        ? (str_starts_with((string) env('APP_URL'), 'https://') ?: null)
+        : filter_var(env('SESSION_SECURE_COOKIE'), FILTER_VALIDATE_BOOLEAN),
 
     /*
     |--------------------------------------------------------------------------

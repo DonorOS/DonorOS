@@ -110,7 +110,9 @@ class AppServiceProvider extends ServiceProvider
             Gate::define($ability->value, fn (User $user): bool => $user->allows($ability));
         }
 
-        Password::defaults(fn (): Password => Password::min(8));
+        // A password is the only thing between a guess and the donor file,
+        // so it is held to a length that guessing does not reach.
+        Password::defaults(fn (): Password => Password::min(12));
 
         // A widget or a profile section an extension adds is drawn so that
         // one that throws leaves the rest of its page standing.

@@ -43,6 +43,9 @@ return [
         'web' => [
             'driver' => 'session',
             'provider' => 'users',
+            // "Remember me" keeps a person signed in on a device for thirty
+            // days, in minutes. The framework's own default is 400 days.
+            'remember' => 43_200,
         ],
 
         // AI connections (RFC 003) present an OAuth or personal access

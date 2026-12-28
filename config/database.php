@@ -45,6 +45,9 @@ return [
             'journal_mode' => null,
             'synchronous' => null,
             'transaction_mode' => 'DEFERRED',
+            // A query that fails is reported with its SQL and not its values,
+            // which may be a donor's name, address, or email.
+            'mask_bindings_in_exception_messages' => true,
         ],
 
         'mysql' => [
@@ -103,6 +106,9 @@ return [
             // Laravel writes timestamps without an offset, so the session must be
             // UTC for `timestamptz` columns to store the instant that was meant.
             'timezone' => 'UTC',
+            // A query that fails is reported with its SQL and not its values,
+            // which may be a donor's name, address, or email.
+            'mask_bindings_in_exception_messages' => true,
             // A query is normally prepared, run, and released: three trips to
             // the database. With this on, it is sent with its values in one,
             // which matters when the database is on another network. The

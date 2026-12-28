@@ -22,6 +22,11 @@ use Symfony\Component\HttpFoundation\Response;
  * A person is asked every time: an earlier approval never approves a new
  * connection silently. A request for any resource but this server is
  * refused, and so is every request while AI connections are off.
+ *
+ * A code challenge must be made with S256, as the server's metadata says.
+ * The library would also take a challenge sent in the clear. And a request
+ * cannot sign the person out: `prompt=login` is left out, because any site
+ * could link to this page with it.
  */
 final class AuthorizeController extends AuthorizationController
 {
@@ -41,7 +46,23 @@ final class AuthorizeController extends AuthorizationController
             return $this->refuse('This connection asks for another server', 'The app asked to connect to an address that is not this DonorOS server. Nothing has been shared.', 400);
         }
 
+        if ($request->query('code_challenge') !== null && $request->query('code_challenge_method') !== 'S256') {
+            return $this->refuse('This connection cannot be made safely', 'The app did not protect its request in the way DonorOS requires (PKCE with S256). Nothing has been shared.', 400);
+        }
+
+        $request->query->set('prompt', self::promptWithoutLogin($request->query('prompt')));
+
         return $this->authorize($psrRequest, $request, $psrResponse, $viewResponse);
+    }
+
+    /**
+     * The `prompt` values a client sent, without `login`.
+     */
+    private static function promptWithoutLogin(mixed $prompt): string
+    {
+        $values = is_string($prompt) ? preg_split('/\s+/', $prompt, -1, PREG_SPLIT_NO_EMPTY) : [];
+
+        return implode(' ', array_filter($values ?: [], fn (string $value): bool => $value !== 'login'));
     }
 
     /**

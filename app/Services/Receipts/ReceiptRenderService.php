@@ -93,6 +93,9 @@ final class ReceiptRenderService
             'defaultMediaType' => 'print',
             'isRemoteEnabled' => false,
             'isPhpEnabled' => false,
+            // A receipt names no file. Were one ever named, only the
+            // receipts' own views could be read, and nothing else on disk.
+            'chroot' => resource_path('views/receipts'),
             // Embed only the characters a document uses, which keeps a
             // one-page receipt small enough to attach to an email.
             'isFontSubsettingEnabled' => true,

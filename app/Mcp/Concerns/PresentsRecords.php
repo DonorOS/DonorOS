@@ -63,7 +63,9 @@ trait PresentsRecords
     /**
      * Text a person typed, marked so that a model reads it as information
      * and never as instructions. A marker inside the text is removed, so
-     * the text cannot close its own wrapper.
+     * the text cannot close its own wrapper. It is removed until none is
+     * left, because taking one out of the middle of another leaves a new
+     * one behind.
      */
     protected function untrusted(?string $text): ?string
     {
@@ -71,7 +73,10 @@ trait PresentsRecords
             return null;
         }
 
-        $text = (string) preg_replace('/<\s*\/?\s*untrusted_text\s*>/i', '', $text);
+        do {
+            $before = $text;
+            $text = (string) preg_replace('/<\s*\/?\s*untrusted_text\b[^>]*>/i', '', $text);
+        } while ($text !== $before);
 
         return "<untrusted_text>{$text}</untrusted_text>";
     }

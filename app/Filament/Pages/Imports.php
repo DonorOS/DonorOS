@@ -232,8 +232,8 @@ final class Imports extends Page implements HasTable
                 $check = $source->testConnection();
 
                 Notification::make()
-                    ->title($check->ok ? 'The connection works' : 'Not connected')
-                    ->body($check->message)
+                    ->title(e($check->ok ? 'The connection works' : 'Not connected'))
+                    ->body(e($check->message))
                     ->color($check->ok ? 'success' : 'warning')
                     ->icon($check->ok ? Heroicon::OutlinedCheckCircle : Heroicon::OutlinedExclamationTriangle)
                     ->send();

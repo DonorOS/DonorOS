@@ -61,7 +61,7 @@ final class QuickGift extends Component implements HasActions, HasSchemas
 
                 Notification::make()
                     ->success()
-                    ->title($asDraft ? 'Draft saved' : 'Gift recorded')
+                    ->title(e($asDraft ? 'Draft saved' : 'Gift recorded'))
                     ->actions([
                         Action::make('view')
                             ->label('View gift')

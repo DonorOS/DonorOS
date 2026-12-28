@@ -124,7 +124,7 @@ final class Webhooks extends Page implements HasTable
 
                         Notification::make()
                             ->success()
-                            ->title($demo->isEnabled() ? "Test event simulated for {$record->name}" : "Test event sent to {$record->name}")
+                            ->title(e($demo->isEnabled() ? "Test event simulated for {$record->name}" : "Test event sent to {$record->name}"))
                             ->body('Its result is in the delivery log.')
                             ->send();
                     }),
@@ -145,7 +145,7 @@ final class Webhooks extends Page implements HasTable
                         ->action(function (WebhookEndpoint $record, array $data, Action $action, ManageEndpointsAction $endpoints): void {
                             $endpoint = $this->attempt($action, fn (): WebhookEndpoint => $endpoints->update($record, self::endpointData($data)));
 
-                            Notification::make()->success()->title("{$endpoint->name} saved")->send();
+                            Notification::make()->success()->title(e("{$endpoint->name} saved"))->send();
                         }),
                     Action::make('pause')
                         ->label('Pause')
@@ -158,7 +158,7 @@ final class Webhooks extends Page implements HasTable
                         ->action(function (WebhookEndpoint $record, ManageEndpointsAction $endpoints): void {
                             $endpoints->pause($record);
 
-                            Notification::make()->success()->title("{$record->name} is paused")->send();
+                            Notification::make()->success()->title(e("{$record->name} is paused"))->send();
                         }),
                     Action::make('resume')
                         ->label('Resume')
@@ -167,7 +167,7 @@ final class Webhooks extends Page implements HasTable
                         ->action(function (WebhookEndpoint $record, Action $action, ManageEndpointsAction $endpoints): void {
                             $this->attempt($action, fn (): WebhookEndpoint => $endpoints->resume($record));
 
-                            Notification::make()->success()->title("{$record->name} is active again")->send();
+                            Notification::make()->success()->title(e("{$record->name} is active again"))->send();
                         }),
                     Action::make('rotateSecret')
                         ->label('Rotate secret')
@@ -189,7 +189,7 @@ final class Webhooks extends Page implements HasTable
                         ->action(function (WebhookEndpoint $record, ManageEndpointsAction $endpoints): void {
                             $endpoints->delete($record);
 
-                            Notification::make()->success()->title("{$record->name} deleted")->send();
+                            Notification::make()->success()->title(e("{$record->name} deleted"))->send();
                         }),
                 ]),
             ])

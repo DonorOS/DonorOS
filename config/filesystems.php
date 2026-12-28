@@ -35,7 +35,8 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
+            // DonorOS keeps no files, so none is served from here.
+            'serve' => false,
             'throw' => false,
             'report' => false,
         ],

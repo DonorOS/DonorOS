@@ -200,7 +200,7 @@ final class ViewConstituent extends Page
                 author: $this->user(),
             ));
         } catch (InvariantViolationException $exception) {
-            Notification::make()->danger()->title($exception->getMessage())->send();
+            Notification::make()->danger()->title(e($exception->getMessage()))->send();
 
             return;
         }
@@ -639,7 +639,7 @@ final class ViewConstituent extends Page
 
     private function reloadRecord(string $message): void
     {
-        Notification::make()->success()->title($message)->send();
+        Notification::make()->success()->title(e($message))->send();
 
         $this->redirect(ConstituentResource::getUrl('view', ['record' => $this->constituent(), 'scope' => $this->scope]));
     }

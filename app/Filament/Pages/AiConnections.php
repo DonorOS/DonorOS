@@ -184,7 +184,7 @@ final class AiConnections extends Page
                     $revoke->token($this->user(), (string) $arguments['key']);
                 });
 
-                Notification::make()->success()->title("{$name} is disconnected")->send();
+                Notification::make()->success()->title(e("{$name} is disconnected"))->send();
             });
     }
 
@@ -201,7 +201,7 @@ final class AiConnections extends Page
             ->action(function (Action $action, RevokeMcpAccessAction $revoke): void {
                 $count = $this->attempt($action, fn (): int => $revoke->everythingFor($this->user()));
 
-                Notification::make()->success()->title($count === 1 ? 'One connection disconnected' : "{$count} connections disconnected")->send();
+                Notification::make()->success()->title(e($count === 1 ? 'One connection disconnected' : "{$count} connections disconnected"))->send();
             });
     }
 
@@ -220,7 +220,7 @@ final class AiConnections extends Page
             ->action(function (Action $action, RevokeMcpAccessAction $revoke): void {
                 $count = $this->attempt($action, fn (): int => $revoke->everyone());
 
-                Notification::make()->success()->title($count === 1 ? 'One connection disconnected' : "{$count} connections disconnected")->send();
+                Notification::make()->success()->title(e($count === 1 ? 'One connection disconnected' : "{$count} connections disconnected"))->send();
             });
     }
 

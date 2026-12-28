@@ -44,6 +44,11 @@ it('keeps text that looks like a formula from running in a spreadsheet', functio
     'a minus sign before text' => ['-cmd', "'-cmd"],
 ]);
 
+it('writes a heading that looks like a formula as text too', function () {
+    expect(csvOf(['=HYPERLINK("http://example.test")', 'Donor'], [['x', 'Ada']]))
+        ->toBe("\"'=HYPERLINK(\"\"http://example.test\"\")\",Donor\nx,Ada\n");
+});
+
 it('leaves numbers alone, negative ones included', function () {
     expect(csvOf(['Amount'], [['-40.00'], [-5], ['1250.00']]))->toBe("Amount\n-40.00\n-5\n1250.00\n");
 });

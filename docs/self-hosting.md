@@ -67,6 +67,9 @@ Settings live in `.env`. After changing one, apply it with `docker compose up -d
 | `DB_PASSWORD` | Yes | The password of the database the stack creates. Set it before the first start. |
 | `APP_URL` | For a server | The address people use, such as `https://donors.example.org`. Links in email start with it. |
 | `TRUSTED_PROXIES` | Behind a proxy | The proxies whose forwarded headers are believed. See section 3. |
+| `TRUSTED_HOSTS` | No | More host names DonorOS answers under, beside the one in `APP_URL`. See section 3. |
+| `SESSION_LIFETIME` | No | How long a person stays signed in without using DonorOS, in minutes. `120` unless set. |
+| `SESSION_SECURE_COOKIE` | No | Whether the sign-in cookie is sent over HTTPS only. It is once `APP_URL` starts with `https://`. |
 | `APP_BIND`, `APP_PORT` | No | The address and port the server listens on. `127.0.0.1` and `8000` unless set. |
 | `MAIL_*` | To send email | Your email provider's SMTP details. See below. |
 | `STRIPE_*` | To take gifts online | Your Stripe keys. See section 4. |
@@ -108,6 +111,8 @@ TRUSTED_PROXIES=*
 ```
 
 The proxy tells DonorOS the visitor's address and that the request arrived over HTTPS, in `X-Forwarded-*` headers. DonorOS believes those headers only from the proxies in `TRUSTED_PROXIES`, and from no one while it is unset. `*` trusts whichever host connects, which is right here because of the next point.
+
+DonorOS answers only under the host name in `APP_URL`, and under `localhost` on the server itself. A request under any other name is refused with a short message that says so, so that a link DonorOS emails, such as a password reset, can never carry a name a visitor sent. If your team reaches DonorOS under more than one name, list the others in `TRUSTED_HOSTS`, separated by commas. The health check at `/up` is the one address answered under any name, since a platform that runs containers asks it by the container's own address. Once `APP_URL` starts with `https://`, the sign-in cookie is sent over HTTPS only.
 
 By default the stack listens on `127.0.0.1`, so only the server itself can connect and every visitor comes through the proxy. Docker publishes ports past most host firewalls, so do not rely on a firewall to keep port 8000 private. Set `APP_BIND=0.0.0.0` only to reach DonorOS directly on a network you trust. If you do, name your proxy's address in `TRUSTED_PROXIES` in place of `*`.
 
@@ -283,7 +288,15 @@ scripts/backup.sh
 
 It writes `backups/donoros-<date>-<time>.dump`, readable only by you, and checks that the file can be read back before it reports success. Pass a directory to write somewhere else.
 
-A backup on the server it protects is lost with the server. Copy each one elsewhere, and keep a copy of `.env` with them: a restored installation needs the same `APP_KEY` to read the secrets it has stored, such as webhook signing secrets.
+A backup on the server it protects is lost with the server. Copy each one elsewhere. A restored installation also needs the same `APP_KEY` to read the secrets it has stored, such as webhook signing secrets, so keep a copy of `.env` too, but not beside the backups: a backup and the key together are all an intruder needs. A password manager is a good place for it.
+
+A backup holds every donor's details and is not encrypted. Encrypt each one before it leaves the server, for example with GnuPG, which asks for a passphrase:
+
+```sh
+gpg --symmetric --cipher-algo AES256 backups/donoros-20270115-020000.dump
+```
+
+Copy the `.gpg` file elsewhere, and keep the passphrase where you keep `APP_KEY`. `gpg --decrypt` gives the backup back.
 
 To back up every night and keep thirty days, run the script once by hand, which creates `backups/`, then add this to the crontab of the user who runs DonorOS, with your own path:
 
@@ -375,6 +388,36 @@ It asks for a name, an email address, and a password, and changes no other accou
 While `MAIL_MAILER` is `log`, messages are written to these logs and not sent. An invitation, a receipt, or a password reset link appears in the log of `worker`.
 
 A page that shows `http://` links or signs you out at once behind a proxy means the forwarded headers are not believed: check `APP_URL` and `TRUSTED_PROXIES` in section 3.
+
+## Keeping DonorOS secure
+
+DonorOS is built to be safe as it is installed: the stack listens only on the server itself, the database is not published, nothing runs as root, and no page of the workspace opens without sign-in. [SECURITY.md](../SECURITY.md) lists what it protects against and what it does not. The rest is yours, and this is the short list.
+
+**Apply updates.** A security fix arrives as a new release, with an advisory that says what it fixes. DonorOS does not check for updates, because it sends nothing to anyone. On [the project's page on GitHub](https://github.com/DonorOS/DonorOS), choose **Watch**, then **Custom**, and tick **Releases** and **Security alerts**, so that you are emailed. Then follow [Upgrade](#upgrade). Keep the server's own packages and Docker up to date as well.
+
+**Serve it over HTTPS, under one name.** Section 3 sets `APP_URL` and a proxy. DonorOS then answers only under that name, sends its sign-in cookie over HTTPS only, and tells browsers to keep to HTTPS.
+
+**Decide who can reach it.** Only your giving pages and your payment gateway's webhooks need to be open to the internet. DonorOS has no second factor at sign-in yet, so an account is as safe as its password. If your team works from an office or over a VPN, have your proxy or firewall refuse everything else to other addresses. The public needs `/give`, `/webhooks`, and the files under `/build`, `/css`, `/js`, `/fonts`, and `/brand`. An AI app on the internet also needs `/mcp`, `/oauth`, and `/.well-known`.
+
+**Look after accounts.** Give each person an account of their own, with the least role their work needs. A password is at least 12 characters, and ten wrong tries at one address close sign-in for that address for fifteen minutes. When someone leaves, deactivate them under **Settings**, **Team & Access**: they are signed out at once, and their AI connections are disconnected.
+
+**Set up email before you invite anyone.** While `MAIL_MAILER` is `log`, every message is written to the worker's log in full, a password reset link included.
+
+**Protect what is on disk.** Turn on disk encryption with your hosting provider, or use an encrypted volume, since donor details are not encrypted inside the database. Encrypt each backup, as [Back up](#back-up) shows. Let only the account that runs DonorOS read its settings:
+
+```sh
+chmod 600 .env
+```
+
+Do the same for `.env.extensions` if you have one.
+
+**Know what the logs hold.** Each container keeps at most 50 MB of log. A query that fails is logged without its values, and a webhook's body is never logged.
+
+**Install only extensions you trust.** An extension runs with everything DonorOS can do, and its database migrations run as soon as it is installed, enabled or not. Read one you did not write before you add it. `donoros:extension:check` looks for writes to the core's tables. It does not make an extension safe.
+
+**Keep the database to DonorOS.** Leave PostgreSQL unpublished, as the stack has it. A reporting tool connects as the read-only role that [Reporting](reporting.md) makes, never as DonorOS itself.
+
+If you find a weakness in DonorOS, [SECURITY.md](../SECURITY.md) says how to report it privately.
 
 ## Running the image another way
 

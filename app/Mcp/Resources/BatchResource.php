@@ -41,7 +41,8 @@ final class BatchResource extends DonorOsResource implements HasUriTemplate
         $batch = ctype_digit($id) ? GiftBatch::query()->find((int) $id) : null;
 
         if ($batch === null) {
-            return Response::error("No batch has the id {$id}.");
+            // What was asked for is not repeated: it may be a name, and the log keeps these words.
+            return Response::error('No batch has that id.');
         }
 
         return Response::json(app(RecordPresenter::class)->batchDetail($this->about($batch)));

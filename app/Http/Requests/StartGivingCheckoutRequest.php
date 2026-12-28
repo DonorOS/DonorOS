@@ -21,9 +21,27 @@ final class StartGivingCheckoutRequest extends FormRequest
 {
     public const string OTHER_AMOUNT = 'other';
 
+    /**
+     * No name or address holds an angle bracket. What a donor types here is
+     * later read by staff, in a receipt, and by an AI app a member of staff
+     * has connected, so markup is turned away at the door as well as
+     * escaped wherever it is shown.
+     */
+    private const string NO_MARKUP = 'not_regex:/[<>]/';
+
     public function authorize(): bool
     {
         return true;
+    }
+
+    /**
+     * Every field of the form is one value. One sent as a list is dropped
+     * here, so that it is refused as missing and is never handed back to
+     * the page, which shows each field as text.
+     */
+    protected function prepareForValidation(): void
+    {
+        $this->replace(array_map(fn (mixed $value): mixed => is_array($value) ? null : $value, $this->all()));
     }
 
     /**
@@ -46,16 +64,16 @@ final class StartGivingCheckoutRequest extends FormRequest
             ],
             'fund_id' => ['nullable', 'integer', 'min:1'],
             'cover_fees' => ['nullable', 'boolean'],
-            'first_name' => ['required', 'string', 'max:100'],
-            'last_name' => ['required', 'string', 'max:100'],
+            'first_name' => ['required', 'string', 'max:100', self::NO_MARKUP],
+            'last_name' => ['required', 'string', 'max:100', self::NO_MARKUP],
             'email' => ['required', 'string', 'email', 'max:255'],
             'tribute_type' => ['nullable', Rule::enum(TributeType::class)],
-            'tribute_name' => ['nullable', 'string', 'max:150'],
-            'address_line1' => ['nullable', 'string', 'max:255', 'required_with:address_city,address_region,address_postal_code'],
-            'address_line2' => ['nullable', 'string', 'max:255'],
-            'address_city' => ['nullable', 'string', 'max:120', 'required_with:address_line1'],
-            'address_region' => ['nullable', 'string', 'max:120', 'required_with:address_line1'],
-            'address_postal_code' => ['nullable', 'string', 'max:20', 'required_with:address_line1'],
+            'tribute_name' => ['nullable', 'string', 'max:150', self::NO_MARKUP],
+            'address_line1' => ['nullable', 'string', 'max:255', self::NO_MARKUP, 'required_with:address_city,address_region,address_postal_code'],
+            'address_line2' => ['nullable', 'string', 'max:255', self::NO_MARKUP],
+            'address_city' => ['nullable', 'string', 'max:120', self::NO_MARKUP, 'required_with:address_line1'],
+            'address_region' => ['nullable', 'string', 'max:120', self::NO_MARKUP, 'required_with:address_line1'],
+            'address_postal_code' => ['nullable', 'string', 'max:20', self::NO_MARKUP, 'required_with:address_line1'],
             'address_country' => ['nullable', 'string', 'alpha', 'size:2'],
         ];
     }
@@ -69,6 +87,7 @@ final class StartGivingCheckoutRequest extends FormRequest
             'amount.required' => 'Choose an amount.',
             'amount.regex' => 'Choose an amount.',
             'custom_amount.required_if' => 'Enter an amount.',
+            'not_regex' => 'Leave out the characters < and >.',
             'first_name.required' => 'Enter your first name.',
             'last_name.required' => 'Enter your last name.',
             'email.required' => 'Enter your email address.',

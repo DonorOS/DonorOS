@@ -42,7 +42,7 @@ trait ReportsInvariantViolations
         Notification::make()
             ->danger()
             ->title('That could not be saved')
-            ->body($exception->getMessage())
+            ->body(e($exception->getMessage()))
             ->send();
     }
 }

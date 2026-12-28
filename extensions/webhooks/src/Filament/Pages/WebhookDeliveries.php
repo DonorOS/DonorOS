@@ -156,7 +156,7 @@ final class WebhookDeliveries extends Page implements HasTable
 
                     Notification::make()
                         ->success()
-                        ->title($demo->isEnabled() ? 'Test event simulated' : 'Test event sent')
+                        ->title(e($demo->isEnabled() ? 'Test event simulated' : 'Test event sent'))
                         ->send();
                 }),
         ];

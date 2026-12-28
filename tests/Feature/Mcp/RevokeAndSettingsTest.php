@@ -6,6 +6,7 @@ use App\Actions\Mcp\CreateMcpTokenAction;
 use App\Actions\Mcp\RevokeMcpAccessAction;
 use App\Actions\Mcp\UpdateMcpSettingsAction;
 use App\Actions\Users\DeactivateUserAction;
+use App\Actions\Users\ResetPasswordAction;
 use App\Enums\McpTier;
 use App\Enums\McpTokenLifetime;
 use App\Exceptions\InvariantViolationException;
@@ -113,6 +114,20 @@ it('disconnects everything a person has when they are deactivated', function ():
     $colleague = personalToken(User::factory()->create());
 
     app(DeactivateUserAction::class)->deactivate($user);
+
+    expect(isRevoked($token->accessTokenId))->toBeTrue()
+        ->and(isRevoked($app['token']))->toBeTrue()
+        ->and(isRefreshRevoked($app['refresh']))->toBeTrue()
+        ->and(isRevoked($colleague->accessTokenId))->toBeFalse();
+});
+
+it('disconnects everything a person has when they choose a new password from a reset link', function (): void {
+    $user = User::factory()->create();
+    $token = personalToken($user);
+    $app = appConnection($user);
+    $colleague = personalToken(User::factory()->create());
+
+    app(ResetPasswordAction::class)->handle($user, 'a new password of theirs');
 
     expect(isRevoked($token->accessTokenId))->toBeTrue()
         ->and(isRevoked($app['token']))->toBeTrue()

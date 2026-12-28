@@ -10,6 +10,7 @@ use App\Filament\Auth\ResetPassword;
 use App\Models\User;
 use App\Notifications\PasswordResetNotification;
 use Illuminate\Auth\Events\PasswordReset;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
@@ -76,6 +77,10 @@ it('emails a link to a user who can sign in', function () {
 
         return true;
     });
+});
+
+it('keeps the link encrypted while the email waits on the queue', function () {
+    expect(new PasswordResetNotification('a-token'))->toBeInstanceOf(ShouldBeEncrypted::class);
 });
 
 it('gives the same answer, and sends nothing, for an address that cannot be sent a link', function (Closure $email) {
@@ -179,7 +184,7 @@ it('asks again for a password it cannot take', function (string $password, strin
     expect(Hash::check('password', $user->refresh()->password))->toBeTrue()
         ->and(Password::broker()->tokenExists($user, $token))->toBeTrue();
 })->with([
-    'too short' => ['short', 'short'],
+    'one character short of twelve' => ['eleven-char', 'eleven-char'],
     'not repeated the same' => ['a brand new password', 'a different password'],
 ]);
 

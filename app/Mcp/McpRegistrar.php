@@ -25,6 +25,12 @@ final class McpRegistrar extends Registrar
     public const string PATH = 'mcp';
 
     /**
+     * What one address may ask of the server in a minute, with or without
+     * a token: several people in one office, each at their own limit.
+     */
+    public const int MOST_REQUESTS_A_MINUTE_FROM_ONE_ADDRESS = 600;
+
+    /**
      * @return array<string, array<int, string>|string|bool>
      */
     protected static function authorizationServerMetadata(string $oauthPrefix): array

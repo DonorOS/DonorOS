@@ -223,6 +223,41 @@ it('shows campaigns and funds to a role without the means to change them', funct
     'viewer' => [UserRole::Viewer],
 ]);
 
+/*
+ * A page's own method is called as its buttons are: a browser can name any
+ * public method of a page it has open, whatever the page offers.
+ */
+
+it('refuses to save a campaign or fund for a role that may only read them', function (UserRole $role) {
+    $campaign = Campaign::factory()->create(['name' => 'Spring Appeal']);
+    $fund = Fund::factory()->create(['name' => 'General Fund']);
+    $user = staff($role);
+
+    Livewire::actingAs($user)->test(ManageFunds::class)
+        ->call('save', ['name' => 'Renamed', 'restriction' => 'unrestricted'], $fund->id)
+        ->assertForbidden();
+
+    Livewire::actingAs($user)->test(ManageFunds::class)
+        ->call('save', ['name' => 'A fund of my own', 'restriction' => 'unrestricted'])
+        ->assertForbidden();
+
+    Livewire::actingAs($user)->test(ManageCampaigns::class)
+        ->call('save', ['name' => 'Renamed'], $campaign->id)
+        ->assertForbidden();
+
+    Livewire::actingAs($user)->test(ManageCampaigns::class)
+        ->call('save', ['name' => 'A campaign of my own'])
+        ->assertForbidden();
+
+    expect($fund->refresh()->name)->toBe('General Fund')
+        ->and($campaign->refresh()->name)->toBe('Spring Appeal')
+        ->and(Fund::query()->where('name', 'A fund of my own')->exists())->toBeFalse()
+        ->and(Campaign::query()->where('name', 'A campaign of my own')->exists())->toBeFalse();
+})->with([
+    'finance' => [UserRole::Finance],
+    'viewer' => [UserRole::Viewer],
+]);
+
 it('lets development staff change campaigns and funds', function () {
     $fund = Fund::factory()->create();
 

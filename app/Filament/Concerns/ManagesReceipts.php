@@ -69,7 +69,7 @@ trait ManagesReceipts
             ->action(function (array $arguments, Action $action, SendReceiptAction $send): void {
                 $receipt = $this->attempt($action, fn () => $send->handle($this->receiptInScope($arguments)));
 
-                Notification::make()->success()->title('Receipt sent')->body("Emailed to {$receipt->emailed_to}.")->send();
+                Notification::make()->success()->title('Receipt sent')->body(e("Emailed to {$receipt->emailed_to}."))->send();
 
                 $this->receiptChanged();
             });
@@ -106,13 +106,13 @@ trait ManagesReceipts
 
                     Notification::make()
                         ->success()
-                        ->title("Receipt {$replacement->formattedNumber()} issued")
-                        ->body("It replaces {$receipt->formattedNumber()}, which is now void.")
+                        ->title(e("Receipt {$replacement->formattedNumber()} issued"))
+                        ->body(e("It replaces {$receipt->formattedNumber()}, which is now void."))
                         ->send();
                 } else {
                     $this->attempt($action, fn () => $void->handle($receipt, (string) $data['reason']));
 
-                    Notification::make()->success()->title("Receipt {$receipt->formattedNumber()} voided")->send();
+                    Notification::make()->success()->title(e("Receipt {$receipt->formattedNumber()} voided"))->send();
                 }
 
                 $this->receiptChanged();
@@ -188,8 +188,8 @@ trait ManagesReceipts
     {
         Notification::make()
             ->success()
-            ->title("Receipt {$receipt->formattedNumber()} issued")
-            ->body($receipt->emailed_to === null ? 'Download the PDF to print and mail.' : "Emailed to {$receipt->emailed_to}.")
+            ->title(e("Receipt {$receipt->formattedNumber()} issued"))
+            ->body(e($receipt->emailed_to === null ? 'Download the PDF to print and mail.' : "Emailed to {$receipt->emailed_to}."))
             ->actions([
                 Action::make('download')
                     ->label('Download PDF')

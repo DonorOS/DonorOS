@@ -244,7 +244,7 @@ final class EnterGiftBatch extends Page
             Notification::make()
                 ->warning()
                 ->title('This check may have been entered twice')
-                ->body($this->describe($duplicate).' Both are saved. Remove one if it is the same check.')
+                ->body(e($this->describe($duplicate).' Both are saved. Remove one if it is the same check.'))
                 ->duration(12_000)
                 ->send();
         }
@@ -599,7 +599,7 @@ final class EnterGiftBatch extends Page
 
     private function reload(string $message): void
     {
-        Notification::make()->success()->title($message)->send();
+        Notification::make()->success()->title(e($message))->send();
 
         $this->redirect(GiftBatchResource::getUrl('enter', ['record' => $this->batch()]));
     }

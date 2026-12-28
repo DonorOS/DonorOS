@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Actions\Mcp\RevokeMcpAccessAction;
+use App\Exceptions\InvariantViolationException;
 use App\Services\Mcp\OAuthKeyStore;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -21,7 +23,7 @@ use RuntimeException;
 #[Description('Show the key that signs AI connection tokens, or replace it')]
 final class OAuthKeysCommand extends Command
 {
-    public function handle(OAuthKeyStore $keys): int
+    public function handle(OAuthKeyStore $keys, RevokeMcpAccessAction $revoke): int
     {
         if ($this->option('rotate')) {
             if (! $this->option('force') && ! $this->confirm('Every AI connection will be signed out and must be approved again. Replace the key?')) {
@@ -36,6 +38,15 @@ final class OAuthKeysCommand extends Command
                 $this->components->error($exception->getMessage());
 
                 return self::FAILURE;
+            }
+
+            // A token signed with the old key no longer works, but a
+            // connection could renew itself with its refresh token, which
+            // the key does not sign. Revoking each closes that way back in.
+            try {
+                $revoke->everyone();
+            } catch (InvariantViolationException $exception) {
+                $this->components->warn($exception->getMessage());
             }
 
             $this->components->info('A new key pair is in use. Every AI connection must be approved again.');

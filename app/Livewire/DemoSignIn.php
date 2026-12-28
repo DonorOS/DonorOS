@@ -40,7 +40,7 @@ final class DemoSignIn extends Component
             Notification::make()
                 ->warning()
                 ->title('Too many attempts')
-                ->body("Try again in {$exception->secondsUntilAvailable} seconds.")
+                ->body(e("Try again in {$exception->secondsUntilAvailable} seconds."))
                 ->send();
 
             return;

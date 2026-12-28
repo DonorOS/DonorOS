@@ -65,7 +65,7 @@ it('asks again for a password it cannot take', function (array $input, string $m
     expect($grace->refresh()->status())->toBe(UserStatus::Invited);
 })->with([
     'none' => [[], 'The password field is required.'],
-    'too short' => [['password' => 'short', 'password_confirmation' => 'short'], 'The password field must be at least 8 characters.'],
+    'one character short of twelve' => [['password' => 'eleven-char', 'password_confirmation' => 'eleven-char'], 'The password field must be at least 12 characters.'],
     'not repeated the same' => [['password' => 'a-long-password', 'password_confirmation' => 'a-long-passwork'], 'The two passwords do not match.'],
 ]);
 

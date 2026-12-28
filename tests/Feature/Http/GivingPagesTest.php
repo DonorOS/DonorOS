@@ -349,6 +349,35 @@ it('asks again for what it cannot take, and keeps what was typed', function (arr
     'a country that is not a code' => [['address_country' => 'USA'], ['address_country' => 'Enter the country as a two-letter code, such as US.']],
 ]);
 
+it('takes no markup in a name or an address', function (string $field) {
+    $stripe = stripeOpensCheckout();
+    $page = GivingPage::factory()->create();
+
+    $this->from("/give/{$page->slug}")
+        ->post("/give/{$page->slug}", givingForm([
+            'address_line1' => '12 Mill St', 'address_city' => 'Springfield', 'address_region' => 'OR', 'address_postal_code' => '97477',
+            $field => 'Ada <a href="https://example.test">Sign in again</a>',
+        ]))
+        ->assertRedirect("/give/{$page->slug}")
+        ->assertSessionHasErrors([$field => 'Leave out the characters < and >.']);
+
+    expect($stripe->sent())->toBe([]);
+})->with(['first_name', 'last_name', 'tribute_name', 'address_line1', 'address_line2', 'address_city', 'address_region', 'address_postal_code']);
+
+it('opens again after a form that was not made by the page', function (array $sent) {
+    $page = GivingPage::factory()->create();
+
+    $this->from("/give/{$page->slug}")
+        ->post("/give/{$page->slug}", givingForm($sent))
+        ->assertRedirect("/give/{$page->slug}")
+        ->assertSessionHasErrors();
+
+    $this->get("/give/{$page->slug}")->assertOk();
+})->with([
+    'an amount longer than any number' => [['amount' => '99999999999999999999']],
+    'a list where a name belongs' => [['first_name' => ['Ada', 'Grace']]],
+]);
+
 it('does not add a fee the page does not offer', function () {
     $stripe = stripeOpensCheckout();
     $page = GivingPage::factory()->create(['allow_fee_coverage' => false]);

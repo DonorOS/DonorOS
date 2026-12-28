@@ -6,6 +6,7 @@ namespace App\Filament\Clusters\CampaignsAndFunds\Resources\Funds\Pages;
 
 use App\Actions\Funds\Data\FundData;
 use App\Actions\Funds\ManageFundsAction;
+use App\Enums\Ability;
 use App\Enums\FundRestriction;
 use App\Filament\Clusters\CampaignsAndFunds\CampaignsAndFundsCluster;
 use App\Filament\Clusters\CampaignsAndFunds\Resources\Funds\FundResource;
@@ -19,6 +20,7 @@ use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ManageRecords;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Facades\Gate;
 
 final class ManageFunds extends ManageRecords
 {
@@ -72,10 +74,15 @@ final class ManageFunds extends ManageRecords
      * Save what the form holds through the action, for a new fund or for
      * one on file. A rule that refuses it is shown, and the form stays open.
      *
+     * The ability is checked here as well as on the buttons, because a
+     * browser can call a page's public method without pressing one.
+     *
      * @param  array<string, mixed>  $data
      */
     public function save(Action $action, array $data, ?Fund $fund = null): Fund
     {
+        Gate::authorize(Ability::ManageCampaignsAndFunds);
+
         $funds = app(ManageFundsAction::class);
         $restriction = $data['restriction'] ?? null;
 

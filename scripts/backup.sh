@@ -9,8 +9,9 @@
 # database in PostgreSQL's custom format, which scripts/restore.sh reads.
 #
 # Everything DonorOS keeps is in the database. Store the file somewhere
-# other than this server, with a copy of .env: a restored installation
-# needs the same APP_KEY to read the secrets it has stored.
+# other than this server, encrypted. A restored installation needs the same
+# APP_KEY to read the secrets it has stored, so keep a copy of .env as
+# well, apart from the backups: the two together are all an intruder needs.
 
 set -euo pipefail
 

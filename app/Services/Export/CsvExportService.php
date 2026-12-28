@@ -24,7 +24,9 @@ final class CsvExportService
                 return;
             }
 
-            fputcsv($output, $headings, escape: '');
+            // A heading can be text someone else wrote, as in the rows an
+            // import hands back, so it is written as a cell is.
+            fputcsv($output, array_map($this->cell(...), $headings), escape: '');
 
             foreach ($rows as $row) {
                 fputcsv($output, array_map($this->cell(...), array_values($row)), escape: '');

@@ -4,24 +4,17 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
-use App\Models\User;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
-class DatabaseSeeder extends Seeder
+/**
+ * Seeds nothing. An installation starts empty and is given its first admin
+ * by first-run setup or by `php artisan donoros:admin`, so that no account
+ * with a known password is ever created by `db:seed` or `migrate --seed`.
+ *
+ * Sample records for development come from DemoNonprofitSeeder, named
+ * with `--class`.
+ */
+final class DatabaseSeeder extends Seeder
 {
-    use WithoutModelEvents;
-
-    /**
-     * Seed the application's database.
-     */
-    public function run(): void
-    {
-        // User::factory(10)->create();
-
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-        ]);
-    }
+    public function run(): void {}
 }

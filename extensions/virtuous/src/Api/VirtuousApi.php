@@ -132,8 +132,10 @@ final readonly class VirtuousApi
         $url = rtrim($this->apiUrl, '/').$path.($query === [] ? '' : '?'.http_build_query($query));
 
         try {
+            // A redirect is not followed: the request would go wherever it led.
             $request = Http::withToken($this->apiKey)
                 ->acceptJson()
+                ->withoutRedirecting()
                 ->timeout($this->timeout)
                 ->connectTimeout($this->connectTimeout);
 

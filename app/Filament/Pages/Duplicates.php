@@ -133,7 +133,7 @@ final class Duplicates extends Page
 
                 $this->attempt($action, fn () => $merge->handle($kept, $duplicate, $this->user()));
 
-                Notification::make()->success()->title('Records merged')->body("Everything is now with {$kept->display_name}.")->send();
+                Notification::make()->success()->title('Records merged')->body(e("Everything is now with {$kept->display_name}."))->send();
             });
     }
 

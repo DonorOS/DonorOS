@@ -106,7 +106,8 @@ final class OAuthKeyStore
 
     /**
      * Replace the stored key pair with a new one. Every token signed with
-     * the old key stops working, so every connection must sign in again.
+     * the old key stops working. A refresh token is not signed with it, so
+     * `donoros:oauth-keys --rotate` also revokes every connection.
      *
      * @throws RuntimeException When the environment supplies the key pair, which this cannot change.
      */

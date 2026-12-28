@@ -7,6 +7,7 @@ namespace App\Filament\Auth;
 use App\Actions\Users\ResetPasswordAction;
 use App\Exceptions\InvariantViolationException;
 use App\Models\User;
+use App\Services\Auth\SignInAttempts;
 use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
 use Filament\Auth\Http\Responses\Contracts\PasswordResetResponse;
 use Filament\Auth\Pages\PasswordReset\ResetPassword as BaseResetPassword;
@@ -59,6 +60,9 @@ final class ResetPassword extends BaseResetPassword
 
                     return;
                 }
+
+                // Whoever was kept out by another person's guesses is let back in.
+                app(SignInAttempts::class)->clear($user->email);
 
                 event(new PasswordReset($user));
             },

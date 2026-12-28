@@ -194,6 +194,31 @@ describe('consent', function (): void {
             ->assertRedirect(route('filament.app.auth.login'));
     });
 
+    it('refuses a code challenge that was not made with S256', function (?string $method): void {
+        $request = authorizationRequest(registerClient(), overrides: ['code_challenge_method' => $method]);
+
+        $this->actingAs(User::factory()->create())
+            ->get('/oauth/authorize?'.http_build_query(array_filter($request['query'], fn (?string $value): bool => $value !== null)))
+            ->assertBadRequest()
+            ->assertSee('Nothing has been shared');
+
+        expect(session('authRequest'))->toBeNull();
+    })->with([
+        'sent in the clear' => ['plain'],
+        'with no method named, which the library reads as in the clear' => [null],
+    ]);
+
+    it('keeps a person signed in when the request asks for them to be signed out', function (): void {
+        $user = User::factory()->create();
+        $request = authorizationRequest(registerClient(), overrides: ['prompt' => 'login consent']);
+
+        $this->actingAs($user)
+            ->get('/oauth/authorize?'.http_build_query($request['query']))
+            ->assertOk();
+
+        $this->assertAuthenticatedAs($user);
+    });
+
     it('names the client, the person, and what they may choose', function (): void {
         $request = authorizationRequest(registerClient(name: 'Claude'));
 
@@ -348,6 +373,22 @@ describe('tokens', function (): void {
         ])->assertOk()->json();
 
         expect($refreshed['refresh_token'])->not->toBe($tokens['refresh_token']);
+
+        $this->post('/oauth/token', [
+            'grant_type' => 'refresh_token',
+            'client_id' => $clientId,
+            'refresh_token' => $tokens['refresh_token'],
+        ])->assertStatus(400);
+    });
+
+    it('cannot renew a connection once the signing key is replaced', function (): void {
+        // The key DonorOS makes and stores for itself, which is the one it can replace.
+        config(['passport.private_key' => null, 'passport.public_key' => null]);
+
+        $tokens = connect(User::factory()->create(), 'read');
+        $clientId = Client::query()->sole()->getKey();
+
+        $this->artisan('donoros:oauth-keys', ['--rotate' => true, '--force' => true])->assertSuccessful();
 
         $this->post('/oauth/token', [
             'grant_type' => 'refresh_token',

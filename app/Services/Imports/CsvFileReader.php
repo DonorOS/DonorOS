@@ -19,6 +19,13 @@ final class CsvFileReader
 
     public const int MAX_ROWS = 50_000;
 
+    /**
+     * More columns than any export has. Every row is kept at the width of
+     * the header row, so a header of a million empty cells would be a
+     * million cells for each row below it.
+     */
+    public const int MAX_COLUMNS = 500;
+
     private const array DELIMITERS = [',', ';', "\t", '|'];
 
     /**
@@ -59,6 +66,14 @@ final class CsvFileReader
 
             if ($headers === null) {
                 $headers = $this->headers($cells);
+
+                if (count($headers) > self::MAX_COLUMNS) {
+                    throw new InvariantViolationException(sprintf(
+                        'This file has %s columns. Import up to %s: remove the columns you do not need, and upload it again.',
+                        number_format(count($headers)),
+                        number_format(self::MAX_COLUMNS),
+                    ));
+                }
 
                 continue;
             }

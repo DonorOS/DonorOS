@@ -40,7 +40,7 @@ trait CompletesTasks
                 Notification::make()
                     ->success()
                     ->title('Task completed')
-                    ->body($this->describeTask($task))
+                    ->body(e($this->describeTask($task)))
                     ->seconds(10)
                     ->actions([
                         Action::make('undoCompleteTask')
@@ -65,7 +65,7 @@ trait CompletesTasks
 
                 $this->taskChanged();
 
-                Notification::make()->success()->title('Task reopened')->body($this->describeTask($task))->send();
+                Notification::make()->success()->title('Task reopened')->body(e($this->describeTask($task)))->send();
             });
     }
 
@@ -90,8 +90,7 @@ trait CompletesTasks
 
     /**
      * The task's subject and whom it concerns: "Send a renewal letter · Grace
-     * Vance". A notice reads its body as HTML, so the words are escaped to
-     * show as they were typed.
+     * Vance". In plain words: the notice that shows them escapes them.
      */
     private function describeTask(Interaction $task): ?string
     {
@@ -102,6 +101,6 @@ trait CompletesTasks
             $task->constituent->display_name ?? $task->household->name ?? $task->gift->donor->display_name ?? null,
         ]));
 
-        return $description === '' ? null : e($description);
+        return $description === '' ? null : $description;
     }
 }

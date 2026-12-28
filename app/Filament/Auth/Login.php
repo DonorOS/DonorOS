@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace App\Filament\Auth;
 
+use App\Services\Auth\SignInAttempts;
 use App\Services\Demo\DemoMode;
+use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
+use Filament\Auth\Http\Responses\Contracts\LoginResponse;
 use Filament\Auth\Pages\Login as BaseLogin;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Section;
+use Filament\Support\Components\Attributes\Exposed;
 use Filament\Support\Components\Attributes\Unexposed;
 use Filament\Support\Enums\Width;
 use Illuminate\Contracts\Support\Htmlable;
@@ -22,6 +27,43 @@ use Illuminate\Contracts\Support\Htmlable;
  */
 final class Login extends BaseLogin
 {
+    /**
+     * Sign in, unless too much has been tried against the address. The page
+     * answers as it does for a visitor who tries too often, whether or not
+     * the address has an account.
+     */
+    #[Exposed]
+    public function authenticate(): ?LoginResponse
+    {
+        if ($this->isSubmittingMultiFactorChallenge()) {
+            return parent::authenticate();
+        }
+
+        $attempts = app(SignInAttempts::class);
+        $email = is_string($this->data['email'] ?? null) ? $this->data['email'] : '';
+
+        if ($attempts->tooMany($email)) {
+            $this->getRateLimitedNotification(new TooManyRequestsException(
+                self::class,
+                'authenticate',
+                request()->ip(),
+                $attempts->secondsUntilAllowed($email),
+            ))?->send();
+
+            return null;
+        }
+
+        $attempts->record($email);
+
+        $response = parent::authenticate();
+
+        if (Filament::auth()->check()) {
+            $attempts->clear($email);
+        }
+
+        return $response;
+    }
+
     #[Unexposed]
     public function getHeading(): string|Htmlable|null
     {

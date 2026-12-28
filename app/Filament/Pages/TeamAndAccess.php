@@ -110,7 +110,7 @@ final class TeamAndAccess extends Page implements HasTable
                     ->action(function (User $record, array $data, Action $action, ChangeUserRoleAction $change): void {
                         $user = $this->attempt($action, fn (): User => $change->handle($record, self::role($data['role'])));
 
-                        Notification::make()->success()->title("{$user->name} is now {$user->role->getLabel()}")->send();
+                        Notification::make()->success()->title(e("{$user->name} is now {$user->role->getLabel()}"))->send();
                     }),
                 Action::make('invitationLink')
                     ->label('Invitation link')
@@ -128,7 +128,7 @@ final class TeamAndAccess extends Page implements HasTable
                     ->action(function (User $record, Action $action, InviteUserAction $invite): void {
                         $user = $this->attempt($action, fn (): User => $invite->resend($record));
 
-                        Notification::make()->success()->title("Invitation sent to {$user->email}")->send();
+                        Notification::make()->success()->title(e("Invitation sent to {$user->email}"))->send();
                     }),
                 Action::make('deactivate')
                     ->icon(Heroicon::OutlinedNoSymbol)
@@ -141,7 +141,7 @@ final class TeamAndAccess extends Page implements HasTable
                     ->action(function (User $record, Action $action, DeactivateUserAction $access): void {
                         $user = $this->attempt($action, fn (): User => $access->deactivate($record));
 
-                        Notification::make()->success()->title("{$user->name} can no longer sign in")->send();
+                        Notification::make()->success()->title(e("{$user->name} can no longer sign in"))->send();
                     }),
                 Action::make('reactivate')
                     ->icon(Heroicon::OutlinedArrowUturnLeft)
@@ -150,7 +150,7 @@ final class TeamAndAccess extends Page implements HasTable
                     ->action(function (User $record, DeactivateUserAction $access): void {
                         $user = $access->reactivate($record);
 
-                        Notification::make()->success()->title("{$user->name} can sign in again")->send();
+                        Notification::make()->success()->title(e("{$user->name} can sign in again"))->send();
                     }),
             ])
             ->defaultSort('name')
@@ -189,7 +189,7 @@ final class TeamAndAccess extends Page implements HasTable
 
                     Notification::make()
                         ->success()
-                        ->title("Invitation sent to {$user->email}")
+                        ->title(e("Invitation sent to {$user->email}"))
                         ->body('If it does not arrive, copy the invitation link from the list and send it yourself.')
                         ->send();
                 }),

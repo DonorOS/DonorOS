@@ -13,6 +13,11 @@ namespace App\Services\Mcp;
  * is replaced by a marker of its type and size, so that a search term, a
  * name, an email address, a note, or pasted check details never reach the
  * log.
+ *
+ * The arguments are read before they are checked, so a model may have put
+ * a name where an id belongs. Text is therefore kept only when it has the
+ * shape of what is meant to be kept: a number, a date, or a fixed choice
+ * such as `posted` or `first-time-donors`. Anything else is a marker.
  */
 final class McpArgumentRedactor
 {
@@ -43,13 +48,26 @@ final class McpArgumentRedactor
         return $redacted;
     }
 
+    /**
+     * A number, a date with or without a time, or a fixed choice.
+     */
+    private const string KEPT_TEXT = '/^(-?\d{1,18}(\.\d{1,4})?|\d{4}-\d{2}-\d{2}([T ][0-9:.+Z-]{1,20})?|[a-z][a-z0-9_-]{0,39})$/D';
+
     private function isPlain(mixed $value): bool
     {
         if (is_array($value)) {
-            return array_is_list($value) && count($value) <= 20 && array_all($value, fn (mixed $item): bool => is_scalar($item));
+            return array_is_list($value) && count($value) <= 20 && array_all($value, fn (mixed $item): bool => $this->isPlainValue($item));
         }
 
-        return is_scalar($value) || $value === null;
+        return $this->isPlainValue($value);
+    }
+
+    private function isPlainValue(mixed $value): bool
+    {
+        return match (true) {
+            is_string($value) => preg_match(self::KEPT_TEXT, $value) === 1,
+            default => is_scalar($value) || $value === null,
+        };
     }
 
     private function keep(mixed $value): mixed

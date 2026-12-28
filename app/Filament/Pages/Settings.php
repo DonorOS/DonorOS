@@ -229,8 +229,8 @@ final class Settings extends Page
                 $check = $gateway->testConnection();
 
                 Notification::make()
-                    ->title($check->ok ? 'The connection works' : 'Not connected')
-                    ->body($check->message)
+                    ->title(e($check->ok ? 'The connection works' : 'Not connected'))
+                    ->body(e($check->message))
                     ->color($check->ok ? 'success' : 'warning')
                     ->icon($check->ok ? Heroicon::OutlinedCheckCircle : Heroicon::OutlinedExclamationTriangle)
                     ->send();
@@ -253,15 +253,15 @@ final class Settings extends Page
                 try {
                     $event = $retry->handle($event)->event;
                 } catch (InvariantViolationException $exception) {
-                    Notification::make()->warning()->title('The event could not be retried')->body($exception->getMessage())->send();
+                    Notification::make()->warning()->title('The event could not be retried')->body(e($exception->getMessage()))->send();
 
                     return;
                 }
 
                 match ($event->status) {
-                    WebhookEventStatus::Processed => Notification::make()->success()->title('Event processed')->body($event->summary)->send(),
-                    WebhookEventStatus::Skipped => Notification::make()->info()->title('Nothing to record')->body($event->summary)->send(),
-                    default => Notification::make()->warning()->title('The event failed again')->body($event->error)->send(),
+                    WebhookEventStatus::Processed => Notification::make()->success()->title('Event processed')->body(e($event->summary))->send(),
+                    WebhookEventStatus::Skipped => Notification::make()->info()->title('Nothing to record')->body(e($event->summary))->send(),
+                    default => Notification::make()->warning()->title('The event failed again')->body(e($event->error))->send(),
                 };
             });
     }
@@ -311,7 +311,7 @@ final class Settings extends Page
                         },
                     ));
                 } catch (GatewayUnavailableException $exception) {
-                    Notification::make()->warning()->title('The link could not be created')->body($exception->getMessage())->send();
+                    Notification::make()->warning()->title('The link could not be created')->body(e($exception->getMessage()))->send();
 
                     $action->halt();
 
@@ -375,7 +375,7 @@ final class Settings extends Page
                 ));
             });
         } catch (InvariantViolationException $exception) {
-            Notification::make()->danger()->title($exception->getMessage())->send();
+            Notification::make()->danger()->title(e($exception->getMessage()))->send();
 
             return;
         }

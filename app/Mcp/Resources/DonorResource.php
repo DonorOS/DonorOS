@@ -41,7 +41,8 @@ final class DonorResource extends DonorOsResource implements HasUriTemplate
         $donor = ctype_digit($id) ? Constituent::query()->find((int) $id) : null;
 
         if ($donor === null) {
-            return Response::error("No constituent has the id {$id}.");
+            // What was asked for is not repeated: it may be a name, and the log keeps these words.
+            return Response::error('No constituent has that id.');
         }
 
         return Response::json(app(RecordPresenter::class)->donorProfile($this->about($donor)));

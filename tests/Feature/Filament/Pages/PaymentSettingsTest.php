@@ -36,6 +36,7 @@ function eventAwaitingAFund(): PaymentWebhookEvent
 
 it('shows that Stripe is not connected, and how to connect it, before any key is set', function () {
     $stripe = connectStripe('', null);
+    config(['app.url' => 'http://crm.riverbend.example']);
     URL::forceRootUrl('http://crm.riverbend.example');
 
     openPaymentSettings()
