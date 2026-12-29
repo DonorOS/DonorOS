@@ -565,6 +565,10 @@ It declares one ability, `matching_gifts.track`, held by Development and Finance
 
 With `matching_gifts` absent from `DONOROS_ENABLED_EXTENSIONS`, the extension adds no page, card, section, action, or tool, listens for nothing, and its ability is held by nobody. Its table stays.
 
+### On a demo
+
+It implements `ProvidesDemoData`. A public demo starts with four matches, one at each stage, made through the actions above from the sample nonprofit's latest gifts. Nothing is added anywhere else.
+
 ## Deferred
 
 - A catalog of extensions, and installing one from the workspace.

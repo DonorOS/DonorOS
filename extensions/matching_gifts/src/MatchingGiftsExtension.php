@@ -12,6 +12,7 @@ use App\Contracts\Extensions\Data\GiftSection;
 use App\Contracts\Extensions\Data\ReportCard;
 use App\Contracts\Extensions\DeclaresAbilities;
 use App\Contracts\Extensions\DonorOSExtension;
+use App\Contracts\Extensions\ProvidesDemoData;
 use App\Enums\ConstituentType;
 use App\Enums\UserRole;
 use App\Exceptions\InvariantViolationException;
@@ -21,6 +22,7 @@ use App\Models\Constituent;
 use App\Models\Gift;
 use App\Models\User;
 use DonorOS\MatchingGifts\Actions\ExpectMatchAction;
+use DonorOS\MatchingGifts\Actions\SeedDemoMatchesAction;
 use DonorOS\MatchingGifts\Filament\Pages\MatchingGifts;
 use DonorOS\MatchingGifts\Livewire\GiftMatches;
 use DonorOS\MatchingGifts\Mcp\ListMatchingGiftsTool;
@@ -39,7 +41,7 @@ use Livewire\Component;
  * when it comes, is recorded by the core's own action, with a soft credit
  * to the person whose gift was matched.
  */
-final class MatchingGiftsExtension implements ContributesToAi, ContributesToGift, ContributesToReports, DeclaresAbilities, DonorOSExtension
+final class MatchingGiftsExtension implements ContributesToAi, ContributesToGift, ContributesToReports, DeclaresAbilities, DonorOSExtension, ProvidesDemoData
 {
     public const string SLUG = 'matching_gifts';
 
@@ -164,5 +166,10 @@ final class MatchingGiftsExtension implements ContributesToAi, ContributesToGift
     public function aiTools(): array
     {
         return [ListMatchingGiftsTool::class];
+    }
+
+    public function seedDemoData(): void
+    {
+        app(SeedDemoMatchesAction::class)->handle();
     }
 }
