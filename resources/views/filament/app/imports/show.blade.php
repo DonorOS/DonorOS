@@ -266,7 +266,7 @@
                 <h2 id="import-rows-heading" class="dos-eyebrow">Rows</h2>
                 @if ($rowsClearedAt !== null)
                     <p class="text-ink-muted max-w-2xl text-sm">
-                        What this import read was cleared on {{ $rowsClearedAt->format('F j, Y') }}, {{ $rowsKeptDays }} days after it finished. Each row keeps its outcome and its link to the record it became.
+                        What this import read was cleared on {{ $rowsClearedAt->format('F j, Y') }}: DonorOS keeps it for {{ $rowsKeptDays }} days after an import finishes. Each row keeps its outcome and its link to the record it became.
                     </p>
                 @elseif ($rowsKeptUntil !== null)
                     <p class="text-ink-muted max-w-2xl text-sm">

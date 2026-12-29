@@ -441,7 +441,7 @@ final class ViewImport extends Page implements HasTable
             $figure('Imported', $run->created_count, $isGifts ? 'Rows recorded as gifts and refunds.' : ucfirst($noun).' created.'),
             ...($run->type === ImportType::Constituents ? [$figure('Updated', $run->updated_count, 'Records on file that had a blank filled in.')] : []),
             $figure('Skipped', $run->skipped_count, 'Rows that were already on file.'),
-            $figure('Not imported', $run->errorCount(), 'Rows with a problem, listed below with the reason.'),
+            $figure('Not imported', $run->errorCount(), $run->rowsAreCleared() ? 'Rows with a problem, which were left out.' : 'Rows with a problem, listed below with the reason.'),
         ];
     }
 

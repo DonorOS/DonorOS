@@ -74,7 +74,13 @@ final class UpdateDonorContactTool extends DonorOsTool
 
         $addressType = $donor->type === ConstituentType::Organization ? AddressType::Work : AddressType::Home;
         $access = app(McpAccess::class);
-        $donor = app(DraftDonorAction::class)->updateContact($this->about($donor), $this->contactFrom($input, $addressType), $access->user(), $access->connection()->name);
+        $user = $access->user();
+
+        if ($user === null) {
+            return Response::error('This connection is not signed in as an active user.');
+        }
+
+        $donor = app(DraftDonorAction::class)->updateContact($this->about($donor), $this->contactFrom($input, $addressType), $user, $access->connection()->name);
         $presenter = app(RecordPresenter::class);
         $profile = $presenter->donorProfile($donor);
 

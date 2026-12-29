@@ -366,7 +366,9 @@ it('says how long a finished import keeps what it read, and what stays once that
     app(ClearImportRowsAction::class)->handle();
 
     importPage($run->refresh(), $this->admin)
-        ->assertSee('What this import read was cleared on March 13, 2027, 90 days after it finished.')
+        ->assertSee('What this import read was cleared on March 13, 2027: DonorOS keeps it for 90 days after an import finishes.')
+        ->assertSee('Rows with a problem, which were left out.')
+        ->assertDontSee('listed below with the reason')
         ->assertSee(ImportRunService::NO_LONGER_KEPT)
         ->assertSeeInOrder(['Imported', 'Needs attention'])
         ->assertDontSee('Alan Turing')
