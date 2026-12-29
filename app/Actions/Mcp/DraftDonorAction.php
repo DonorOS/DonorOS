@@ -8,10 +8,15 @@ use App\Actions\Addresses\ManageAddressesAction;
 use App\Actions\Constituents\CreateConstituentAction;
 use App\Actions\Constituents\Data\ConstituentData;
 use App\Actions\Constituents\SyncPrimaryContactAction;
+use App\Actions\Interactions\Data\InteractionData;
+use App\Actions\Interactions\LogInteractionAction;
 use App\Actions\Mcp\Data\DraftContactData;
+use App\Enums\InteractionType;
 use App\Exceptions\InvariantViolationException;
 use App\Models\Constituent;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -29,6 +34,7 @@ final class DraftDonorAction
         private readonly CreateConstituentAction $create,
         private readonly SyncPrimaryContactAction $contact,
         private readonly ManageAddressesAction $addresses,
+        private readonly LogInteractionAction $notes,
     ) {}
 
     /**
@@ -48,9 +54,14 @@ final class DraftDonorAction
      * and phone number they had stay on file. A person's address is their
      * household's, so it changes for everyone who lives there.
      *
+     * The change takes effect at once, unlike a batch a connection drafts,
+     * so it leaves a note on the constituent's timeline that says which
+     * details were set, for whom, and through which connection. The note
+     * holds none of the details themselves.
+     *
      * @throws InvariantViolationException
      */
-    public function updateContact(Constituent $constituent, DraftContactData $contact): Constituent
+    public function updateContact(Constituent $constituent, DraftContactData $contact, User $author, string $connection): Constituent
     {
         if ($contact->isEmpty()) {
             throw new InvariantViolationException('Give an email address, a phone number, or a mailing address to set.');
@@ -60,11 +71,40 @@ final class DraftDonorAction
             throw new InvariantViolationException("Constituent {$constituent->id} is archived. A person restores them in DonorOS before their details change.");
         }
 
-        return DB::transaction(function () use ($constituent, $contact): Constituent {
+        return DB::transaction(function () use ($constituent, $contact, $author, $connection): Constituent {
             $this->refuseEmailOnFile($contact->email, $constituent);
 
-            return $this->applyContact($constituent, $contact);
+            $constituent = $this->applyContact($constituent, $contact);
+
+            $this->notes->handle(new InteractionData(
+                type: InteractionType::Note,
+                constituent: $constituent,
+                subject: 'Contact details changed through an AI connection',
+                body: $this->whatChanged($contact),
+                author: $author,
+                createdVia: $connection,
+            ));
+
+            return $constituent;
         });
+    }
+
+    /**
+     * Which details were set, in words, and never the details.
+     */
+    private function whatChanged(DraftContactData $contact): string
+    {
+        $set = array_keys(array_filter([
+            'primary email address' => filled($contact->email),
+            'primary phone number' => filled($contact->phone),
+            'primary mailing address' => $contact->address !== null,
+        ]));
+
+        return sprintf(
+            'A new %s %s set. What was on file before is kept, and is no longer primary.',
+            Arr::join($set, ', ', ' and '),
+            count($set) === 1 ? 'was' : 'were',
+        );
     }
 
     /**

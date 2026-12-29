@@ -12,6 +12,7 @@ use App\Enums\McpTier;
 use App\Mcp\Concerns\TakesContact;
 use App\Mcp\Presenters\RecordPresenter;
 use App\Models\Constituent;
+use App\Services\Mcp\McpAccess;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
@@ -26,7 +27,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 #[Name('update_donor_contact')]
 #[Title('Update donor contact details')]
 #[Description(<<<'TEXT'
-    Sets a constituent's primary email address, phone number, or mailing address. The ones they had stay on file, no longer primary. A person's mailing address is their household's, so it changes for everyone in the household. Nothing else about a constituent, and nothing about their giving, can be changed here. Returns their link for a person to review.
+    Sets a constituent's primary email address, phone number, or mailing address. The ones they had stay on file, no longer primary. A person's mailing address is their household's, so it changes for everyone in the household. Nothing else about a constituent, and nothing about their giving, can be changed here. The change is saved at once, and a note on their timeline records it. Returns their link for a person to review.
     TEXT)]
 #[IsReadOnly(false)]
 #[IsDestructive(false)]
@@ -72,7 +73,8 @@ final class UpdateDonorContactTool extends DonorOsTool
         }
 
         $addressType = $donor->type === ConstituentType::Organization ? AddressType::Work : AddressType::Home;
-        $donor = app(DraftDonorAction::class)->updateContact($this->about($donor), $this->contactFrom($input, $addressType));
+        $access = app(McpAccess::class);
+        $donor = app(DraftDonorAction::class)->updateContact($this->about($donor), $this->contactFrom($input, $addressType), $access->user(), $access->connection()->name);
         $presenter = app(RecordPresenter::class);
         $profile = $presenter->donorProfile($donor);
 
@@ -80,7 +82,7 @@ final class UpdateDonorContactTool extends DonorOsTool
             'review_url' => $presenter->donorUrl($donor->id),
             'name' => $donor->display_name,
             'contact' => $profile['contact'],
-            'next' => 'The details are saved. Give the person the link to review them.',
+            'next' => 'The details are saved, and a note on their timeline says so. Give the person the link to review them.',
         ]);
     }
 }

@@ -134,7 +134,7 @@ An AI chooses among these itself. The tab's reference lists each with its argume
 | `get_data_health` | What each check of the records on file found, or one check's records. Likely duplicates come as pairs, with what the two share | Read | Admin, Development, Finance |
 | `list_funds_and_campaigns` | Funds and campaigns, with what each raised | Read | All |
 | `create_donor` | Adds a person or an organization. Refuses an email address already on file | Draft | Admin, Development |
-| `update_donor_contact` | Sets a constituent's primary email, phone, or mailing address | Draft | Admin, Development |
+| `update_donor_contact` | Sets a constituent's primary email, phone, or mailing address. What was on file is kept, and a note on their timeline records the change and the connection that made it | Draft | Admin, Development |
 | `log_donor_note` | Records a call, email, meeting, note, or task on a constituent's timeline | Draft | Admin, Development |
 | `stage_draft_batch` | Opens a gift batch for a deposit, with its expected count and total | Draft | Admin, Development, Finance |
 | `add_gift_to_draft_batch` | Keys one draft gift into an open batch, and stops at a possible duplicate check | Draft | Admin, Development, Finance |

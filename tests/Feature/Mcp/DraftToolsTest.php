@@ -140,6 +140,34 @@ describe('update_donor_contact', function (): void {
             ->and($donor->emailAddresses()->orderBy('email')->pluck('is_primary', 'email')->all())->toBe(['new@example.org' => true, 'old@example.org' => false]);
     });
 
+    it('leaves a note on the timeline that says what was set and through which connection, and holds none of it', function (): void {
+        $donor = Constituent::factory()->create();
+
+        drafted(DonorOsServer::tool(UpdateDonorContactTool::class, ['donor_id' => $donor->id, 'email' => 'new@example.org', 'address_line1' => '9 Elm St', 'city' => 'Salem', 'postal_code' => '01970', 'region' => 'MA']));
+
+        $note = $donor->interactions()->sole();
+
+        expect($note->type)->toBe(InteractionType::Note)
+            ->and($note->subject)->toBe('Contact details changed through an AI connection')
+            ->and($note->body)->toBe('A new primary email address and primary mailing address were set. What was on file before is kept, and is no longer primary.')
+            ->and($note->created_via)->not->toBeNull()
+            ->and($note->created_by)->toBe(auth()->id());
+
+        drafted(DonorOsServer::tool(UpdateDonorContactTool::class, ['donor_id' => $donor->id, 'phone' => '555-0199']));
+
+        expect($donor->interactions()->latest('id')->first()?->body)->toBe('A new primary phone number was set. What was on file before is kept, and is no longer primary.');
+    });
+
+    it('leaves no note when the change is refused', function (): void {
+        $donor = Constituent::factory()->create();
+        EmailAddress::factory()->for(Constituent::factory())->create(['email' => 'taken@example.org']);
+
+        DonorOsServer::tool(UpdateDonorContactTool::class, ['donor_id' => $donor->id, 'email' => 'taken@example.org', 'phone' => '555-0100'])->assertHasErrors(['already on file']);
+
+        expect($donor->interactions()->count())->toBe(0)
+            ->and($donor->phoneNumbers()->count())->toBe(0);
+    });
+
     it('moves a person\'s household to a new primary address', function (): void {
         [$primary, $spouse] = couple();
 

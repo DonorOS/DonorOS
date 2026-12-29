@@ -9,6 +9,10 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 - A giving page starts no checkout for a program that fills in every field of a form it finds. A donor sees no difference, and no puzzle is asked of them.
 - First-run setup asks for a code that is read on the server with `php artisan donoros:setup-code`. Until now, whoever opened a new installation's address first could create its admin. An installation that is already set up is not affected.
 
+### Changed
+
+- When an AI connection sets a donor's email address, phone number, or mailing address, a note on the donor's timeline now says which were set, by whom, and through which connection. The note holds none of the details.
+
 ### Added
 
 - **Two-step sign-in.** After a password, DonorOS can ask for a six-digit code. Each person turns it on for their own account under **Sign-in security**, in the menu beside their name: an authenticator app, with recovery codes for a lost phone, or a code by email once the installation sends email. An admin sees who uses it under **Settings**, **Team & Access**, can ask it of everyone, and can turn it off for someone who has lost their phone. Where it is asked of everyone, a person who has not set it up is brought to it when they next open DonorOS, and nobody is signed out.
