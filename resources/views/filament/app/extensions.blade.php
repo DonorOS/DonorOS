@@ -52,6 +52,15 @@
 
                                 <p class="text-ink-soft text-sm">{{ $extension['description'] }}</p>
 
+                                @if ($extension['abilities'] !== [])
+                                    {{-- Who may use what it adds. The extension says, as each role of the core is a fixed list. --}}
+                                    <ul class="text-ink-muted flex flex-col gap-0.5 text-sm" data-extension-abilities>
+                                        @foreach ($extension['abilities'] as $ability)
+                                            <li><span class="text-ink-soft">{{ $ability['label'] }}:</span> {{ $ability['roles'] }}</li>
+                                        @endforeach
+                                    </ul>
+                                @endif
+
                                 @if ($extension['problem'] !== null)
                                     <p class="text-warning-700 dark:text-warning-400 text-sm break-words" data-extension-problem>
                                         @if ($extension['incompatible'])

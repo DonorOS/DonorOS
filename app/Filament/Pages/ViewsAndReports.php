@@ -6,6 +6,7 @@ namespace App\Filament\Pages;
 
 use App\Enums\Ability;
 use App\Filament\Concerns\RequiresAbility;
+use App\Filament\Extensions\ExtensionParts;
 use App\Filament\Pages\Reports\ActiveDonors;
 use App\Filament\Pages\Reports\ExpiringCards;
 use App\Filament\Pages\Reports\FirstTimeDonors;
@@ -84,6 +85,7 @@ final class ViewsAndReports extends Page
                 'class' => $view,
                 'url' => $view::getUrl(),
             ], self::VIEWS),
+            'extensionCards' => app(ExtensionParts::class)->reportCards(),
         ];
     }
 }

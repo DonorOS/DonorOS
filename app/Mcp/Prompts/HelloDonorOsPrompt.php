@@ -60,7 +60,7 @@ final class HelloDonorOsPrompt extends DonorOsPrompt
         $mayDraft = in_array(McpScope::Write, $access->scopes(), true) && $access->permits(McpTier::Draft);
 
         /** @var Collection<int, DonorOsTool> $tools */
-        $tools = collect(DonorOsServer::TOOLS)->map(fn (string $class): DonorOsTool => app($class));
+        $tools = collect(DonorOsServer::everyTool())->map(fn (string $class): DonorOsTool => app($class));
         $usable = $tools->filter(fn (DonorOsTool $tool): bool => $access->permits($tool->tier(), $tool->abilities()));
         $withheld = $tools->reject(fn (DonorOsTool $tool): bool => $access->permits($tool->tier(), $tool->abilities()));
 

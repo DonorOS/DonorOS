@@ -16,11 +16,13 @@ use App\Exceptions\InvariantViolationException;
 use App\Filament\Concerns\HasSettingsSubNavigation;
 use App\Filament\Concerns\ReportsInvariantViolations;
 use App\Filament\Concerns\RequiresAbility;
+use App\Filament\Concerns\RequiresExtensionAbility;
 use App\Filament\Forms\ConstituentSelect;
 use App\Filament\Forms\MoneyInput;
 use App\Filament\Infolists\MoneyEntry;
 use App\Filament\Pages\Extensions;
 use App\Filament\Tables\MoneyColumn;
+use App\Mcp\Tools\ExtensionTool;
 use App\Providers\ExtensionServiceProvider;
 use App\Services\Imports\ImportSourceManager;
 use App\Services\Json\ExactJsonReader;
@@ -68,11 +70,13 @@ final class PublicSeams
         HasSettingsSubNavigation::class,
         ReportsInvariantViolations::class,
         RequiresAbility::class,
+        RequiresExtensionAbility::class,
         ConstituentSelect::class,
         MoneyInput::class,
         MoneyEntry::class,
         Extensions::class,
         MoneyColumn::class,
+        ExtensionTool::class,
         ExtensionServiceProvider::class,
         ExtensionRegistry::class,
         ImportSourceManager::class,

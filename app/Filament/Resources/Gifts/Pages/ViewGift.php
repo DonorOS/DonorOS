@@ -10,9 +10,11 @@ use App\Actions\Gifts\PostGiftAction;
 use App\Actions\Gifts\RecordGiftAction;
 use App\Actions\Gifts\ReverseGiftAction;
 use App\Actions\Gifts\UpdateGiftAttributionAction;
+use App\Contracts\Extensions\ContributesToGift;
 use App\Enums\LedgerStatus;
 use App\Enums\ReversalReason;
 use App\Filament\Concerns\ManagesReceipts;
+use App\Filament\Extensions\ExtensionParts;
 use App\Filament\Forms\MoneyInput;
 use App\Filament\Resources\Gifts\GiftResource;
 use App\Filament\Resources\Gifts\Schemas\GiftForm;
@@ -20,11 +22,13 @@ use App\Filament\Resources\Gifts\Schemas\GiftFormState;
 use App\Models\Gift;
 use App\Models\Receipt;
 use App\Models\User;
+use App\Services\Extensions\ExtensionRegistry;
 use App\Services\Money\MoneyService;
 use App\Services\Receipts\Data\ReceiptDocument;
 use App\Services\Receipts\ReceiptDocumentService;
 use App\Services\Receipts\ReceiptHistoryService;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -47,6 +51,8 @@ final class ViewGift extends ViewRecord
     use ManagesReceipts;
 
     protected static string $resource = GiftResource::class;
+
+    protected string $view = 'filament.app.gifts.view';
 
     /**
      * Load what the page shows with the gift, not one row at a time.
@@ -98,7 +104,7 @@ final class ViewGift extends ViewRecord
     }
 
     /**
-     * @return list<Action>
+     * @return list<Action|ActionGroup>
      */
     protected function getHeaderActions(): array
     {
@@ -110,7 +116,40 @@ final class ViewGift extends ViewRecord
             $this->editAttributionAction(),
             $this->adjustAction(),
             $this->reverseAction(),
+            ActionGroup::make($this->extensionActions())->label('More')->button()->color('gray'),
         ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getViewData(): array
+    {
+        return [
+            'extensionSections' => app(ExtensionParts::class)->giftSections($this->gift()),
+        ];
+    }
+
+    /**
+     * The actions that enabled extensions add to the More menu, which is
+     * shown only when one of them is.
+     *
+     * @return list<Action>
+     */
+    private function extensionActions(): array
+    {
+        $actions = [];
+
+        $added = app(ExtensionRegistry::class)->gather(
+            ContributesToGift::class,
+            fn (ContributesToGift $extension): array => $extension->giftActions($this->gift()),
+        );
+
+        foreach ($added as $fromExtension) {
+            array_push($actions, ...$fromExtension);
+        }
+
+        return $actions;
     }
 
     private function postAction(): Action

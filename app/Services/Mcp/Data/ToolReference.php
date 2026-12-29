@@ -14,6 +14,7 @@ final readonly class ToolReference
 {
     /**
      * @param  list<array{name: string, description: string, required: bool}>  $arguments
+     * @param  string|null  $extension  The name of the extension that adds the tool, for one that is not the core's.
      */
     public function __construct(
         public string $name,
@@ -22,6 +23,7 @@ final readonly class ToolReference
         public McpTier $tier,
         public array $arguments,
         public ?string $refusal,
+        public ?string $extension = null,
     ) {}
 
     public function isAvailable(): bool

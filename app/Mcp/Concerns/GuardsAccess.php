@@ -49,9 +49,11 @@ trait GuardsAccess
     abstract public function kind(): McpPrimitiveKind;
 
     /**
-     * The abilities a person's role must have, besides the tier's scope.
+     * The abilities a person's role must have, besides the tier's scope:
+     * abilities of the core, and for a tool of an extension the names of
+     * abilities it declares.
      *
-     * @return list<Ability>
+     * @return list<Ability|string>
      */
     public function abilities(): array
     {

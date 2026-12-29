@@ -5,11 +5,20 @@ declare(strict_types=1);
 namespace App\Filament\Extensions;
 
 use App\Contracts\Extensions\ContributesToConstituentProfile;
+use App\Contracts\Extensions\ContributesToGift;
 use App\Contracts\Extensions\ContributesToHome;
+use App\Contracts\Extensions\ContributesToReports;
+use App\Contracts\Extensions\Data\GiftSection;
+use App\Contracts\Extensions\Data\ProfileSection;
+use App\Contracts\Extensions\Data\ReportCard;
+use App\Enums\Ability;
 use App\Models\Constituent;
+use App\Models\Gift;
 use App\Services\Extensions\ExtensionProblems;
 use App\Services\Extensions\ExtensionRegistry;
+use BackedEnum;
 use Closure;
+use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\Widget;
 use Illuminate\Container\Attributes\Singleton;
 use Illuminate\Contracts\Container\Container;
@@ -32,7 +41,7 @@ use function Livewire\store;
 
 /**
  * Draws what extensions add to a page of the core: a widget on Home, a
- * section on a constituent's profile. A part that throws while it is
+ * section on a constituent's profile or on a gift's page. A part that throws while it is
  * mounted or drawn is reported as any failing extension is, and a short
  * notice stands in its place. The rest of the page is drawn, and the
  * extension stays enabled (RFC 002, section 1).
@@ -102,6 +111,53 @@ final class ExtensionParts
     }
 
     /**
+     * The sections enabled extensions add to a gift's page, for this user,
+     * as a profile's are given.
+     */
+    public function giftSections(Gift $gift): PendingParts
+    {
+        return new PendingParts(fn (): array => $this->drawGiftSections($gift));
+    }
+
+    /**
+     * The cards enabled extensions add to Views & Reports, for this user,
+     * in the order of the extensions' names. A card is not a component:
+     * it is a link to a page of the extension.
+     *
+     * @return list<array{key: string, title: string, description: string, url: string, icon: string|BackedEnum}>
+     */
+    public function reportCards(): array
+    {
+        $cards = [];
+
+        $added = $this->registry->gather(
+            ContributesToReports::class,
+            fn (ContributesToReports $extension): array => array_map(
+                fn (ReportCard $card): ReportCard => $card,
+                $extension->reportCards(),
+            ),
+        );
+
+        foreach ($added as $slug => $fromExtension) {
+            foreach ($fromExtension as $card) {
+                if (! $this->holds($card->ability, $card->extensionAbility)) {
+                    continue;
+                }
+
+                $cards[] = [
+                    'key' => $slug.'-'.$card->key,
+                    'title' => $card->title,
+                    'description' => $card->description,
+                    'url' => $card->url,
+                    'icon' => $card->icon ?? Heroicon::OutlinedTableCells,
+                ];
+            }
+        }
+
+        return $cards;
+    }
+
+    /**
      * @return list<Htmlable>
      */
     private function drawHomeWidgets(): array
@@ -146,16 +202,41 @@ final class ExtensionParts
      */
     private function drawProfileSections(Constituent $constituent): array
     {
-        $sections = [];
-
         $added = $this->registry->gather(
             ContributesToConstituentProfile::class,
             fn (ContributesToConstituentProfile $extension): array => $extension->profileSections(),
         );
 
+        return $this->drawSections($added, ['constituentId' => $constituent->id], (string) $constituent->id);
+    }
+
+    /**
+     * @return array<string, array{heading: string, body: Htmlable}>
+     */
+    private function drawGiftSections(Gift $gift): array
+    {
+        $added = $this->registry->gather(
+            ContributesToGift::class,
+            fn (ContributesToGift $extension): array => $extension->giftSections(),
+        );
+
+        return $this->drawSections($added, ['giftId' => $gift->id], 'gift-'.$gift->id);
+    }
+
+    /**
+     * Each section this user may see, drawn for the record it is about.
+     *
+     * @param  array<string, list<ProfileSection|GiftSection>>  $added  The sections of each extension, by its slug.
+     * @param  array<string, mixed>  $parameters  What each component is mounted with.
+     * @return array<string, array{heading: string, body: Htmlable}>
+     */
+    private function drawSections(array $added, array $parameters, string $record): array
+    {
+        $sections = [];
+
         foreach ($added as $slug => $fromExtension) {
             foreach ($fromExtension as $section) {
-                if ($section->ability !== null && ! Gate::allows($section->ability)) {
+                if (! $this->holds($section->ability, $section->extensionAbility)) {
                     continue;
                 }
 
@@ -163,12 +244,22 @@ final class ExtensionParts
 
                 $sections[$key] = [
                     'heading' => $section->heading,
-                    'body' => $this->draw($slug, $section->component, ['constituentId' => $constituent->id], "extension-{$key}-{$constituent->id}"),
+                    'body' => $this->draw($slug, $section->component, $parameters, "extension-{$key}-{$record}"),
                 ];
             }
         }
 
         return $sections;
+    }
+
+    /**
+     * Whether this user holds what a part asks for: an ability of the
+     * core, one the extension declares, both, or neither.
+     */
+    private function holds(?Ability $ability, ?string $extensionAbility): bool
+    {
+        return ($ability === null || Gate::allows($ability))
+            && ($extensionAbility === null || Gate::allows($extensionAbility));
     }
 
     /**

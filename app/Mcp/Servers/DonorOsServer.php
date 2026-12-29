@@ -34,6 +34,7 @@ use App\Mcp\Tools\LogDonorNoteTool;
 use App\Mcp\Tools\SearchDonorsTool;
 use App\Mcp\Tools\StageDraftBatchTool;
 use App\Mcp\Tools\UpdateDonorContactTool;
+use App\Services\Mcp\ExtensionTools;
 use App\Services\Mcp\McpAccess;
 use App\Services\Mcp\StdioAuthenticator;
 use App\Services\Organization\OrganizationSettingsService;
@@ -42,6 +43,7 @@ use Laravel\Mcp\Server;
 use Laravel\Mcp\Server\Attributes\Instructions;
 use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Attributes\Version;
+use Laravel\Mcp\Server\Contracts\Transport;
 use Laravel\Mcp\Server\Transport\StdioTransport;
 
 /**
@@ -101,8 +103,9 @@ final class DonorOsServer extends Server
     public int $defaultPaginationLength = 50;
 
     /**
-     * Every tool, in the order clients list them: reading first, then
-     * drafting. RFC 003 lists what each needs.
+     * Every tool of the core, in the order clients list them: reading
+     * first, then drafting. RFC 003 lists what each needs. `everyTool()` adds
+     * those of enabled extensions.
      *
      * @var list<class-string<DonorOsTool>>
      */
@@ -153,6 +156,24 @@ final class DonorOsServer extends Server
     protected array $resources = self::RESOURCES;
 
     protected array $prompts = self::PROMPTS;
+
+    public function __construct(Transport $transport)
+    {
+        parent::__construct($transport);
+
+        $this->tools = self::everyTool();
+    }
+
+    /**
+     * Every tool the server has: the core's, then those enabled extensions
+     * add, which only read (RFC 002, section 3).
+     *
+     * @return list<class-string<DonorOsTool>>
+     */
+    public static function everyTool(): array
+    {
+        return [...self::TOOLS, ...app(ExtensionTools::class)->classes()];
+    }
 
     /**
      * The stdio server acts for the person whose token it was started with.

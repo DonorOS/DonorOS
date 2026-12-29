@@ -2,18 +2,22 @@
 
 declare(strict_types=1);
 
+use App\Contracts\Extensions\Data\GiftSection;
 use App\Contracts\Extensions\Data\ProfileSection;
 use App\Exceptions\ExtensionFailedException;
 use App\Filament\Extensions\ExtensionParts;
 use App\Filament\Pages\Home;
 use App\Filament\Resources\Constituents\Pages\ViewConstituent;
+use App\Filament\Resources\Gifts\Pages\ViewGift;
 use App\Models\Constituent;
+use App\Models\Gift;
 use App\Models\User;
 use App\Services\Extensions\ExtensionProblems;
 use App\Services\Extensions\ExtensionRegistry;
 use Illuminate\Support\Facades\Exceptions;
 use Livewire\Livewire;
 use Tests\Fixtures\Extensions\FaultyExtension;
+use Tests\Fixtures\Extensions\FaultyGiftSection;
 use Tests\Fixtures\Extensions\FaultyHomeWidget;
 use Tests\Fixtures\Extensions\FaultyProfileSection;
 use Tests\Fixtures\Extensions\SampleExtension;
@@ -30,12 +34,14 @@ beforeEach(function () {
 
     FaultyHomeWidget::$throwsIn = 'nowhere';
     FaultyProfileSection::$throwsIn = 'nowhere';
+    FaultyGiftSection::$throwsIn = 'nowhere';
 
     app(ExtensionRegistry::class)->register(new SampleExtension);
     app(ExtensionRegistry::class)->register(new FaultyExtension(
         throwsIn: [],
         widgets: [FaultyHomeWidget::class],
         sections: [new ProfileSection('draw', 'Raffle draw', FaultyProfileSection::class)],
+        giftSections: [new GiftSection('tickets', 'Raffle tickets', FaultyGiftSection::class)],
     ));
     // Whatever the environment a run has, the notice is the one people see in production.
     config(['donoros.extensions.enabled' => ['sample', 'faulty'], 'app.debug' => false]);
@@ -147,6 +153,41 @@ it('shows a profile with a notice in place of a section that throws while it is 
     'in render()' => ['render'],
     'in its template' => ['template'],
 ]);
+
+it('shows a gift with a notice in place of a section that throws while it is drawn', function (string $where) {
+    FaultyGiftSection::$throwsIn = $where;
+    $gift = Gift::factory()->create();
+
+    Livewire::test(ViewGift::class, ['record' => $gift->id])
+        ->assertOk()
+        ->assertSeeHtml('data-extension-section="faulty-tickets"')
+        ->assertSeeInOrder(['Raffle tickets', 'Raffle Tickets could not show this.'])
+        ->assertDontSee('Raffle tickets for gift')
+        // Another extension's section, and the gift itself.
+        ->assertSee("Sample section for gift {$gift->id}")
+        ->assertSee($gift->donor->display_name);
+
+    Exceptions::assertReported(fn (ExtensionFailedException $exception): bool => $exception->slug === 'faulty');
+    Exceptions::assertReportedCount(1);
+
+    expect(app(ExtensionRegistry::class)->isEnabled('faulty'))->toBeTrue();
+})->with([
+    'in mount()' => ['mount'],
+    'in render()' => ['render'],
+    'in its template' => ['template'],
+]);
+
+it('shows a gift without the actions of an extension that cannot say what they are', function () {
+    app(ExtensionRegistry::class)->register(new FaultyExtension(throwsIn: ['giftActions']));
+    $gift = Gift::factory()->create();
+
+    Livewire::test(ViewGift::class, ['record' => $gift->id])
+        ->assertOk()
+        ->assertSee($gift->donor->display_name)
+        ->assertActionVisible('ext_sample_seat');
+
+    expect(app(ExtensionRegistry::class)->isEnabled('faulty'))->toBeFalse();
+});
 
 it('stands the notice in for a widget that throws when it loads lazily', function (string $where) {
     $placeholder = app(ExtensionParts::class)->draw('faulty', FaultyHomeWidget::class, ['lazy' => true], 'raffle')->toHtml();

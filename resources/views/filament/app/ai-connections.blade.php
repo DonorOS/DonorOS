@@ -200,6 +200,9 @@
                             <div class="flex flex-wrap items-center gap-2">
                                 <span class="dos-code text-ink">{{ $tool->name }}</span>
                                 <x-filament::badge :color="$tool->tier->getColor()" size="sm">{{ $tool->tier->getLabel() }}</x-filament::badge>
+                                @if ($tool->extension !== null)
+                                    <span class="text-ink-muted text-xs" data-tool-extension>From {{ $tool->extension }}</span>
+                                @endif
                                 @unless ($tool->isAvailable())
                                     <span class="text-ink-muted text-xs">Not offered: {{ $tool->refusal }}</span>
                                 @endunless

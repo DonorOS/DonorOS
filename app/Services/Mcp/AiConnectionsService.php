@@ -103,15 +103,18 @@ final class AiConnectionsService
     }
 
     /**
-     * Every tool the server has, with whether this person's AI may use it.
+     * Every tool the server has, those of enabled extensions after the
+     * core's, with whether this person's AI may use it.
      *
      * @return Collection<int, ToolReference>
      */
     public function tools(User $user): Collection
     {
-        return collect(DonorOsServer::TOOLS)
+        $owners = app(ExtensionTools::class)->owners();
+
+        return collect(DonorOsServer::everyTool())
             ->map(fn (string $class): DonorOsTool => app($class))
-            ->map(function (DonorOsTool $tool) use ($user): ToolReference {
+            ->map(function (DonorOsTool $tool) use ($user, $owners): ToolReference {
                 /** @var array{inputSchema: array{properties?: array<string, array{description?: string}>|object, required?: list<string>}} $definition */
                 $definition = $tool->toArray();
                 $properties = (array) ($definition['inputSchema']['properties'] ?? []);
@@ -130,6 +133,7 @@ final class AiConnectionsService
                         ])
                         ->all()),
                     refusal: $this->refusal($user, $tool->tier(), $tool->abilities()),
+                    extension: $owners[$tool->name()] ?? null,
                 );
             })
             ->values();
@@ -224,7 +228,7 @@ final class AiConnectionsService
      */
     public function titles(): array
     {
-        return collect([...DonorOsServer::TOOLS, ...DonorOsServer::PROMPTS, ...DonorOsServer::RESOURCES])
+        return collect([...DonorOsServer::everyTool(), ...DonorOsServer::PROMPTS, ...DonorOsServer::RESOURCES])
             ->mapWithKeys(function (string $class): array {
                 /** @var Primitive $primitive */
                 $primitive = app($class);
@@ -238,7 +242,7 @@ final class AiConnectionsService
      * Why a read-and-draft connection of this person may not use something,
      * or null when it may.
      *
-     * @param  list<Ability>  $abilities
+     * @param  list<Ability|string>  $abilities
      */
     private function refusal(User $user, McpTier $tier, array $abilities): ?string
     {

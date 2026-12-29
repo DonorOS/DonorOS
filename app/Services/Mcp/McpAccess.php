@@ -10,6 +10,7 @@ use App\Enums\McpTier;
 use App\Models\User;
 use App\Services\Auth\TwoStepSignIn;
 use App\Services\Demo\DemoMode;
+use App\Services\Extensions\ExtensionAbilities;
 use App\Services\Mcp\Data\McpConnection;
 use App\Services\Organization\OrganizationSettingsService;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
@@ -51,6 +52,7 @@ final class McpAccess
         private readonly OrganizationSettingsService $organization,
         private readonly DemoMode $demo,
         private readonly TwoStepSignIn $twoStep,
+        private readonly ExtensionAbilities $extensionAbilities,
     ) {}
 
     /**
@@ -92,7 +94,7 @@ final class McpAccess
      * Whether the request may use something of this tier that needs these
      * abilities.
      *
-     * @param  list<Ability>  $abilities
+     * @param  list<Ability|string>  $abilities  Abilities of the core, and the names of abilities an extension declares.
      */
     public function permits(McpTier $tier, array $abilities = []): bool
     {
@@ -103,7 +105,7 @@ final class McpAccess
      * Why the request may not use something of this tier that needs these
      * abilities, or null when it may.
      *
-     * @param  list<Ability>  $abilities
+     * @param  list<Ability|string>  $abilities  Abilities of the core, and the names of abilities an extension declares.
      */
     public function refusal(McpTier $tier, array $abilities = []): ?string
     {
@@ -118,7 +120,7 @@ final class McpAccess
      * workspace asks this to show each person what their AI can do.
      *
      * @param  list<McpScope>  $scopes
-     * @param  list<Ability>  $abilities
+     * @param  list<Ability|string>  $abilities  Abilities of the core, and the names of abilities an extension declares.
      */
     public function refusalFor(?User $user, array $scopes, McpTier $tier, array $abilities = []): ?string
     {
@@ -151,7 +153,11 @@ final class McpAccess
         }
 
         foreach ($abilities as $ability) {
-            if (! $user->allows($ability)) {
+            $held = $ability instanceof Ability
+                ? $user->allows($ability)
+                : $this->extensionAbilities->allows($user, $ability);
+
+            if (! $held) {
                 return "Your role, {$user->role->getLabel()}, does not include this.";
             }
         }

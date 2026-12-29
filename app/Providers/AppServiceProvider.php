@@ -16,6 +16,7 @@ use App\Models\Household;
 use App\Models\Interaction;
 use App\Models\User;
 use App\Notifications\PasswordResetNotification;
+use App\Services\Extensions\ExtensionAbilities;
 use App\Services\Money\MoneyService;
 use App\Services\Organization\OrganizationSettingsService;
 use App\Services\Payments\PaymentGatewayManager;
@@ -109,6 +110,15 @@ class AppServiceProvider extends ServiceProvider
         foreach (Ability::cases() as $ability) {
             Gate::define($ability->value, fn (User $user): bool => $user->allows($ability));
         }
+
+        // An ability an extension declares is answered by the extension's
+        // own list of roles, and by nothing else. Nobody holds one while
+        // its extension is turned off.
+        Gate::before(function (User $user, string $ability): ?bool {
+            $abilities = $this->app->make(ExtensionAbilities::class);
+
+            return $abilities->names($ability) ? $abilities->allows($user, $ability) : null;
+        });
 
         // A password is the only thing between a guess and the donor file,
         // so it is held to a length that guessing does not reach.

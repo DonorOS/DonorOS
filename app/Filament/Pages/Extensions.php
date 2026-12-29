@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Contracts\Extensions\Data\ExtensionAbility;
 use App\Contracts\Extensions\DeclaresKind;
 use App\Contracts\Extensions\DonorOSExtension;
 use App\Enums\Ability;
 use App\Enums\ExtensionKind;
+use App\Enums\UserRole;
 use App\Filament\Concerns\HasSettingsSubNavigation;
 use App\Filament\Concerns\RequiresAbility;
+use App\Services\Extensions\ExtensionAbilities;
 use App\Services\Extensions\ExtensionCompatibility;
 use App\Services\Extensions\ExtensionProblems;
 use App\Services\Extensions\ExtensionRegistry;
@@ -82,7 +85,7 @@ final class Extensions extends Page
 
     /**
      * @return array{
-     *     groups: list<array{kind: string|null, heading: string|null, extensions: list<array{slug: string, name: string, version: string, description: string, enabled: bool, problem: string|null, incompatible: bool, settingsUrl: string|null}>}>,
+     *     groups: list<array{kind: string|null, heading: string|null, extensions: list<array{slug: string, name: string, version: string, description: string, enabled: bool, problem: string|null, incompatible: bool, settingsUrl: string|null, abilities: list<array{label: string, roles: string}>}>}>,
      *     importsUrl: string|null,
      *     missing: list<string>,
      *     unloaded: array<string, string>,
@@ -94,8 +97,10 @@ final class Extensions extends Page
         $registry = app(ExtensionRegistry::class);
         $problems = app(ExtensionProblems::class);
 
-        /** @var array<string, list<array{slug: string, name: string, version: string, description: string, enabled: bool, problem: string|null, incompatible: bool, settingsUrl: string|null}>> $byKind */
+        /** @var array<string, list<array{slug: string, name: string, version: string, description: string, enabled: bool, problem: string|null, incompatible: bool, settingsUrl: string|null, abilities: list<array{label: string, roles: string}>}>> $byKind */
         $byKind = [];
+
+        $abilities = app(ExtensionAbilities::class)->byExtension();
 
         foreach ($registry->all() as $extension) {
             $slug = $extension->slug();
@@ -115,6 +120,13 @@ final class Extensions extends Page
                 'problem' => $problems->failures()[$slug] ?? $problems->incompatibilities()[$slug] ?? null,
                 'incompatible' => isset($problems->incompatibilities()[$slug]),
                 'settingsUrl' => $settingsUrl,
+                'abilities' => array_map(fn (ExtensionAbility $ability): array => [
+                    'label' => $ability->label,
+                    'roles' => implode(', ', array_map(
+                        fn (UserRole $role): string => $role->getLabel(),
+                        ExtensionAbilities::rolesHolding($ability),
+                    )),
+                ], $abilities[$slug] ?? []),
             ];
         }
 

@@ -17,11 +17,13 @@ final readonly class ProfileSection
      * @param  string  $heading  Shown above the card.
      * @param  class-string<Component>  $component  A Livewire component. It is mounted with the constituent's id as `constituentId`.
      * @param  Ability|null  $ability  Who sees the section. Null shows it to everyone who can open the profile.
+     * @param  string|null  $extensionAbility  An ability the extension declares, which a person must hold as well to see the section.
      */
     public function __construct(
         public string $key,
         public string $heading,
         public string $component,
         public ?Ability $ability = null,
+        public ?string $extensionAbility = null,
     ) {}
 }

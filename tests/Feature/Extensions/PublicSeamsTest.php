@@ -72,6 +72,10 @@ it('lets an extension use a seam, and nothing else of the core', function (strin
     'a page of the workspace' => ['App\Filament\Pages\Home', false],
     'a controller' => ['App\Http\Controllers\GivingPageController', false],
     'the MCP server' => ['App\Mcp\Servers\DonorOsServer', false],
+    'the tool an extension adds to AI connections' => ['App\Mcp\Tools\ExtensionTool', true],
+    'a tool of the core, which may draft' => ['App\Mcp\Tools\DonorOsTool', false],
+    'the page concern for an ability of its own' => ['App\Filament\Concerns\RequiresExtensionAbility', true],
+    'what answers for those abilities' => ['App\Services\Extensions\ExtensionAbilities', false],
     'a job' => ['App\Jobs\ProcessImportRun', false],
     'the application provider' => ['App\Providers\AppServiceProvider', false],
 ]);

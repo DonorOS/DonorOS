@@ -19,18 +19,40 @@ return [
         'type(): App\Enums\DomainEventType',
         'payload(): array',
     ],
+    'App\Contracts\Extensions\ContributesToAi' => [
+        'aiTools(): array',
+    ],
     'App\Contracts\Extensions\ContributesToConstituentProfile' => [
         'profileSections(): array',
         'profileActions(App\Models\Constituent $constituent): array',
     ],
+    'App\Contracts\Extensions\ContributesToGift' => [
+        'giftSections(): array',
+        'giftActions(App\Models\Gift $gift): array',
+    ],
     'App\Contracts\Extensions\ContributesToHome' => [
         'homeWidgets(): array',
+    ],
+    'App\Contracts\Extensions\ContributesToReports' => [
+        'reportCards(): array',
+    ],
+    'App\Contracts\Extensions\DeclaresAbilities' => [
+        'abilities(): array',
     ],
     'App\Contracts\Extensions\DeclaresKind' => [
         'kind(): App\Enums\ExtensionKind',
     ],
+    'App\Contracts\Extensions\Data\ExtensionAbility' => [
+        '__construct(string $name, string $label, array $roles = default)',
+    ],
+    'App\Contracts\Extensions\Data\GiftSection' => [
+        '__construct(string $key, string $heading, string $component, ?App\Enums\Ability $ability = default, ?string $extensionAbility = default)',
+    ],
     'App\Contracts\Extensions\Data\ProfileSection' => [
-        '__construct(string $key, string $heading, string $component, ?App\Enums\Ability $ability = default)',
+        '__construct(string $key, string $heading, string $component, ?App\Enums\Ability $ability = default, ?string $extensionAbility = default)',
+    ],
+    'App\Contracts\Extensions\Data\ReportCard' => [
+        '__construct(string $key, string $title, string $description, string $url, BackedEnum|string|null $icon = default, ?App\Enums\Ability $ability = default, ?string $extensionAbility = default)',
     ],
     'App\Contracts\Extensions\DonorOSExtension' => [
         'slug(): string',
@@ -289,6 +311,10 @@ return [
         'static canAccess(): bool',
         'protected static userAllows(App\Enums\Ability $ability): bool',
     ],
+    'App\Filament\Concerns\RequiresExtensionAbility' => [
+        'abstract protected static extensionAbility(): string',
+        'static canAccess(): bool',
+    ],
     'App\Filament\Forms\ConstituentSelect' => [
         'only(App\Enums\ConstituentType $type): static',
         'excluding(int ...$constituentIds): static',
@@ -308,6 +334,18 @@ return [
         'static canAccess(): bool',
     ],
     'App\Filament\Tables\MoneyColumn' => [
+    ],
+    'App\Mcp\Tools\ExtensionTool' => [
+        'tier(): App\Enums\McpTier',
+        'abilities(): array',
+        'keptArguments(): array',
+        'protected answer(Laravel\Mcp\Request $request): Laravel\Mcp\Response|Laravel\Mcp\ResponseFactory',
+        'abstract protected read(Laravel\Mcp\Request $request): Laravel\Mcp\Response|Laravel\Mcp\ResponseFactory',
+        'protected money(string $name, int $cents, string $currency): array',
+        'protected totals(iterable $totals): array',
+        'protected link(string $path): string',
+        'protected untrusted(?string $text): ?string',
+        'protected date(?DateTimeInterface $date): ?string',
     ],
     'App\Providers\ExtensionServiceProvider' => [
         'abstract protected makeExtension(): App\Contracts\Extensions\DonorOSExtension',
