@@ -159,7 +159,7 @@ it('issues, emails, and holds back according to what each donor allows', functio
     ]);
     Mail::assertQueued(ReceiptMail::class, fn (ReceiptMail $mail): bool => $mail->hasTo('aiko@example.org'));
     Mail::assertQueuedCount(1);
-    expect(Gift::query()->unacknowledged()->pluck('gifts.id')->all())->toBe([$noAddress->id, $noConsent->id]);
+    expect(Gift::query()->unacknowledged()->orderBy('gifts.id')->pluck('gifts.id')->all())->toBe([$noAddress->id, $noConsent->id]);
 });
 
 it('prints what it would have emailed until the installation sends email, and emails what is left once it does', function () {
