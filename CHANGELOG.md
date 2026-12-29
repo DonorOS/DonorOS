@@ -2,7 +2,7 @@
 
 All notable changes to DonorOS are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and DonorOS follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.9.0] - 2026-12-29
 
 An assistant beside your work, the people around a donor, and an example to build an extension from.
 
@@ -28,7 +28,7 @@ An assistant beside your work, the people around a donor, and an example to buil
 - **An import can say how a person belongs to their household.** A file of constituents takes a column for each person's role: primary, spouse, child, or other. A household's name and salutation, and so its joint year-end statement, name the primary member and their spouse, in whatever order their rows come. A word DonorOS does not know is a problem with that row, never a guess. [Migrating to DonorOS](docs/migrating.md) says how.
 - **Household role not set**, a check under Data Health. It lists the people an import placed in a household without a role, where no one is the primary member's spouse. It changes nothing: choose Spouse or Child on each profile. Or upload the file again with a role column and choose to fill in what is blank.
 - The page of an import, and of a migration, says how many households have someone whose role is not given.
-- An answer about a donor over an AI connection includes their roles at organizations and their connections. An AI connection reads them and changes neither.
+- An answer about a donor, from the assistant or over an AI connection, includes their roles at organizations and their connections. Neither one changes them.
 
 ### Changed
 
@@ -39,6 +39,12 @@ An assistant beside your work, the people around a donor, and an example to buil
 
 ### Fixed
 
+- **A refund written with the minus sign after the currency sign is read as a refund.** An import read an amount written `$-25.00`, `$ -25.00`, or `USD -25.00` as 25.00, so a row meant as a refund came in as a gift, or was set aside when it named the gift it refunds. `-$25.00`, `-25.00`, and `($25.00)` were always read correctly. If you imported a file that writes negative amounts the first way, compare the total of that import with your file's, and look for gifts on the dates of your refunds: reverse each one, and record the refund.
+- **An import compares the currency of every amount, not only a gift's.** A soft credit, the value of a benefit, a tax-deductible amount, or a campaign's goal written with another currency's code, such as `GBP 50.00`, was read as an amount in your own currency. It is now a problem with its row, as it always was for a gift's amount, and so is one written with another currency's sign. If your organization imported such a file, check those figures on the gifts and campaigns it brought in.
+- An amount with one parenthesis and not the other, such as `(25.00`, or with a hyphen inside it, such as `50-00`, is a problem with its row. Each was read as a positive amount.
+- An amount written with a typographic minus sign is read. It was refused.
+- **An import reads the currency signs of other currencies.** An amount written `£50.00` or `€50.00` is read, and compared with your organization's currency as a code beside an amount is: a gift in another currency is still set aside. Before, every such row was a problem, in an organization that keeps its books in pounds or euros too. A yen sign is read only where your organization keeps its books in yen or yuan.
+- An import knows more of the headers a file may use: Forenames, Tel, Txn Ref, Txn Date, and Cheque No among them.
 - Merging two records of one person kept only one record's title, dates, and mark as primary contact when both had the same role at an organization. What the other record held is now carried over where the kept one has nothing.
 - **A couple brought over by an import kept only one name on a joint statement.** Everyone after the first person of a household came in as another member, whom a statement does not name. A migration source now passes on what the other system says of a household: who its primary member is and who is their spouse, where it holds that. Each source's guide says what it reads.
 
@@ -418,6 +424,7 @@ The first stable release.
 - Nothing leaves a demo: email is held back, Outbound Webhooks records each delivery as simulated, and the giving pages use a demo gateway that takes no payment.
 - `php artisan donoros:demo-reset`, which erases a demo's database and seeds it again, runs every six hours, and refuses to run anywhere else.
 
+[1.9.0]: https://github.com/DonorOS/DonorOS/releases/tag/v1.9.0
 [1.8.0]: https://github.com/DonorOS/DonorOS/releases/tag/v1.8.0
 [1.7.2]: https://github.com/DonorOS/DonorOS/releases/tag/v1.7.2
 [1.7.1]: https://github.com/DonorOS/DonorOS/releases/tag/v1.7.1
