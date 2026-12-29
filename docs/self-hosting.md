@@ -342,13 +342,16 @@ Then sign in at <http://localhost:8000> and check that your recent gifts are the
 
 ```sh
 git pull
-docker compose build
+docker compose build --pull
+docker compose pull postgres
 docker compose stop app worker scheduler
 scripts/backup.sh
 docker compose up -d
 ```
 
 The new release is built while the old one is still running. DonorOS is then stopped, so that nothing is written while the database changes, and backed up. The last command migrates the database and starts the new release. Expect under a minute of downtime.
+
+`--pull` and `pull` fetch the latest build of what DonorOS runs on: Linux, PHP, the web server, and PostgreSQL 16. Without them Docker reuses the copy it already has, and a security fix to any of those never arrives. **Run the same steps once a month,** whether or not there is a new release of DonorOS.
 
 After an upgrade from 1.1 or earlier, DonorOS compares the constituents already on file for duplicates, once. The worker does it in short jobs, starting when someone first opens Home or Data Health, and nothing has to be run by hand. Until it finishes, Data Health says that it is still comparing, and everything else works as usual.
 
@@ -405,7 +408,7 @@ A page that shows `http://` links or signs you out at once behind a proxy means 
 
 DonorOS is built to be safe as it is installed: the stack listens only on the server itself, the database is not published, nothing runs as root, and no page of the workspace opens without sign-in. [SECURITY.md](../SECURITY.md) lists what it protects against and what it does not. The rest is yours, and this is the short list.
 
-**Apply updates.** A security fix arrives as a new release, with an advisory that says what it fixes. DonorOS does not check for updates, because it sends nothing to anyone. On [the project's page on GitHub](https://github.com/DonorOS/DonorOS), choose **Watch**, then **Custom**, and tick **Releases** and **Security alerts**, so that you are emailed. Then follow [Upgrade](#upgrade). Keep the server's own packages and Docker up to date as well.
+**Apply updates.** A security fix arrives as a new release, with an advisory that says what it fixes. DonorOS does not check for updates, because it sends nothing to anyone. On [the project's page on GitHub](https://github.com/DonorOS/DonorOS), choose **Watch**, then **Custom**, and tick **Releases** and **Security alerts**, so that you are emailed. Then follow [Upgrade](#upgrade). The same steps, run once a month, keep up to date what DonorOS runs on. Keep the server's own packages and Docker up to date as well.
 
 **Serve it over HTTPS, under one name.** Section 3 sets `APP_URL` and a proxy. DonorOS then answers only under that name, sends its sign-in cookie over HTTPS only, and tells browsers to keep to HTTPS.
 
