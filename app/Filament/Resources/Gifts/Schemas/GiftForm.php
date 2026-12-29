@@ -36,13 +36,14 @@ use Filament\Schemas\Components\Utilities\Get;
 final class GiftForm
 {
     /**
-     * The whole form: the entry and who is recognized for it.
+     * The whole form: the entry and who is recognized for it. A gift from a
+     * donor-advised fund offers to recognize who advises it.
      *
      * @return list<Component>
      */
     public static function components(): array
     {
-        return [...self::accounting(), ...self::attribution()];
+        return [...self::accounting(), AdvisorCredit::make(), ...self::attribution()];
     }
 
     /**
@@ -56,7 +57,8 @@ final class GiftForm
         return [
             ConstituentSelect::make('donor_id')
                 ->label('Donor')
-                ->required(),
+                ->required()
+                ->live(),
             Grid::make(2)->schema([
                 MoneyInput::make('amount')
                     ->required()

@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 use App\Actions\Gifts\Data\DesignationData;
 use App\Actions\Gifts\ReverseGiftAction;
+use App\Enums\AffiliationRole;
 use App\Enums\PaymentMethod;
 use App\Enums\ReversalReason;
 use App\Enums\UserRole;
 use App\Filament\Pages\Extensions;
 use App\Filament\Pages\ViewsAndReports;
 use App\Filament\Resources\Gifts\Pages\ViewGift;
+use App\Models\Affiliation;
 use App\Models\Constituent;
 use App\Models\Fund;
 use App\Models\Gift;
@@ -97,6 +99,22 @@ it('shows a refused rule and keeps the form open', function () {
         ->assertActionMounted('ext_matching_gifts_expect');
 
     expect(GiftMatch::query()->count())->toBe(1);
+});
+
+it('starts with where the donor works now, when their profile names one employer', function () {
+    $this->actingAs(User::factory()->create());
+    $opened = fn () => Livewire::test(ViewGift::class, ['record' => $this->gift->id])->mountAction('ext_matching_gifts_expect');
+    $at = fn (Constituent $organization, array $attributes = []) => Affiliation::factory()->create(['constituent_id' => $this->gift->donor_id, 'organization_id' => $organization->id, ...$attributes]);
+    $at(Constituent::factory()->organization()->create(), ['ended_on' => '2024-01-31']);
+    $at(Constituent::factory()->organization()->create(), ['role' => AffiliationRole::BoardMember]);
+
+    $opened()->assertSchemaStateSet(['employer_id' => null]);
+
+    $at($this->employer);
+    $opened()->assertSchemaStateSet(['employer_id' => $this->employer->id]);
+
+    $at(Constituent::factory()->organization()->create());
+    $opened()->assertSchemaStateSet(['employer_id' => null]);
 });
 
 it('offers only organizations as an employer, and never the donor', function () {

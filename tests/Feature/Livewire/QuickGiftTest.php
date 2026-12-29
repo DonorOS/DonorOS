@@ -2,11 +2,13 @@
 
 declare(strict_types=1);
 
+use App\Enums\AffiliationRole;
 use App\Enums\GiftStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\SoftCreditType;
 use App\Enums\TributeType;
 use App\Livewire\QuickGift;
+use App\Models\Affiliation;
 use App\Models\Campaign;
 use App\Models\Constituent;
 use App\Models\Fund;
@@ -15,6 +17,7 @@ use App\Models\User;
 use App\Services\Giving\Data\Period;
 use App\Services\Giving\GivingSummaryService;
 use App\Services\Giving\RevenueService;
+use Filament\Actions\Testing\TestAction;
 use Filament\Forms\Components\Repeater;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -370,4 +373,63 @@ it('offers only the funds and campaigns that are in use', function () {
 
     expect($fields['fund_id']->getOptions())->toBe([$fund->id => 'General Fund'])
         ->and($fields['campaign_id']->getOptions())->toBe([$campaign->id => 'Spring Appeal']);
+});
+
+it('offers to credit who advises the donor-advised fund a gift came from, and credits no one until asked', function () {
+    $sponsor = Constituent::factory()->organization()->create(['organization_name' => 'Lakeshore Charitable Fund', 'display_name' => 'Lakeshore Charitable Fund']);
+    $ada = Constituent::factory()->create(['display_name' => 'Ada Vale']);
+    $at = fn (Constituent $person, array $attributes = []) => Affiliation::factory()->create(['constituent_id' => $person->id, 'organization_id' => $sponsor->id, 'role' => AffiliationRole::DafAdvisor, ...$attributes]);
+    $at($ada);
+    // None of these advises a fund there now.
+    $at(Constituent::factory()->create(['display_name' => 'Ben Hart']), ['ended_on' => '2024-01-31']);
+    $at(Constituent::factory()->create(['display_name' => 'Cy Lund']), ['role' => AffiliationRole::Employee]);
+    $at(Constituent::factory()->create(['display_name' => 'Dee Moss', 'is_deceased' => true]));
+    $credit = TestAction::make("creditAdvisor{$ada->id}")->schemaComponent('advisorCredit', schema: 'mountedActionSchema0');
+
+    $form = openQuickGift()
+        ->assertMountedActionModalDontSee('advises a fund')
+        ->fillForm(['donor_id' => $sponsor->id, 'amount' => '500', 'fund_id' => Fund::factory()->create()->id])
+        ->assertMountedActionModalSee('Ada Vale advises a fund at Lakeshore Charitable Fund. Did they recommend this gift?')
+        ->assertMountedActionModalSee('Credit Ada Vale')
+        ->assertMountedActionModalDontSee('Credit Ben Hart')
+        ->assertMountedActionModalDontSee('Credit Cy Lund')
+        ->assertMountedActionModalDontSee('Credit Dee Moss')
+        ->assertSchemaStateSet(['has_soft_credits' => false]);
+
+    $form->callAction($credit)
+        ->assertSchemaStateSet(['has_soft_credits' => true])
+        ->assertMountedActionModalDontSee('advises a fund')
+        ->callMountedAction()
+        ->assertHasNoErrors();
+
+    $gift = Gift::query()->sole();
+    expect($gift->donor_id)->toBe($sponsor->id)
+        ->and($gift->softCredits()->sole()->only(['constituent_id', 'type', 'amount_cents']))->toBe(['constituent_id' => $ada->id, 'type' => SoftCreditType::DafAdvisor, 'amount_cents' => 50_000]);
+});
+
+it('stops asking who recommended a gift once one of several advisors is credited', function () {
+    $sponsor = Constituent::factory()->organization()->create();
+    [$ada, $ben] = Constituent::factory()->count(2)->sequence(['display_name' => 'Ada Vale'], ['display_name' => 'Ben Hart'])->create()->all();
+    Affiliation::factory()->count(2)->sequence(['constituent_id' => $ada->id], ['constituent_id' => $ben->id])
+        ->create(['organization_id' => $sponsor->id, 'role' => AffiliationRole::DafAdvisor]);
+
+    openQuickGift()
+        ->fillForm(['donor_id' => $sponsor->id])
+        ->assertMountedActionModalSee('Did one of them recommend this gift?')
+        ->assertMountedActionModalSee('Credit Ben Hart')
+        ->callAction(TestAction::make("creditAdvisor{$ada->id}")->schemaComponent('advisorCredit', schema: 'mountedActionSchema0'))
+        ->assertMountedActionModalDontSee('Did one of them recommend this gift?')
+        ->assertMountedActionModalDontSee('Credit Ben Hart');
+});
+
+it('counts the advisors of a sponsor that has many, and says nothing of any other donor', function () {
+    $sponsor = Constituent::factory()->organization()->create(['organization_name' => 'Lakeshore Charitable Fund', 'display_name' => 'Lakeshore Charitable Fund']);
+    Affiliation::factory()->count(4)->create(['organization_id' => $sponsor->id, 'role' => AffiliationRole::DafAdvisor]);
+
+    openQuickGift()
+        ->fillForm(['donor_id' => $sponsor->id])
+        ->assertMountedActionModalSee('4 people advise a fund at Lakeshore Charitable Fund.')
+        ->assertMountedActionModalDontSee('Credit ')
+        ->fillForm(['donor_id' => Constituent::factory()->organization()->create()->id])
+        ->assertMountedActionModalDontSee('advise a fund');
 });

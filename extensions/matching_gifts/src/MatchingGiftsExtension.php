@@ -13,6 +13,7 @@ use App\Contracts\Extensions\Data\ReportCard;
 use App\Contracts\Extensions\DeclaresAbilities;
 use App\Contracts\Extensions\DonorOSExtension;
 use App\Contracts\Extensions\ProvidesDemoData;
+use App\Enums\AffiliationRole;
 use App\Enums\ConstituentType;
 use App\Enums\UserRole;
 use App\Exceptions\InvariantViolationException;
@@ -114,6 +115,7 @@ final class MatchingGiftsExtension implements ContributesToAi, ContributesToGift
                         ->label('Employer')
                         ->only(ConstituentType::Organization)
                         ->excluding($gift->donor_id)
+                        ->default(fn (): ?int => $this->employerOf($gift->donor))
                         ->helperText('An organization on file. Add the employer under People & Households first if it is new.')
                         ->required(),
                     MoneyInput::make('amount')
@@ -147,6 +149,22 @@ final class MatchingGiftsExtension implements ContributesToAi, ContributesToGift
                     $livewire->dispatch('matching-gifts-changed');
                 }),
         ];
+    }
+
+    /**
+     * Where the donor works now, if their profile says so and names one
+     * employer. Of two, the person who records the match chooses.
+     */
+    private function employerOf(Constituent $donor): ?int
+    {
+        $employers = $donor->affiliations()
+            ->whereNull('ended_on')
+            ->where('role', AffiliationRole::Employee)
+            ->whereRelation('organization', 'archived_at', null)
+            ->limit(2)
+            ->pluck('organization_id');
+
+        return $employers->count() === 1 ? (int) $employers->sole() : null;
     }
 
     public function reportCards(): array
