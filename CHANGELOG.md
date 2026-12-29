@@ -14,6 +14,10 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 
 - **A couple brought over by an import kept only one name on a joint statement.** Everyone after the first person of a household came in as another member, whom a statement does not name. A migration source now passes on what the other system says of a household: who its primary member is and who is their spouse, where it holds that. Each source's guide says what it reads.
 
+### Security
+
+- `openspout/openspout`, a package Filament uses to write spreadsheets, is updated past two flaws published on 2026-12-29 ([GHSA-7g7f-p94m-g5hm](https://github.com/openspout/openspout/security/advisories/GHSA-7g7f-p94m-g5hm) and [GHSA-pq3h-25qj-3r5g](https://github.com/openspout/openspout/security/advisories/GHSA-pq3h-25qj-3r5g)). Both need an application to open a spreadsheet someone else made. DonorOS opens none: it reads CSV files, and with a reader of its own. No installation was open to either.
+
 ## [1.8.0] - 2026-12-29
 
 More that an extension can do, and a new one built on it.
