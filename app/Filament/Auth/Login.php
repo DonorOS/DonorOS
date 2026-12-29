@@ -35,12 +35,19 @@ final class Login extends BaseLogin
     #[Exposed]
     public function authenticate(): ?LoginResponse
     {
-        if ($this->isSubmittingMultiFactorChallenge()) {
-            return parent::authenticate();
-        }
-
         $attempts = app(SignInAttempts::class);
         $email = is_string($this->data['email'] ?? null) ? $this->data['email'] : '';
+
+        // The second step of two-step sign-in has a limit of its own.
+        if ($this->isSubmittingMultiFactorChallenge()) {
+            $response = parent::authenticate();
+
+            if (Filament::auth()->check()) {
+                $attempts->clear($email);
+            }
+
+            return $response;
+        }
 
         if ($attempts->tooMany($email)) {
             $this->getRateLimitedNotification(new TooManyRequestsException(

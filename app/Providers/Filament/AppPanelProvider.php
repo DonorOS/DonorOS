@@ -12,16 +12,21 @@ use App\Enums\Ability;
 use App\Filament\Auth\Login;
 use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
+use App\Filament\Auth\TwoStepProviders;
 use App\Filament\Avatars\InitialsAvatarProvider;
 use App\Filament\Pages\Extensions;
+use App\Filament\Pages\SignInSecurity;
 use App\Filament\Search\WorkspaceSearchProvider;
 use App\Http\Controllers\DepositSummaryController;
 use App\Http\Controllers\ReceiptPdfController;
 use App\Http\Controllers\ReceiptRunPacketController;
 use App\Http\Middleware\Authenticate;
 use App\Http\Middleware\RedirectToSetup;
+use App\Http\Middleware\RequireTwoStepSignIn;
+use App\Services\Auth\TwoStepSignIn;
 use App\Services\Extensions\ExtensionProblems;
 use App\Services\Extensions\ExtensionRegistry;
+use Filament\Actions\Action;
 use Filament\Contracts\Plugin;
 use Filament\Enums\ThemeMode;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -30,6 +35,7 @@ use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Enums\Width;
+use Filament\Support\Icons\Heroicon;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Contracts\View\View;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
@@ -173,6 +179,16 @@ final class AppPanelProvider extends PanelProvider
             ->path('')
             ->login(Login::class)
             ->passwordReset(RequestPasswordReset::class, ResetPassword::class)
+            // Each person's own choice. Whether the organization asks it of
+            // everyone is a setting read on each request, by RequireTwoStepSignIn.
+            ->multiFactorAuthentication(fn (): array => TwoStepProviders::offered())
+            ->userMenuItems([
+                'sign-in-security' => fn (): Action => Action::make('signInSecurity')
+                    ->label('Sign-in security')
+                    ->icon(Heroicon::OutlinedShieldCheck)
+                    ->url(fn (): string => SignInSecurity::getUrl())
+                    ->visible(fn (): bool => app(TwoStepSignIn::class)->isOffered()),
+            ])
             ->brandName('DonorOS')
             ->brandLogo(fn (): string => asset('brand/donoros-logo.svg'))
             ->darkModeBrandLogo(fn (): string => asset('brand/donoros-logo-dark-bg.svg'))
@@ -229,6 +245,7 @@ final class AppPanelProvider extends PanelProvider
             ])
             ->authMiddleware([
                 Authenticate::class,
+                RequireTwoStepSignIn::class,
             ], isPersistent: true);
 
         return $this->withExtensions($panel);

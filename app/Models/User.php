@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Actions\Users\UpdateTwoStepSignInAction;
 use App\Enums\Ability;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use Database\Factories\UserFactory;
+use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
+use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthenticationRecovery;
+use Filament\Auth\MultiFactor\Email\Contracts\HasEmailAuthentication;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -21,6 +25,7 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
 use Laravel\Passport\Contracts\OAuthenticatable;
 use Laravel\Passport\HasApiTokens;
+use SensitiveParameter;
 
 /**
  * A member of staff, or a board member, with an account in the workspace.
@@ -41,12 +46,15 @@ use Laravel\Passport\HasApiTokens;
  * @property Carbon|null $deactivated_at
  * @property Carbon|null $last_login_at
  * @property Carbon|null $email_verified_at
+ * @property string|null $app_authentication_secret What the person's authenticator app shares with DonorOS, stored encrypted.
+ * @property list<string>|null $app_authentication_recovery_codes The hash of each recovery code not yet used, stored encrypted.
+ * @property bool $has_email_authentication Whether a code is emailed to the person when they sign in.
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
 #[Fillable(['name', 'email', 'password'])]
-#[Hidden(['password', 'remember_token'])]
-class User extends Authenticatable implements FilamentUser, OAuthenticatable
+#[Hidden(['password', 'remember_token', 'app_authentication_secret', 'app_authentication_recovery_codes'])]
+class User extends Authenticatable implements FilamentUser, HasAppAuthentication, HasAppAuthenticationRecovery, HasEmailAuthentication, OAuthenticatable
 {
     /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory, Notifiable;
@@ -71,6 +79,55 @@ class User extends Authenticatable implements FilamentUser, OAuthenticatable
     public function allows(Ability $ability): bool
     {
         return $this->isActive() && $this->role->allows($ability);
+    }
+
+    /**
+     * Two-step sign-in, as the sign-in page reads and saves it. Each save
+     * goes through `UpdateTwoStepSignInAction`, as every change to a user
+     * goes through an action.
+     */
+    public function getAppAuthenticationSecret(): ?string
+    {
+        return $this->app_authentication_secret;
+    }
+
+    public function saveAppAuthenticationSecret(#[SensitiveParameter] ?string $secret): void
+    {
+        app(UpdateTwoStepSignInAction::class)->saveAppSecret($this, $secret);
+    }
+
+    /**
+     * The name an authenticator app lists the account under.
+     */
+    public function getAppAuthenticationHolderName(): string
+    {
+        return $this->email;
+    }
+
+    /**
+     * @return list<string>|null
+     */
+    public function getAppAuthenticationRecoveryCodes(): ?array
+    {
+        return $this->app_authentication_recovery_codes;
+    }
+
+    /**
+     * @param  array<string>|null  $codes
+     */
+    public function saveAppAuthenticationRecoveryCodes(#[SensitiveParameter] ?array $codes): void
+    {
+        app(UpdateTwoStepSignInAction::class)->saveRecoveryCodes($this, $codes === null ? null : array_values($codes));
+    }
+
+    public function hasEmailAuthentication(): bool
+    {
+        return (bool) $this->has_email_authentication;
+    }
+
+    public function toggleEmailAuthentication(bool $condition): void
+    {
+        app(UpdateTwoStepSignInAction::class)->emailCodes($this, $condition);
     }
 
     public function isActive(): bool
@@ -150,6 +207,9 @@ class User extends Authenticatable implements FilamentUser, OAuthenticatable
             'invited_at' => 'datetime',
             'deactivated_at' => 'datetime',
             'last_login_at' => 'datetime',
+            'app_authentication_secret' => 'encrypted',
+            'app_authentication_recovery_codes' => 'encrypted:array',
+            'has_email_authentication' => 'boolean',
         ];
     }
 }

@@ -4,21 +4,26 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Actions\Organization\RequireTwoStepSignInAction;
 use App\Actions\Users\ChangeUserRoleAction;
 use App\Actions\Users\DeactivateUserAction;
 use App\Actions\Users\InviteUserAction;
+use App\Actions\Users\UpdateTwoStepSignInAction;
 use App\Enums\Ability;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Filament\Concerns\HasSettingsSubNavigation;
 use App\Filament\Concerns\ReportsInvariantViolations;
 use App\Filament\Concerns\RequiresAbility;
+use App\Models\OrganizationSetting;
 use App\Models\User;
+use App\Services\Auth\TwoStepSignIn;
 use App\Services\Demo\DemoMode;
 use App\Services\Users\InvitationLinkService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Enums\Width;
@@ -33,7 +38,9 @@ use Illuminate\Database\Eloquent\Builder;
 /**
  * Who has an account, and what each of them may do. An admin invites
  * people, changes their roles, and deactivates them here. One admin who can
- * sign in always remains.
+ * sign in always remains. The page also shows who uses two-step sign-in,
+ * sets whether everyone must, and turns it off for someone who has lost
+ * their phone.
  */
 final class TeamAndAccess extends Page implements HasTable
 {
@@ -89,6 +96,16 @@ final class TeamAndAccess extends Page implements HasTable
                 TextColumn::make('status')
                     ->state(fn (User $record): UserStatus => $record->status())
                     ->badge(),
+                TextColumn::make('two_step_sign_in')
+                    ->label('Two-step sign-in')
+                    ->state(fn (User $record, TwoStepSignIn $twoStep): string => match (true) {
+                        $twoStep->usesApp($record) => 'Authenticator app',
+                        $twoStep->usesEmail($record) => 'Code by email',
+                        default => 'Off',
+                    })
+                    ->badge()
+                    ->color(fn (User $record, TwoStepSignIn $twoStep): string => $twoStep->isOnFor($record) ? 'success' : 'gray')
+                    ->visible(fn (TwoStepSignIn $twoStep): bool => $twoStep->isOffered()),
                 TextColumn::make('last_login_at')
                     ->label('Last sign-in')
                     ->since()
@@ -130,6 +147,20 @@ final class TeamAndAccess extends Page implements HasTable
 
                         Notification::make()->success()->title(e("Invitation sent to {$user->email}"))->send();
                     }),
+                Action::make('turnOffTwoStep')
+                    ->label('Turn off two-step sign-in')
+                    ->icon(Heroicon::OutlinedDevicePhoneMobile)
+                    ->color('gray')
+                    ->visible(fn (User $record, DemoMode $demo, TwoStepSignIn $twoStep): bool => $twoStep->isOnFor($record) && ! $demo->protects($record))
+                    ->requiresConfirmation()
+                    ->modalHeading(fn (User $record): string => "Turn off two-step sign-in for {$record->name}?")
+                    ->modalDescription('For someone who has lost their phone and their recovery codes. They sign in with their password alone, and set it up again from Sign-in security. Make sure the request is really theirs.')
+                    ->modalSubmitActionLabel('Turn it off')
+                    ->action(function (User $record, Action $action, UpdateTwoStepSignInAction $twoStep): void {
+                        $user = $this->attempt($action, fn (): User => $twoStep->reset($record));
+
+                        Notification::make()->success()->title(e("{$user->name} now signs in with a password alone"))->send();
+                    }),
                 Action::make('deactivate')
                     ->icon(Heroicon::OutlinedNoSymbol)
                     ->color('gray')
@@ -163,6 +194,28 @@ final class TeamAndAccess extends Page implements HasTable
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('twoStepRule')
+                ->label('Two-step sign-in')
+                ->icon(Heroicon::OutlinedShieldCheck)
+                ->color('gray')
+                ->visible(fn (TwoStepSignIn $twoStep): bool => $twoStep->isOffered())
+                ->modalWidth(Width::Large)
+                ->modalHeading('Two-step sign-in')
+                ->modalDescription('After a password, DonorOS asks for a six-digit code from the person\'s authenticator app or from an email. Each person can turn it on for themselves under Sign-in security, in the menu beside their name.')
+                ->modalSubmitActionLabel('Save')
+                ->fillForm(fn (TwoStepSignIn $twoStep): array => ['required' => $twoStep->isRequired()])
+                ->schema([
+                    Toggle::make('required')
+                        ->label('Ask it of everyone')
+                        ->helperText('Nobody is signed out. Each person who has not set it up is asked to when they next open DonorOS, and goes on once they have.'),
+                ])
+                ->action(function (array $data, Action $action, RequireTwoStepSignInAction $rule): void {
+                    $settings = $this->attempt($action, fn (): OrganizationSetting => $rule->handle((bool) $data['required']));
+
+                    $settings->requires_two_step_sign_in
+                        ? Notification::make()->success()->title('Everyone is now asked to use two-step sign-in')->send()
+                        : Notification::make()->success()->title('Two-step sign-in is each person\'s choice')->send();
+                }),
             Action::make('invite')
                 ->label('Invite someone')
                 ->icon(Heroicon::Plus)

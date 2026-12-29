@@ -399,9 +399,17 @@ DonorOS is built to be safe as it is installed: the stack listens only on the se
 
 **Serve it over HTTPS, under one name.** Section 3 sets `APP_URL` and a proxy. DonorOS then answers only under that name, sends its sign-in cookie over HTTPS only, and tells browsers to keep to HTTPS.
 
-**Decide who can reach it.** Only your giving pages and your payment gateway's webhooks need to be open to the internet. DonorOS has no second factor at sign-in yet, so an account is as safe as its password. If your team works from an office or over a VPN, have your proxy or firewall refuse everything else to other addresses. The public needs `/give`, `/webhooks`, and the files under `/build`, `/css`, `/js`, `/fonts`, and `/brand`. An AI app on the internet also needs `/mcp`, `/oauth`, and `/.well-known`.
+**Decide who can reach it.** Only your giving pages and your payment gateway's webhooks need to be open to the internet. If your team works from an office or over a VPN, have your proxy or firewall refuse everything else to other addresses. The public needs `/give`, `/webhooks`, and the files under `/build`, `/css`, `/js`, `/fonts`, and `/brand`. An AI app on the internet also needs `/mcp`, `/oauth`, and `/.well-known`.
 
 **Look after accounts.** Give each person an account of their own, with the least role their work needs. A password is at least 12 characters, and ten wrong tries at one address close sign-in for that address for fifteen minutes. When someone leaves, deactivate them under **Settings**, **Team & Access**: they are signed out at once, and their AI connections are disconnected.
+
+**Turn on two-step sign-in.** After a password, DonorOS asks for a six-digit code. Each person sets it up for their own account under **Sign-in security**, in the menu beside their name, with an authenticator app on their phone or, once [email is set up](#email), a code by email. An authenticator app is the stronger of the two, and comes with recovery codes to keep for the day a phone is lost. Under **Settings**, **Team & Access**, an admin sees who uses it, and **Two-step sign-in** asks it of everyone: nobody is signed out, and each person who has not set it up is asked to when they next open DonorOS.
+
+Someone who has lost their phone and their recovery codes asks an admin, who chooses **Turn off two-step sign-in** beside their name. They then sign in with their password and set it up again. An admin with no other admin to ask does the same from the server:
+
+```sh
+docker compose exec app php artisan donoros:two-step-off
+```
 
 **Set up email before you invite anyone.** While `MAIL_MAILER` is `log`, every message is written to the worker's log in full, a password reset link included.
 

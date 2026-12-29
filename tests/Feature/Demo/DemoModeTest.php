@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 use App\Actions\Imports\Migrations\StartImportMigrationAction;
 use App\Actions\Imports\StartSourceImportAction;
+use App\Actions\Organization\RequireTwoStepSignInAction;
 use App\Actions\Users\ChangeUserRoleAction;
 use App\Actions\Users\DeactivateUserAction;
 use App\Actions\Users\InviteUserAction;
 use App\Actions\Users\ResetPasswordAction;
+use App\Actions\Users\UpdateTwoStepSignInAction;
 use App\Enums\DemoAccount;
 use App\Enums\ExtensionKind;
 use App\Enums\ImportType;
@@ -21,8 +23,10 @@ use App\Filament\Pages\TeamAndAccess;
 use App\Models\ImportMigration;
 use App\Models\ImportRun;
 use App\Models\User;
+use App\Services\Auth\TwoStepSignIn;
 use App\Services\Extensions\ExtensionRegistry;
 use App\Services\Imports\ImportSourceManager;
+use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Illuminate\Console\Scheduling\Event as ScheduledTask;
 use Illuminate\Console\Scheduling\Schedule;
@@ -237,4 +241,21 @@ it('puts its data back every six hours', function () {
 
     expect($reset->expression)->toBe('0 */6 * * *')
         ->and((string) $reset->command)->toEndWith('donoros:demo-reset --force');
+});
+
+it('offers no two-step sign-in, since its accounts are shared', function () {
+    $admin = demoAccount(DemoAccount::Admin);
+
+    $this->actingAs($admin)->get('/account/sign-in-security')->assertNotFound();
+
+    expect(app(TwoStepSignIn::class)->isOffered())->toBeFalse()
+        ->and(Filament::getPanel('app')->getMultiFactorAuthenticationProviders())->toBe([])
+        ->and(fn () => app(RequireTwoStepSignInAction::class)->handle(true))
+        ->toThrow(InvariantViolationException::class, 'The public demo has no two-step sign-in')
+        ->and(fn () => app(UpdateTwoStepSignInAction::class)->saveAppSecret($admin, 'JBSWY3DPEHPK3PXP'))
+        ->toThrow(InvariantViolationException::class, 'is a demo account');
+
+    Livewire::actingAs($admin)->test(TeamAndAccess::class)
+        ->assertActionHidden('twoStepRule')
+        ->assertDontSee('Two-step sign-in');
 });

@@ -2,6 +2,13 @@
 
 All notable changes to DonorOS are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and DonorOS follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Two-step sign-in.** After a password, DonorOS can ask for a six-digit code. Each person turns it on for their own account under **Sign-in security**, in the menu beside their name: an authenticator app, with recovery codes for a lost phone, or a code by email once the installation sends email. An admin sees who uses it under **Settings**, **Team & Access**, can ask it of everyone, and can turn it off for someone who has lost their phone. Where it is asked of everyone, a person who has not set it up is brought to it when they next open DonorOS, and nobody is signed out.
+- `php artisan donoros:two-step-off` turns two-step sign-in off for one person from the server, for an admin who has lost their phone and their recovery codes with no other admin to ask.
+
 ## [1.6.0] - 2026-12-28
 
 A review of DonorOS's security, and what it led to. Read **Upgrading** before you install this release.

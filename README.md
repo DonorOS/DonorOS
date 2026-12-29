@@ -59,6 +59,8 @@ Each person has one of four roles. An admin invites the others from Settings, un
 
 A user who has forgotten their password asks for a link from the sign-in page. DonorOS always keeps one admin who can sign in.
 
+Each person can add a second step to their sign-in under Sign-in security, in the menu beside their name: a code from an authenticator app, or a code by email. An admin can ask it of everyone under Team & Access.
+
 ## Importing data
 
 Settings, under Imports, brings in CSV files of funds, campaigns, constituents, past gifts, and notes. Import them in that order, so that each gift can find its fund, its campaign, and its donor by an ID from your previous records.

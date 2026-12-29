@@ -76,6 +76,23 @@ class UserFactory extends Factory
     }
 
     /**
+     * With two-step sign-in through an authenticator app that holds the
+     * given secret.
+     */
+    public function withAuthenticatorApp(string $secret = 'JBSWY3DPEHPK3PXP'): static
+    {
+        return $this->state(['app_authentication_secret' => $secret]);
+    }
+
+    /**
+     * With two-step sign-in through a code sent by email.
+     */
+    public function withEmailCodes(): static
+    {
+        return $this->state(['has_email_authentication' => true]);
+    }
+
+    /**
      * Indicate that the model's email address should be unverified.
      */
     public function unverified(): static

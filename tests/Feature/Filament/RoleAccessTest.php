@@ -57,6 +57,7 @@ it('opens each page to the roles that may use it', function (Closure $path, arra
     }
 })->with([
     'Home' => [fn () => '/', UserRole::cases()],
+    'Sign-in security' => [fn () => '/account/sign-in-security', UserRole::cases()],
     'People & Households' => [fn () => '/people', [UserRole::Admin, UserRole::Development, UserRole::Finance]],
     'a profile' => [fn () => '/people/'.Constituent::factory()->create()->id, [UserRole::Admin, UserRole::Development, UserRole::Finance]],
     'Data Health' => [fn () => '/data-health', [UserRole::Admin, UserRole::Development, UserRole::Finance]],

@@ -7,6 +7,7 @@ use App\Enums\UserStatus;
 use App\Filament\Pages\TeamAndAccess;
 use App\Mail\InvitationMail;
 use App\Models\User;
+use App\Services\Auth\TwoStepSignIn;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Mail;
 use Livewire\Features\SupportTesting\Testable;
@@ -181,4 +182,53 @@ it('stops answering an admin who is demoted while the page is open', function ()
     $page->call('mountTableAction', 'deactivate', (string) $grace->id)->assertForbidden();
 
     expect($grace->refresh()->isActive())->toBeTrue();
+});
+
+describe('two-step sign-in', function () {
+    it('shows who uses it, and how', function () {
+        config(['mail.default' => 'smtp']);
+        User::factory()->withAuthenticatorApp()->create(['name' => 'Grace Hopper']);
+        User::factory()->withEmailCodes()->create(['name' => 'Alan Turing']);
+
+        teamAndAccess()
+            ->assertSeeInOrder(['Ada Lovelace', 'Off'])
+            ->assertSeeInOrder(['Alan Turing', 'Code by email'])
+            ->assertSeeInOrder(['Grace Hopper', 'Authenticator app']);
+    });
+
+    it('turns it off for someone who has lost their phone, and for nobody who does not use it', function () {
+        $grace = User::factory()->withAuthenticatorApp()->withEmailCodes()->create(['name' => 'Grace Hopper']);
+        $grace->saveAppAuthenticationRecoveryCodes(['a-hash']);
+        $alan = User::factory()->create(['name' => 'Alan Turing']);
+
+        teamAndAccess()
+            ->assertTableActionHidden('turnOffTwoStep', $alan)
+            ->callTableAction('turnOffTwoStep', $grace)
+            ->assertNotified('Grace Hopper now signs in with a password alone');
+
+        $grace->refresh();
+
+        expect($grace->getAppAuthenticationSecret())->toBeNull()
+            ->and($grace->getAppAuthenticationRecoveryCodes())->toBeNull()
+            ->and($grace->hasEmailAuthentication())->toBeFalse();
+    });
+
+    it('asks it of everyone, or leaves it to each person', function () {
+        organizationReadyForReceipts();
+
+        teamAndAccess()
+            ->callAction('twoStepRule', data: ['required' => true])
+            ->assertNotified('Everyone is now asked to use two-step sign-in');
+
+        expect(app(TwoStepSignIn::class)->isRequired())->toBeTrue();
+
+        teamAndAccess(User::factory()->withAuthenticatorApp()->create())
+            ->mountAction('twoStepRule')
+            ->assertActionDataSet(['required' => true])
+            ->setActionData(['required' => false])
+            ->callMountedAction()
+            ->assertNotified('Two-step sign-in is each person\'s choice');
+
+        expect(app(TwoStepSignIn::class)->isRequired())->toBeFalse();
+    });
 });
