@@ -24,6 +24,10 @@ More that an extension can do, and a new one built on it.
 
 - Nothing is added to a giving page by an extension, and RFC 002 now says so. It is where a donor pays.
 
+### Security
+
+- `nette/php-generator`, a package Filament uses to write files for developers, is updated from 4.2.6 to 4.2.7, past a flaw published on 2026-12-28 ([GHSA-gf66-crvh-w4mc](https://github.com/nette/php-generator/security/advisories/GHSA-gf66-crvh-w4mc)). The flaw needs an application to give the package text from someone it does not trust and then run what it writes. DonorOS gives it nothing a person typed, so no installation was open to it.
+
 ## [1.7.2] - 2026-12-29
 
 A security release. Upgrade to it from any earlier release as soon as you can.
