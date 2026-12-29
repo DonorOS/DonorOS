@@ -51,6 +51,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $checked_at
  * @property Carbon|null $started_at
  * @property Carbon|null $finished_at
+ * @property Carbon|null $rows_cleared_at When what the run read was cleared from its rows, `ROWS_KEPT_DAYS` days after it finished.
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read User|null $createdBy
@@ -68,6 +69,13 @@ class ImportRun extends Model
      * can be registered under it.
      */
     public const string CSV = 'csv';
+
+    /**
+     * How long a finished run keeps what it read, in days: long enough to
+     * check the import against the old system and to fix the rows that
+     * were left out.
+     */
+    public const int ROWS_KEPT_DAYS = 90;
 
     /**
      * @var array<string, mixed>
@@ -165,6 +173,28 @@ class ImportRun extends Model
     }
 
     /**
+     * Whether what the run read has been cleared from its rows. Each row
+     * keeps its outcome and the record it became.
+     */
+    public function rowsAreCleared(): bool
+    {
+        return $this->rows_cleared_at !== null;
+    }
+
+    /**
+     * The day what a finished run read is cleared from its rows, or null
+     * for a run that has not finished or holds nothing more to clear.
+     */
+    public function rowsKeptUntil(): ?Carbon
+    {
+        if ($this->status !== ImportRunStatus::Finished || $this->finished_at === null || $this->rowsAreCleared()) {
+            return null;
+        }
+
+        return $this->finished_at->copy()->addDays(self::ROWS_KEPT_DAYS);
+    }
+
+    /**
      * Whether the run can still be discarded: nothing of it has been
      * imported, and the queue is not in the middle of its check. A run of
      * a migration is discarded with the migration.
@@ -246,6 +276,7 @@ class ImportRun extends Model
             'checked_at' => 'datetime',
             'started_at' => 'datetime',
             'finished_at' => 'datetime',
+            'rows_cleared_at' => 'datetime',
         ];
     }
 }

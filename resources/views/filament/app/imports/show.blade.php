@@ -264,6 +264,15 @@
         @if ($hasRows && $run->status !== ImportRunStatus::Importing)
             <section class="flex flex-col gap-3" aria-labelledby="import-rows-heading">
                 <h2 id="import-rows-heading" class="dos-eyebrow">Rows</h2>
+                @if ($rowsClearedAt !== null)
+                    <p class="text-ink-muted max-w-2xl text-sm">
+                        What this import read was cleared on {{ $rowsClearedAt->format('F j, Y') }}, {{ $rowsKeptDays }} days after it finished. Each row keeps its outcome and its link to the record it became.
+                    </p>
+                @elseif ($rowsKeptUntil !== null)
+                    <p class="text-ink-muted max-w-2xl text-sm">
+                        DonorOS keeps what this import read until {{ $rowsKeptUntil->format('F j, Y') }}. After that each row keeps its outcome and its link to the record it became, and the rows that were not imported can no longer be downloaded.
+                    </p>
+                @endif
                 {{ $this->table }}
             </section>
         @endif

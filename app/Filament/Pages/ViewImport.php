@@ -234,7 +234,7 @@ final class ViewImport extends Page implements HasTable
                 TextColumn::make('message')
                     ->label('What happened')
                     ->wrap()
-                    ->placeholder('Nothing to note'),
+                    ->placeholder(fn (): string => $this->run()->rowsAreCleared() ? ImportRunService::NO_LONGER_KEPT : 'Nothing to note'),
             ])
             ->filters([
                 SelectFilter::make('status')
@@ -300,7 +300,7 @@ final class ViewImport extends Page implements HasTable
             ->label('Download rows to fix')
             ->icon(Heroicon::OutlinedDocumentArrowDown)
             ->color('gray')
-            ->visible(fn (): bool => $this->run()->errorCount() > 0 && ! in_array($this->run()->status, [ImportRunStatus::Mapping, ImportRunStatus::Checking, ImportRunStatus::Canceled], true))
+            ->visible(fn (): bool => $this->run()->errorCount() > 0 && ! $this->run()->rowsAreCleared() && ! in_array($this->run()->status, [ImportRunStatus::Mapping, ImportRunStatus::Checking, ImportRunStatus::Canceled], true))
             ->action(fn (CsvExportService $csv, ImportRunService $imports): StreamedResponse => $csv->download(
                 $imports->errorFilename($this->run()),
                 $imports->errorHeadings($this->run()),
@@ -401,6 +401,9 @@ final class ViewImport extends Page implements HasTable
             // Counted from the rows once the queue has done with them, and not while it is at work.
             'moreContactDetails' => $run->status->isWorking() ? 0 : $imports->moreContactDetailsCount($run),
             'leftOut' => $run->leftOut(),
+            'rowsKeptUntil' => $run->rowsKeptUntil(),
+            'rowsClearedAt' => $run->rows_cleared_at,
+            'rowsKeptDays' => ImportRun::ROWS_KEPT_DAYS,
             'listeners' => $run->status === ImportRunStatus::Ready ? app(ImportNoticeService::class)->forRun($run) : null,
             'hasChoice' => count(DuplicatePolicy::for($run->type)) > 1,
             // A run of a migration is started, carried on, and discarded from the migration's page.

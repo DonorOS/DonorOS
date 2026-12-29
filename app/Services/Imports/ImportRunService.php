@@ -27,6 +27,11 @@ final class ImportRunService
      */
     public const string ERROR_COLUMN = 'import_error';
 
+    /**
+     * What stands for a row's summary once what its run read was cleared.
+     */
+    public const string NO_LONGER_KEPT = 'No longer kept';
+
     private const int ROWS_SAMPLED = 200;
 
     public function __construct(
@@ -86,9 +91,14 @@ final class ImportRunService
 
     /**
      * What a row is about: the name it gives, or a gift's amount and date.
+     * A row of a run whose rows were cleared holds neither any longer.
      */
     public function summary(ImportRun $run, ImportRunRow $row): string
     {
+        if ($run->rowsAreCleared()) {
+            return self::NO_LONGER_KEPT;
+        }
+
         $values = $row->parsed ?? [];
 
         if ($run->type === ImportType::Constituents) {

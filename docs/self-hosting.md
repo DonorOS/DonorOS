@@ -284,7 +284,7 @@ An AI client on the server itself can reach DonorOS over stdio, acting as the pe
 DONOROS_MCP_TOKEN=your-token docker compose exec -T -e DONOROS_MCP_TOKEN app php artisan mcp:start donoros
 ```
 
-The scheduler removes AI apps that registered and were never used, tokens a week after they lapse, and AI activity older than a year.
+The scheduler removes AI apps that registered and were never used, tokens a week after they lapse, and AI activity older than a year. It also clears what a finished import read, 90 days after the import finished.
 
 ## 7. Backups, restores, and upgrades
 

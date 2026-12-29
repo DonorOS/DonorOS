@@ -17,7 +17,7 @@ Every import goes through the same three steps.
 2. **The check.** DonorOS reads every row and finds it new, already on file, or in need of attention, with the reason in plain words. The check writes to no record. It is a full dry run: what it says will be imported is what the import does.
 3. **The import.** Once you have seen the findings and confirmed, the rows that passed are imported on the queue. Each becomes a record through the same rules as one entered by hand. A gift is posted to the ledger, and can afterwards be corrected only by a reversal, as any gift can.
 
-A row with a problem is left out, and the rows after it are still imported. The import and its rows stay under Settings → Imports as the history of what was done. An uploaded file is not kept.
+A row with a problem is left out, and the rows after it are still imported. The import and its rows stay under Settings → Imports as the history of what was done. An uploaded file is not kept, and what DonorOS read from it is kept for 90 days after the import finishes, so that you can check the import and download the rows that were left out. After that each row keeps its outcome and its link to the record it became, and nothing of what the file held. An import that has not finished keeps what it read until it is finished or discarded.
 
 ## The order
 

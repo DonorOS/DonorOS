@@ -108,7 +108,7 @@ Use the services in `App\Services\Giving` and `App\Services\Receipts`. They foll
 - **Notes.** A note row is logged through `LogInteractionAction`, with the person who started the import as its author. Only a legacy ID makes two notes the same.
 - **One email, one phone.** A constituent row brings one of each: its `email` and `phone`, or, when one is blank, the first of its `other_emails` or `other_phones`. The others are never imported. `ImportRunService::moreContactDetailsCount()` counts the constituents who have another that is not the same, and the page says how many.
 - **Events.** An imported record raises the event any such record raises. `ImportNoticeService` names the enabled extensions that listen, and the page says so before a person starts the import. Add an event an import begins to raise to its list.
-- **Kept and not kept.** The run and its rows stay as the history of the import. The uploaded file is not stored.
+- **Kept and not kept.** The run and its rows stay as the history of the import. The uploaded file is not stored. `ClearImportRowsAction` clears a finished run's rows `ImportRun::ROWS_KEPT_DAYS` days after it finished, on the scheduler: a row keeps its status and its links, and its cells, what was read from them, and its message are let go. Only a finished run is cleared, and a run of a migration once the migration has ended. A page or a count that reads a finished run's rows asks `rowsAreCleared()` first.
 
 ## Extensions
 

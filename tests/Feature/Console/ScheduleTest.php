@@ -26,6 +26,7 @@ it('runs each housekeeping task once a day, a few minutes apart', function (stri
     'unused password reset links' => ['auth:clear-resets', '0 3 * * *'],
     'old failed jobs' => ['queue:prune-failed --hours=720', '10 3 * * *'],
     'expired cache entries' => ['donoros:prune-cache', '20 3 * * *'],
+    'what old imports read' => ['donoros:prune-import-rows', '50 3 * * *'],
 ]);
 
 it('clears a password reset link once it has expired', function () {

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Actions\Imports\CheckImportRunAction;
+use App\Actions\Imports\ClearImportRowsAction;
 use App\Actions\Imports\Migrations\StartImportMigrationAction;
 use App\Actions\Imports\ProcessImportRunAction;
 use App\Actions\Imports\StageImportRunAction;
@@ -35,6 +36,7 @@ use App\Models\Interaction;
 use App\Models\User;
 use App\Services\Extensions\ExtensionProblems;
 use App\Services\Extensions\ExtensionRegistry;
+use App\Services\Imports\ImportRunService;
 use Filament\Notifications\Notification;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
@@ -349,6 +351,29 @@ describe('what the check found', function () {
             ->assertActionHidden('import')
             ->assertActionHidden('discard');
     });
+});
+
+it('says how long a finished import keeps what it read, and what stays once that is cleared', function () {
+    $run = runImport(checkImport(ImportType::Constituents, DONORS_CSV, by: $this->admin));
+
+    importPage($run, $this->admin)
+        ->assertSee('DonorOS keeps what this import read until March 12, 2027.')
+        ->assertSee('Imported as Alan Turing.')
+        ->assertSee('"grace at example" is not an email address.')
+        ->assertActionVisible('downloadErrors');
+
+    $this->travelTo('2027-03-13 10:00:00');
+    app(ClearImportRowsAction::class)->handle();
+
+    importPage($run->refresh(), $this->admin)
+        ->assertSee('What this import read was cleared on March 13, 2027, 90 days after it finished.')
+        ->assertSee(ImportRunService::NO_LONGER_KEPT)
+        ->assertSeeInOrder(['Imported', 'Needs attention'])
+        ->assertDontSee('Alan Turing')
+        ->assertDontSee('grace at example')
+        ->assertDontSee('Nothing to note')
+        ->assertDontSee('DonorOS keeps what this import read until')
+        ->assertActionHidden('downloadErrors');
 });
 
 it('offers nothing to import when every row has a problem', function () {

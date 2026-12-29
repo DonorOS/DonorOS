@@ -28,6 +28,10 @@ Schedule::command('donoros:mcp-prune-clients')->dailyAt('03:30');
 // AI activity older than a year.
 Schedule::command('donoros:mcp-prune-activity')->dailyAt('03:40');
 
+// What a finished import read, ninety days after it finished. Each row
+// keeps its outcome and the record it became.
+Schedule::command('donoros:prune-import-rows')->dailyAt('03:50');
+
 // A public demo puts its sample data back. Scheduled only in demo mode,
 // and the command itself refuses to run outside it.
 if (app(DemoMode::class)->isEnabled()) {
