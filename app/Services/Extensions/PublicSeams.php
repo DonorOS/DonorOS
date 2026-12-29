@@ -13,6 +13,7 @@ use App\Exceptions\ImportSourceChangedException;
 use App\Exceptions\ImportSourceUnavailableException;
 use App\Exceptions\InvalidWebhookException;
 use App\Exceptions\InvariantViolationException;
+use App\Filament\Concerns\BelongsToViewsAndReports;
 use App\Filament\Concerns\HasSettingsSubNavigation;
 use App\Filament\Concerns\ReportsInvariantViolations;
 use App\Filament\Concerns\RequiresAbility;
@@ -67,6 +68,7 @@ final class PublicSeams
         ImportType::class,
         InvalidWebhookException::class,
         InvariantViolationException::class,
+        BelongsToViewsAndReports::class,
         HasSettingsSubNavigation::class,
         ReportsInvariantViolations::class,
         RequiresAbility::class,
@@ -79,6 +81,7 @@ final class PublicSeams
         ExtensionTool::class,
         ExtensionServiceProvider::class,
         ExtensionRegistry::class,
+        RecordLinks::class,
         ImportSourceManager::class,
         ExactJsonReader::class,
         MoneyService::class,

@@ -9,6 +9,7 @@ use App\Enums\McpTier;
 use App\Enums\UserRole;
 use App\Filament\Pages\AiConnections;
 use App\Mcp\Servers\DonorOsServer;
+use App\Mcp\Tools\ListFundsAndCampaignsTool;
 use App\Mcp\Tools\SearchDonorsTool;
 use App\Models\Constituent;
 use App\Models\McpAuditLog;
@@ -218,3 +219,19 @@ it('names the extension beside its tools on the AI Connections page', function (
         ->assertSeeHtml('data-tool-extension')
         ->assertSee('From Sample Extension');
 });
+
+it('says what is wrong with an extension\'s tools for the check, turned on or not', function (array $tools, array $problems) {
+    config(['donoros.extensions.enabled' => []]);
+
+    expect(app(ExtensionTools::class)->problemsWith(extensionOffering($tools)))->toBe($problems);
+})->with([
+    'tools named for it' => [[], []],
+    'a tool of the core' => [
+        [ListFundsAndCampaignsTool::class],
+        ['The extension [raffle] offers an AI tool that does not extend App\Mcp\Tools\ExtensionTool.'],
+    ],
+    'a tool named for another extension' => [
+        [SampleTool::class],
+        ["An extension's AI tool is named by its slug, an underscore, and lowercase letters, digits, and underscores, such as [raffle_list]. [sample_count_seats] is not."],
+    ],
+]);

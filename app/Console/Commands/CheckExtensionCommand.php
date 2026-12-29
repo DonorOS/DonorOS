@@ -6,9 +6,11 @@ namespace App\Console\Commands;
 
 use App\Enums\ExtensionRule;
 use App\Services\Extensions\Data\InspectionFinding;
+use App\Services\Extensions\ExtensionAbilities;
 use App\Services\Extensions\ExtensionInspector;
 use App\Services\Extensions\ExtensionProblems;
 use App\Services\Extensions\ExtensionRegistry;
+use App\Services\Mcp\ExtensionTools;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -122,15 +124,26 @@ final class CheckExtensionCommand extends Command
             return [new InspectionFinding(ExtensionRule::Manifest, '.', null, "The application could not start the extension. {$reason}")];
         }
 
-        if ($registry->find($slug) === null && preg_match(ExtensionRegistry::SLUG, $slug) === 1) {
-            return [new InspectionFinding(
-                ExtensionRule::Manifest,
-                '.',
-                null,
-                "No installed extension answers to [{$slug}]. The directory is named for the slug its extension class returns.",
-            )];
+        $extension = $registry->find($slug);
+
+        if ($extension === null) {
+            return preg_match(ExtensionRegistry::SLUG, $slug) === 1
+                ? [new InspectionFinding(
+                    ExtensionRule::Manifest,
+                    '.',
+                    null,
+                    "No installed extension answers to [{$slug}]. The directory is named for the slug its extension class returns.",
+                )]
+                : [];
         }
 
-        return [];
+        // What it declares is read only once it is turned on, so it is read here.
+        return array_map(
+            fn (string $reason): InspectionFinding => new InspectionFinding(ExtensionRule::Manifest, '.', null, $reason),
+            [
+                ...$this->laravel->make(ExtensionAbilities::class)->problemsWith($extension),
+                ...$this->laravel->make(ExtensionTools::class)->problemsWith($extension),
+            ],
+        );
     }
 }

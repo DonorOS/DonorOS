@@ -298,6 +298,10 @@ return [
         'static batchCountMismatch(int $batchId, int $expected, int $actual): self',
         'static batchTotalMismatch(int $batchId, int $expectedCents, int $actualCents, string $currency): self',
     ],
+    'App\Filament\Concerns\BelongsToViewsAndReports' => [
+        'static shouldRegisterNavigation(): bool',
+        'getBreadcrumbs(): array',
+    ],
     'App\Filament\Concerns\HasSettingsSubNavigation' => [
         'getSubNavigation(): array',
         'static getSubNavigationPosition(): Filament\Pages\Enums\SubNavigationPosition',
@@ -368,6 +372,12 @@ return [
         'implementing(string $contract): array',
         'gather(string $contract, Closure $ask): array',
         'missing(): array',
+    ],
+    'App\Services\Extensions\RecordLinks' => [
+        'static gift(App\Models\Gift|int $gift): ?string',
+        'static constituent(App\Models\Constituent|int $constituent): ?string',
+        'static giftAddress(int $id): string',
+        'static constituentAddress(int $id): string',
     ],
     'App\Services\Giving\Data\DonorRetention' => [
         '$lapsedDonors: int',

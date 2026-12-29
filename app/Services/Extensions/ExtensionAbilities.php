@@ -6,6 +6,7 @@ namespace App\Services\Extensions;
 
 use App\Contracts\Extensions\Data\ExtensionAbility;
 use App\Contracts\Extensions\DeclaresAbilities;
+use App\Contracts\Extensions\DonorOSExtension;
 use App\Enums\UserRole;
 use App\Models\User;
 use Illuminate\Container\Attributes\Singleton;
@@ -106,6 +107,29 @@ final class ExtensionAbilities
         }
 
         return $checked;
+    }
+
+    /**
+     * What is wrong with the abilities an installed extension declares,
+     * turned on or not. For the check.
+     *
+     * @return list<string>
+     */
+    public function problemsWith(DonorOSExtension $extension): array
+    {
+        if (! $extension instanceof DeclaresAbilities) {
+            return [];
+        }
+
+        try {
+            foreach ($extension->abilities() as $ability) {
+                self::checked($extension->slug(), $ability);
+            }
+        } catch (Throwable $exception) {
+            return [$exception instanceof InvalidArgumentException ? $exception->getMessage() : $this->problems->reason($exception)];
+        }
+
+        return [];
     }
 
     /**

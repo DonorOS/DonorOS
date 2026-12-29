@@ -2,7 +2,12 @@
 
 declare(strict_types=1);
 
+use App\Contracts\Extensions\Data\ExtensionAbility;
+use App\Contracts\Extensions\DeclaresAbilities;
+use App\Contracts\Extensions\DonorOSExtension;
 use App\Services\Extensions\ExtensionDiscovery;
+use App\Services\Extensions\ExtensionRegistry;
+use Filament\Contracts\Plugin;
 use Illuminate\Support\Facades\Artisan;
 use Tests\Fixtures\Extensions\ExtensionOnDisk;
 
@@ -95,4 +100,53 @@ it('says so when nothing is installed', function () {
     $this->artisan('donoros:extension:check')
         ->expectsOutputToContain('No extension has a directory under extensions/.')
         ->assertSuccessful();
+});
+
+it('fails for an ability that is not named for the extension, though the extension is turned off', function () {
+    ExtensionOnDisk::write(root: $this->root);
+
+    // Installed under the directory's name, and not enabled.
+    app(ExtensionRegistry::class)->register(new class implements DeclaresAbilities, DonorOSExtension
+    {
+        public function slug(): string
+        {
+            return 'tickets';
+        }
+
+        public function name(): string
+        {
+            return 'Event Tickets';
+        }
+
+        public function version(): string
+        {
+            return '1.0.0';
+        }
+
+        public function description(): string
+        {
+            return 'Sells seats.';
+        }
+
+        public function settingsUrl(): ?string
+        {
+            return null;
+        }
+
+        public function filamentPlugin(): ?Plugin
+        {
+            return null;
+        }
+
+        public function abilities(): array
+        {
+            return [new ExtensionAbility('box_office.sell', 'Sell seats')];
+        }
+    });
+
+    expect(app(ExtensionRegistry::class)->isEnabled('tickets'))->toBeFalse();
+
+    $this->artisan('donoros:extension:check tickets')
+        ->expectsOutputToContain('such as [tickets.manage]. [box_office.sell] is not.')
+        ->assertFailed();
 });

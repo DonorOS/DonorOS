@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Mcp;
 
 use App\Contracts\Extensions\ContributesToAi;
+use App\Contracts\Extensions\DonorOSExtension;
 use App\Mcp\Servers\DonorOsServer;
 use App\Mcp\Tools\ExtensionTool;
 use App\Services\Extensions\ExtensionProblems;
@@ -80,6 +81,31 @@ final class ExtensionTools
         }
 
         return $tools;
+    }
+
+    /**
+     * What is wrong with the AI tools an installed extension offers, turned
+     * on or not. For the check.
+     *
+     * @return list<string>
+     */
+    public function problemsWith(DonorOSExtension $extension): array
+    {
+        if (! $extension instanceof ContributesToAi) {
+            return [];
+        }
+
+        try {
+            $core = array_map(fn (string $class): string => app($class)->name(), DonorOsServer::TOOLS);
+
+            foreach ($extension->aiTools() as $class) {
+                self::checked($extension->slug(), $class, $core);
+            }
+        } catch (Throwable $exception) {
+            return [$exception instanceof InvalidArgumentException ? $exception->getMessage() : $this->problems->reason($exception)];
+        }
+
+        return [];
     }
 
     /**
