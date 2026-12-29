@@ -143,6 +143,8 @@ An AI can also read four resources: the organization and what the connection may
 
 Every amount is given both in integer cents and formatted, and every list returns at most 50 rows a page.
 
+An extension that is turned on may add tools of its own, which are listed on the AI Connections page with the extension's name beside each. They only read: a tool from an extension changes nothing, whatever it was written to do. Matching Gifts, for one, adds `matching_gifts_list`, which lists the employer matches that are awaited and what became of the others.
+
 ## Safety and activity
 
 The **Safety & Activity** tab shows the three tiers, your connections, and what they did.

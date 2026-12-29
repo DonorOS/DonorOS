@@ -1,0 +1,26 @@
+{
+    "name": "donoros/extension-matching-gifts",
+    "description": "Matching Gifts for DonorOS: follow an employer's match of a donor's gift from the day it is expected to the day it arrives.",
+    "type": "library",
+    "license": "MIT",
+    "version": "1.0.0",
+    "require": {
+        "php": "^8.4"
+    },
+    "autoload": {
+        "psr-4": {
+            "DonorOS\\MatchingGifts\\": "src/",
+            "DonorOS\\MatchingGifts\\Database\\Factories\\": "database/factories/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "DonorOS\\MatchingGifts\\MatchingGiftsServiceProvider"
+            ]
+        },
+        "donoros": {
+            "requires": "1.8"
+        }
+    }
+}

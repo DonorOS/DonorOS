@@ -179,7 +179,7 @@ The rules:
 
 ### Panel hooks
 
-The workspace is one Filament panel. An enabled extension adds to it in four ways.
+The workspace is one Filament panel. An enabled extension adds to it in six ways.
 
 | Hook | How | Notes |
 | --- | --- | --- |
@@ -187,10 +187,16 @@ The workspace is one Filament panel. An enabled extension adds to it in four way
 | Settings pages | A page with a slug under `settings/extensions/<slug>` that uses `HasSettingsSubNavigation` | It keeps the Settings tabs above it, with Extensions selected. It is reached from Settings → Extensions through `settingsUrl()` and is not added to the sidebar |
 | Home | The extension implements `ContributesToHome` and names its widgets | Widgets are shown below the core's figures. Each decides who sees it with `canView()` |
 | Constituent profile | The extension implements `ContributesToConstituentProfile` and gives `ProfileSection`s and actions | A section is a Livewire component shown as a card in the profile's side column. An action joins the profile's More menu |
+| Gift | The extension implements `ContributesToGift` and gives `GiftSection`s and actions | A section is a Livewire component, mounted with `giftId` and shown as a card below the gift's own details. An action joins a More menu in the page's header, which is absent when no extension adds one. A section shows what the extension keeps about the gift. The gift changes only through the core's actions |
+| Views & Reports | The extension implements `ContributesToReports` and gives `ReportCard`s | A card is a title, a sentence, and the address of a page of the extension's, listed after the core's views. It carries no count. The page takes a slug under `reports/` and uses `BelongsToViewsAndReports`, which keeps it out of the sidebar |
+
+A section or a card names who sees it by an ability of the core, by one the extension declares, or by both, and is shown only to a person who holds each one given. What an extension adds to a page is drawn by `ExtensionParts`: a section that throws is replaced by a notice, a card or an action that throws sets its extension aside, and the page is drawn either way.
+
+The giving pages take nothing from an extension. They are where a donor pays, and what appears there is the core's alone. An extension that needs a page for the public serves one of its own, as described below.
 
 An extension builds its screens from Filament's components, which need no build step. The workspace's surface tokens and `dos-*` utilities are available to its views. An official extension's views are compiled with the workspace theme. Any other extension that needs styles of its own registers a compiled stylesheet as a Filament asset.
 
-The page concerns in `App\Filament\Concerns` are part of this seam: `RequiresAbility`, `ReportsInvariantViolations`, and `HasSettingsSubNavigation`. So is `App\Filament\Pages\Extensions`, for the address of Settings → Extensions (`getUrl()`), the breadcrumbs that lead to a page beneath it (`breadcrumbsTo()`), and the name of the sidebar group (`NAVIGATION_GROUP`). An extension reports a broken rule as the core does, by throwing `App\Exceptions\InvariantViolationException` from an action of its own.
+The page concerns in `App\Filament\Concerns` are part of this seam: `RequiresAbility`, `RequiresExtensionAbility`, `ReportsInvariantViolations`, `HasSettingsSubNavigation`, and `BelongsToViewsAndReports`. `App\Services\Extensions\RecordLinks` gives the address of a gift's page or a constituent's profile, and answers null to a person whose role may not open it. So is `App\Filament\Pages\Extensions`, for the address of Settings → Extensions (`getUrl()`), the breadcrumbs that lead to a page beneath it (`breadcrumbsTo()`), and the name of the sidebar group (`NAVIGATION_GROUP`). An extension reports a broken rule as the core does, by throwing `App\Exceptions\InvariantViolationException` from an action of its own.
 
 Money on an extension's screens is taken and shown with the core's own parts, which are seams: `App\Filament\Forms\MoneyInput`, `App\Filament\Tables\MoneyColumn`, and `App\Filament\Infolists\MoneyEntry`.
 
@@ -293,7 +299,22 @@ The contract is settled as of 1.2.0. Like every seam, it is not renamed or remov
 
 An extension gates what it adds with the abilities in `App\Enums\Ability`, in the same three places the core does: a policy, `RequiresAbility` on a page, and `->authorize()` on an action. `Ability::ManageExtensions` covers seeing what is installed and configuring it, and belongs to the Admin role.
 
-An extension does not add roles or permissions for single users. One that needs a distinction the core does not make defines a gate of its own, named `ext-<slug>.<ability>`, in terms of a role or a core ability.
+An extension does not add roles or permissions for single users. One that needs a distinction the core does not make declares an ability of its own: it implements `DeclaresAbilities` and returns an `ExtensionAbility` for each, with a name, the words Settings shows for it, and the roles that hold it.
+
+- **Its name** is the extension's slug, a dot, and lowercase letters, digits, and hyphens, such as `matching_gifts.track`. An extension that declares one under any other name is reported and set aside.
+- **Who holds it** is a fixed list of roles, as a role of the core is a fixed list of abilities. Admin always holds it. Nobody does while the extension is off or has been set aside, and a user who cannot sign in holds nothing. It is stored nowhere, and no screen edits it: Settings → Extensions lists each extension's abilities with their roles.
+- **How it is checked.** `ExtensionAbilities` answers the gate for any name that begins with an installed extension's slug and a dot, so the ability is checked by name wherever a core ability is: `RequiresExtensionAbility` on a page, `authorize()` on an action, `can()` on a user, the `extensionAbility` of a section or a card, and `abilities()` of a tool. A name of that form that no enabled extension declares is refused. A gate an extension defined for itself under any other name is left as it was.
+
+### AI tools
+
+An extension adds tools to the MCP server of [RFC 003](003-mcp-byoai.md) by implementing `ContributesToAi` and returning classes that extend `App\Mcp\Tools\ExtensionTool`.
+
+- **Read only.** `ExtensionTool` fixes the tier at reading. It runs the tool's `read()` inside a transaction and rolls it back, so a tool that writes, by mistake or by design, leaves nothing behind. An extension adds no drafting tool, and nothing that `DonorOsServer::ALWAYS_WITH_PEOPLE` lists.
+- **Named for the extension.** A tool's name is the slug, an underscore, and lowercase letters, digits, and underscores. One that is not, one that takes a core tool's name, or a class that does not extend `ExtensionTool`, sets the extension aside.
+- **Guarded and recorded as the core's are.** `McpAccess` decides before the tool is listed and again when it is called, by the organization's switches, the token's scope, the person's role, and the abilities the tool names, which may be the core's or the extension's own. `RecordMcpInvocationAction` writes every call to the activity log, and keeps an argument as given only when the tool lists it.
+- **Listed with its owner.** The AI Connections page names the extension beside each of its tools.
+
+An extension adds no prompt and no resource.
 
 ### Public demo
 
@@ -508,13 +529,50 @@ A demo reaches no other server. The extension registers no gateway and no route 
 
 With `authorize_net` absent from `DONOROS_ENABLED_EXTENSIONS`, the extension registers no gateway, no route, no command, and no schedule, and `/webhooks/authorize_net` answers as an unknown gateway does. It is listed in Settings as inactive.
 
+## 7. Matching Gifts
+
+`extensions/matching_gifts` follows an employer's match of a donor's gift, from the day it is expected to the day it arrives. It is the model for an extension that adds a feature to the workspace.
+
+### Table
+
+`ext_matching_gifts_matches` holds one row for each match.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `gift_id` | foreign key | The donor's gift. Cascades |
+| `employer_id` | bigint, nullable | The organization expected to match it. No foreign key: when two records of an employer are merged, the duplicate may be deleted before `ConstituentMerged` is raised, and the listener moves the match to the record that was kept. An id no longer on file reads as no employer |
+| `amount_cents`, `currency` | bigint, char(3) | What is expected, in the gift's currency |
+| `status` | string | `expected`, `submitted`, `received`, or `not_coming` |
+| `submitted_on`, `received_on` | date, nullable | |
+| `received_gift_id` | foreign key, nullable | The employer's own gift, once it is in the ledger. Set to null if that row is ever removed |
+| `closed_reason` | string(200), nullable | Why a match is not coming, on one line |
+| `created_by` | foreign key, nullable | Set to null on delete |
+
+### The life of a match
+
+- **Expected.** A match is expected of a posted gift that still stands, from an organization in use that is not the gift's donor, for all that stands of the gift unless an amount is given. One match from an employer is awaited for a gift at a time. Nothing is added to the ledger.
+- **Submitted.** The day the request went to the employer is noted. It is not a day that has yet to come.
+- **Received.** `RecordMatchReceivedAction` calls the core's `RecordGiftAction` with the employer as the donor, the amount that arrived, and a soft credit of the kind `employer_match` to the person whose gift was matched. The match then points to that gift. Both are saved in one transaction, or neither is. The employer's gift is a gift like any other from then on: it is corrected by a reversal or an adjustment, and receipted to the employer.
+- **Not coming.** The match is kept with the reason. A match still awaited is marked this way when its gift is reversed in full, on `GiftReversed`. A gift reversed in part keeps its match for a person to look at.
+
+Awaited matches are never revenue, and are added to no total of the core's. What is awaited is totaled in each currency on its own.
+
+### In the workspace
+
+It declares one ability, `matching_gifts.track`, held by Development and Finance. A gift's page gains a card listing the gift's matches and an action to expect one. Views & Reports gains a card that leads to every match, with what is awaited first. Recording the employer's gift also asks for `Ability::ManageGifts`, as recording any gift does. An AI connection gains one tool, `matching_gifts_list`, which reads the matches for a person who holds the ability.
+
+### Disabled
+
+With `matching_gifts` absent from `DONOROS_ENABLED_EXTENSIONS`, the extension adds no page, card, section, action, or tool, listens for nothing, and its ability is held by nobody. Its table stays.
+
 ## Deferred
 
 - A catalog of extensions, and installing one from the workspace.
 - A settings store for extensions. For now an extension keeps its settings in a table of its own.
 - Events for a change of address, household membership, pledge, or interaction.
-- Abilities defined by an extension and assigned to roles in the workspace.
-- Tools, prompts, and resources an extension adds to the MCP server of [RFC 003](003-mcp-byoai.md).
+- Assigning an extension's ability to roles from the workspace. The roles that hold one are the extension's to name.
+- Drafting tools, prompts, and resources an extension adds to the MCP server of [RFC 003](003-mcp-byoai.md). An extension's tools read.
+- Anything an extension adds to a giving page.
 - A public API for reading and writing records from outside the application. [RFC 003](003-mcp-byoai.md) answers it for AI clients only, through the Model Context Protocol.
 
 ## Amendments
@@ -536,3 +594,7 @@ Changes made to the design after it was implemented. The sections above describe
 | 2026-12-16 | Added import sources to the seams: `ImportSource`, `SourcePage`, `ProvidesHeaderPresets`, `ImportSourceManager::extend()`, `ImportSourceUnavailableException`, `ImportType`, and the keys of the fields an import reads. | An organization moving from another system should not have to export, reshape, and upload every table by hand. A source only reads, so the checks and the actions between it and the records stay the core's. |
 | 2026-12-17 | Added `ExactJsonReader` and `ImportSourceChangedException` to the seams. `SourcePage` gains `leftOut`, an optional argument at its end. A gift row may name its currency, as the field `currency`. | The first sources built on the contract read JSON, where an amount is a number, and read pages by their position, where a record deleted during the read moves the rest. A source that leaves records out has to be able to say how many, and a gift in another currency has to be set aside rather than taken for the organization's. |
 | 2026-12-17 | Added `DeclaresKind`, `ExtensionKind`, and `ExtensionRegistry::ofKind()` to the seams, for 1.3.0. Settings → Extensions lists payment gateways and migration sources apart from the rest, and Settings → Imports lists a migration source that is installed and turned off. | Listed beside the extensions that take part in the workspace, the two migration sources read as lasting connections to other systems. An organization looking for a way to move its records found nothing under Imports until it had turned a source on. The core could not tell a source from any other extension until it was enabled, and `DonorOSExtension` gains no method within a major version, so the kind is a contract of its own. |
+| 2026-12-29 | Added abilities an extension declares, for 1.8.0: `DeclaresAbilities`, `ExtensionAbility`, and `RequiresExtensionAbility`. `ProfileSection` gains `extensionAbility`, an optional argument at its end. The roles that hold one are fixed by the extension. This leaves the deferred list, and assigning one from the workspace stays on it. | The core's ten abilities could not say who may use what an extension adds, so an extension borrowed the nearest one. A grid an admin edits would be the per-user permissions the core set aside, by another name. |
+| 2026-12-29 | Added tools an extension offers an AI connection, for 1.8.0: `ContributesToAi` and `ExtensionTool`. They only read, and what one writes is rolled back. | An organization that follows something in an extension could ask an AI app about every record but those. Reading is safe to open, and writing through a connection stays the core's, where each tool was designed with its review. |
+| 2026-12-29 | Added the gift's page and Views & Reports to the panel hooks, for 1.8.0: `ContributesToGift`, `GiftSection`, `ContributesToReports`, `ReportCard`, `BelongsToViewsAndReports`, and `RecordLinks`. The giving pages stay closed. | An extension could add to a constituent's profile and to Home, and to nowhere else a day's work happens. What follows a gift belongs on the gift's page, and a list of it beside the other views. |
+| 2026-12-29 | Matching Gifts is an official extension, built on those seams. | The seams above were designed against a real feature, and a feature that is not a connector is the model the next one needs. |

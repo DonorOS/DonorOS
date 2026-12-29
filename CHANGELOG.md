@@ -2,6 +2,28 @@
 
 All notable changes to DonorOS are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and DonorOS follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+More that an extension can do, and a new one built on it.
+
+### Upgrading
+
+- This release adds one migration: a table for Matching Gifts, `ext_matching_gifts_matches`. It stays empty until the extension is turned on.
+- Nothing changes for an installation that turns no extension on. An extension written for an earlier release keeps working as it was.
+
+### Added
+
+- **Matching Gifts**, an official extension. Many employers match what their staff give. On a gift's page, choose **Expect an employer match** under More and name the employer. Note the day the request was sent. When the employer's payment arrives, record it from the same place: DonorOS adds the employer's gift to the ledger, with a soft credit to the donor whose gift it matches. **Matching Gifts**, under Views & Reports, lists every match with what is still awaited first. A match that is awaited is never counted as revenue, and one whose gift is refunded in full is closed. Turn it on with `DONOROS_ENABLED_EXTENSIONS=matching_gifts`. Development and Finance staff follow matches.
+- **An extension can add to a gift's page and to Views & Reports.** `ContributesToGift` adds cards below a gift's details and actions to its More menu, and `ContributesToReports` adds a card that leads to a view of the extension's own. A card or a view that fails is set aside, and the page is drawn without it.
+- **An extension can declare an ability of its own**, held by the roles it names and by Admin, when the core's abilities do not draw the line it needs. Settings, under Extensions, lists each extension's abilities with the roles that hold them. Roles stay fixed lists: nothing assigns a permission to one person, and nobody holds an extension's ability while the extension is off.
+- **An extension can add tools to an AI connection.** A tool from an extension only reads: DonorOS undoes anything it writes. It is offered by role, limited, and written to the activity log as the core's tools are, and the AI Connections page names the extension beside it. Matching Gifts adds `matching_gifts_list`.
+- `php artisan donoros:extension:check` reports an ability or an AI tool that is not named for its extension, whether or not the extension is turned on.
+- For whoever builds an extension: `RequiresExtensionAbility`, `BelongsToViewsAndReports`, `RecordLinks`, and `ExtensionTool` join the public seams. [Building an extension](docs/building-extensions.md) shows each, and [RFC 002](docs/rfcs/002-extensions.md) records the design. `make:extension` writes the new rules into the extension's `AGENTS.md`.
+
+### Changed
+
+- Nothing is added to a giving page by an extension, and RFC 002 now says so. It is where a donor pays.
+
 ## [1.7.2] - 2026-12-29
 
 A security release. Upgrade to it from any earlier release as soon as you can.

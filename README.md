@@ -24,7 +24,7 @@ Try it at [demo.donoros.org](https://demo.donoros.org). The demo holds sample da
 - **Campaigns, funds, and reports.** Designations, soft credits, pinned views for everyday questions, and CSV export. A BI tool such as Metabase or Power BI reads the same figures through [reporting views](docs/reporting.md), with a read-only role of its own.
 - **Bring your own AI.** Connect Claude, ChatGPT, or another AI app you already use through the built-in MCP server. It reads and drafts as each person, within their role, and never posts, receipts, or charges. DonorOS adds no charge for AI.
 - **Roles for a nonprofit team.** Admin, Development, Finance, and Viewer, each checked on every page and every action.
-- **Extensions.** Work that only some organizations need is added beside the core, never inside it. Outbound Webhooks is included.
+- **Extensions.** Work that only some organizations need is added beside the core, never inside it. Outbound Webhooks and Matching Gifts are included.
 
 ## Quickstart
 
@@ -106,7 +106,9 @@ An extension does nothing until its slug is listed in `DONOROS_ENABLED_EXTENSION
 An extension builds on:
 
 - **Domain events**, raised once the core's work is committed. Each carries ids and plain values, and no names or contact details.
-- **The workspace**: pages under Settings, widgets on Home, and sections and actions on a constituent's profile, each open only to the roles it names.
+- **The workspace**: pages under Settings, widgets on Home, sections and actions on a constituent's profile and on a gift's page, and views under Views & Reports, each open only to the roles it names.
+- **Abilities of its own**, each held by the roles the extension names, when the core's do not draw the line it needs.
+- **AI connections**: tools that read what the extension keeps, under the same guard and activity log as the core's. They never write.
 - **Payment gateways**: a driver registered by name and chosen with `DONOROS_PAYMENT_GATEWAY`.
 - **Import sources**: a reader of another system, registered by key, that a migration reads a page at a time.
 
@@ -135,9 +137,13 @@ Each request carries the event's name in `X-DonorOS-Event`, an identifier in `X-
 
 A request that is not answered with a status from 200 to 299 within ten seconds is tried again, six times in all over about nine hours. The delivery log shows the status, the time taken, and the attempts for each request, and a failed one can be sent again by hand. The log keeps thirty days.
 
+### Matching Gifts
+
+Many employers match what their staff give. This extension follows each match from the day it is expected to the day it arrives, so that none is forgotten. On a gift's page, choose **Expect an employer match** and name the employer. Note the day the request was sent, and when the employer's check arrives, record it from the same place: DonorOS adds the employer's gift to the ledger with a soft credit to the donor whose gift it matches. **Matching Gifts**, under Views & Reports, lists every match with what is still awaited first. Turn it on with `DONOROS_ENABLED_EXTENSIONS=matching_gifts`. Development and Finance staff follow matches, and an AI connection can list them.
+
 ### Authorize.net
 
-The second official extension is a payment gateway. It takes one-time and monthly gifts by card on the payment page Authorize.net hosts, and records a refund or a void when Authorize.net reports it. Turn it on with `DONOROS_ENABLED_EXTENSIONS=authorize_net`. It is pending verification against an Authorize.net sandbox account: [the self-hosting guide](docs/self-hosting.md#5-extensions) says how to connect it, how to try it, and what it leaves out.
+This official extension is a payment gateway. It takes one-time and monthly gifts by card on the payment page Authorize.net hosts, and records a refund or a void when Authorize.net reports it. Turn it on with `DONOROS_ENABLED_EXTENSIONS=authorize_net`. It is pending verification against an Authorize.net sandbox account: [the self-hosting guide](docs/self-hosting.md#5-extensions) says how to connect it, how to try it, and what it leaves out.
 
 ### Sources for a migration
 

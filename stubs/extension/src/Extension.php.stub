@@ -10,6 +10,13 @@ use Filament\Contracts\Plugin;
 
 /**
  * {{ name }}: what DonorOS lists under Settings → Extensions.
+ *
+ * To add more, implement a contract of `App\Contracts\Extensions` here:
+ * `ContributesToHome`, `ContributesToConstituentProfile`,
+ * `ContributesToGift`, or `ContributesToReports` for the workspace,
+ * `DeclaresAbilities` for an ability of the extension's own, and
+ * `ContributesToAi` for a tool that reads. `docs/building-extensions.md`
+ * shows each.
  */
 final class {{ class }}Extension implements DonorOSExtension
 {

@@ -2,7 +2,7 @@
 
 An extension adds something to DonorOS that not every nonprofit needs: event tickets, a volunteer roster, an export for your accounting system, a link to a service you already use. It lives in a directory of its own, keeps its data in tables of its own, and changes no file that DonorOS ships. An upgrade of DonorOS therefore never conflicts with it.
 
-This guide is for whoever builds one: a developer, a volunteer who writes code, or an AI assistant working for you. [RFC 002](rfcs/002-extensions.md) is the design behind it, and `extensions/webhooks` is a complete extension to read.
+This guide is for whoever builds one: a developer, a volunteer who writes code, or an AI assistant working for you. [RFC 002](rfcs/002-extensions.md) is the design behind it, and two complete extensions are there to read: `extensions/webhooks` reacts to what happens, and `extensions/matching_gifts` adds to a gift's page, to Views & Reports, and to an AI connection, with an ability of its own.
 
 ## Quick start
 
@@ -153,10 +153,17 @@ The workspace is one Filament panel. An extension builds its screens from Filame
 | A widget on Home | Implement `App\Contracts\Extensions\ContributesToHome` on your extension class and return the widgets' class names. Each decides who sees it with `canView()` |
 | A card on a constituent's profile | Implement `App\Contracts\Extensions\ContributesToConstituentProfile` and return a `ProfileSection` for each. The section's Livewire component is mounted with `constituentId` |
 | An action on a constituent's profile | Return it from `profileActions()`. Name it `ext_<slug>_<action>`, and say who may use it with `authorize()` |
+| A card on a gift's page | Implement `App\Contracts\Extensions\ContributesToGift` and return a `GiftSection` for each. The section's Livewire component is mounted with `giftId`, and is drawn below the gift's own details |
+| An action on a gift's page | Return it from `giftActions()`. It joins the page's More menu. Name it `ext_<slug>_<action>`, and say who may use it with `authorize()` |
+| A view under Views & Reports | Implement `App\Contracts\Extensions\ContributesToReports` and return a `ReportCard` with the address of your page. Give the page a slug under `reports/` and use `App\Filament\Concerns\BelongsToViewsAndReports`, which keeps it out of the sidebar and leads its breadcrumbs back |
 
 Keep pages thin: a page takes input, calls an action, and shows the result. Wrap the call in `ReportsInvariantViolations::attempt()`, so that a refused rule is shown and the form stays open.
 
-**Who may see it.** Gate what you add with the abilities in `App\Enums\Ability`, wherever it can be reached: `RequiresAbility` on a page, `authorize()` on an action, and a policy for a resource. A button that is hidden must also be refused when it is called. An extension does not add roles.
+**Who may see it.** Gate what you add with the abilities in `App\Enums\Ability`, or with [an ability of your own](#an-ability-of-your-own), wherever it can be reached: `RequiresAbility` or `RequiresExtensionAbility` on a page, `authorize()` on an action, and a policy for a resource. A section or a card names who sees it with its `ability` and `extensionAbility` arguments, and a person sees it only when they hold each one given. A button that is hidden must also be refused when it is called. An extension does not add roles.
+
+**What an extension cannot add to.** A giving page is where a donor pays, and nothing is added to it. An extension that needs something of the public serves a page of its own. A section added to a gift's page shows what the extension keeps about the gift: the gift itself changes only through the core's actions.
+
+**Linking to a record.** `App\Services\Extensions\RecordLinks` gives the address of a gift's page or a constituent's profile. `gift()` and `constituent()` answer for the person signed in, and return null when their role may not open the record, so that no dead link is drawn.
 
 **How it looks.** Use the workspace's tokens (`ink`, `ink-soft`, `ink-muted`, `canvas`, `panel`, `hairline`) and its `dos-*` utilities, not individual shades, and check each screen in light and in dark mode. Use `tabular-nums` wherever figures are compared.
 
@@ -165,6 +172,55 @@ Keep pages thin: a page takes input, calls an action, and shows the result. Wrap
 **Choosing a constituent.** Use `App\Filament\Forms\ConstituentSelect` wherever a form asks which donor a record is about. It searches by name or email as a person types and offers only constituents in use, so it works as well beside a hundred thousand records as beside a hundred. `only()` keeps it to individuals or to organizations, and `excluding()` leaves the named constituents out.
 
 **A page for the public**, such as a registration form, is a plain Blade view in the `x-public.layout` component. Put its routes in the `throttle:public-pages` group, add `throttle:public-forms` to a form, and make it work without JavaScript.
+
+## An ability of your own
+
+When the core's abilities do not draw the line you need, declare one. Implement `App\Contracts\Extensions\DeclaresAbilities` on your extension class:
+
+```php
+public const string TRACK = 'event_tickets.sell';
+
+public function abilities(): array
+{
+    return [
+        new ExtensionAbility(self::TRACK, 'Sell tickets', [UserRole::Development, UserRole::Finance]),
+    ];
+}
+```
+
+- The name is your slug, a dot, and lowercase letters, digits, and hyphens. An extension that declares one under any other name is set aside.
+- The roles are a fixed list, as the core's are. Admin always holds the ability, and nobody holds it while the extension is off. There are no permissions for single users, and an admin does not edit the list: Settings, under Extensions, shows it.
+- Check it as you would one of the core's, by its name: `RequiresExtensionAbility` on a page, `authorize(self::TRACK)` on an action, `$user->can(self::TRACK)` anywhere else, and `extensionAbility:` on a section or a card.
+
+## Adding to an AI connection
+
+An organization that has turned on [AI connections](ai-connections.md) lets an AI app read its records. An extension adds tools of its own by implementing `App\Contracts\Extensions\ContributesToAi` and returning the classes from `aiTools()`. Each extends `App\Mcp\Tools\ExtensionTool`:
+
+```php
+#[Name('event_tickets_list')]
+#[Description('Tickets sold for each event, the next event first.')]
+#[IsReadOnly]
+final class ListTicketsTool extends ExtensionTool
+{
+    public function abilities(): array
+    {
+        return [Ability::ViewConstituents, EventTicketsExtension::SELL];
+    }
+
+    protected function read(Request $request): ResponseFactory
+    {
+        return Response::structured(['tickets' => /* ... */]);
+    }
+}
+```
+
+- **It reads.** A tool of an extension answers a question and changes nothing. DonorOS runs `read()` inside a transaction that it undoes, so a write made there, by mistake or by design, is not kept. Drafting and posting stay with the core's tools and with people.
+- **It is named for the extension**: the slug, an underscore, and lowercase letters, digits, and underscores. A tool under another name, or the name of a core tool, sets the extension aside.
+- **It is checked as the core's tools are.** Name the abilities a person needs in `abilities()`, the core's and your own. The organization's switches, the token's scope, and the person's role are checked before the tool is listed and again when it is called, and every call is written to the activity log.
+- **It answers as the core's tools do.** At most 50 rows a page. Give an amount with `money()`, which answers `*_cents` and `*_formatted`, a date with `date()`, and totals in each currency with `totals()`. Wrap anything a person typed with `untrusted()`. Never return a card or bank detail, or a secret.
+- **What it is sent is not kept.** The log keeps an argument as given only when `keptArguments()` lists it. List the ones that say what was asked, such as a status or a page, and never one that holds a name or contact detail.
+
+The tool is listed on the AI Connections page with the extension's name beside it.
 
 ## Your own tables
 
@@ -375,7 +431,7 @@ These are the public seams. A seam is not renamed or removed within a major vers
 
 | From DonorOS | What it is for |
 | --- | --- |
-| `App\Contracts` | The contracts an extension implements: `DonorOSExtension`, `DeclaresKind`, the panel hooks, the payment gateway and its data, the import source and its data, the demo contracts, and `DomainEvent` |
+| `App\Contracts` | The contracts an extension implements: `DonorOSExtension`, `DeclaresKind`, `DeclaresAbilities`, the panel hooks, `ContributesToAi`, the payment gateway and its data, the import source and its data, the demo contracts, and `DomainEvent` |
 | `App\Events` | The domain events |
 | `App\Services\Giving` | The read services for giving, and the values they return |
 | `App\Models` | The core's records, to read |
@@ -401,6 +457,10 @@ These are the public seams. A seam is not renamed or removed within a major vers
 | `App\Filament\Concerns\RequiresAbility` | Opens a page only to those with an ability |
 | `App\Filament\Concerns\ReportsInvariantViolations` | Shows a refused rule and keeps the form open |
 | `App\Filament\Concerns\HasSettingsSubNavigation` | Keeps the Settings tabs above a settings page |
+| `App\Filament\Concerns\RequiresExtensionAbility` | Opens a page only to those with an ability the extension declares |
+| `App\Filament\Concerns\BelongsToViewsAndReports` | Keeps a view an extension adds out of the sidebar, beneath Views & Reports |
+| `App\Mcp\Tools\ExtensionTool` | The tool an extension adds to an AI connection, which only reads |
+| `App\Services\Extensions\RecordLinks` | The address of a gift's page or a constituent's profile |
 | `App\Filament\Pages\Extensions` | The address of Settings → Extensions, its breadcrumbs, and the sidebar group |
 | `App\Filament\Forms\MoneyInput` | Takes an amount as integer cents |
 | `App\Filament\Forms\ConstituentSelect` | Picks a constituent, searching by name or email as a person types |

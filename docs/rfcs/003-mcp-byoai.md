@@ -146,6 +146,8 @@ By role, with a read-and-draft token:
 | Read tools | all 11 | all 11 | all 11 | `get_giving_summary`, `find_lapsed_donors`, `get_stewardship_cues`, `list_funds_and_campaigns` |
 | Draft tools | all 5 | all 5 | `stage_draft_batch`, `add_gift_to_draft_batch` | none |
 
+**Tools an extension adds.** An enabled extension may add tools of its own ([RFC 002](002-extensions.md), section 3). Each extends `ExtensionTool`, which fixes its tier at reading and rolls back whatever it wrote, and is named for its extension. It is guarded, limited, and recorded as a tool of the core is, and names the abilities it needs, the core's or its extension's own. The tools of the core are listed first and are the same on every installation. An extension adds no drafting tool, no prompt, and no resource.
+
 ### What a response looks like
 
 - **Money.** Every amount is given twice: `*_cents`, an integer, and `*_formatted`, such as `"$1,250.00"`, from `MoneyService`. A model that adds figures adds cents, and one that quotes them quotes the formatted value. Its currency is named.
@@ -298,6 +300,7 @@ The demo's accounts are shared, so what one visitor types is seen by the next. A
 - An MCP App (an interactive view inside the AI client), such as a batch review card.
 - Per-organization limits on what an AI may read, narrower than a role.
 - Tools that change tasks, pledges, or recurring plans.
+- Drafting tools, prompts, and resources from an extension.
 
 ## Amendments
 
@@ -307,3 +310,4 @@ Changes made to the design after it was implemented. The sections above describe
 | --- | --- | --- |
 | 2026-12-15 | Added the read tools `get_data_health` and `get_stewardship_cues`, and the prompt `weekly-stewardship-review`. Sixteen tools and seven prompts. | The workspace gained checks of the records on file and stewardship cues ([RFC 001](001-domain-schema.md)). A person's AI reads them as the person does. Merging a pair, setting one aside, and receipts stay with people. |
 | 2026-12-16 | `get_stewardship_cues` and `weekly-stewardship-review` gained a fourth cue: active recurring gifts whose card has expired or expires within 60 days. No tool or prompt was added, and the answer carries the donors and no detail of a card. | A recurring plan now keeps the month its card expires, as the gateway reports it, and the workspace shows the cue on Home. |
+| 2026-12-29 | An enabled extension may add read tools, for 1.8.0. `McpAccess` takes an ability an extension declares beside the core's. No tool of the core changed. | An organization could ask about every record but those an extension keeps. A tool that only reads, under the same guard and the same log, opens that without widening what a connection may change. |
