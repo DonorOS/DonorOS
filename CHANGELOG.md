@@ -2,6 +2,19 @@
 
 All notable changes to DonorOS are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and DonorOS follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.2] - 2026-12-29
+
+A security release. Upgrade to it from any earlier release as soon as you can.
+
+### Security
+
+- Livewire, a package DonorOS is built on, is updated from 4.4.13 to 4.4.14, which closes a critical flaw published on 2026-12-29 ([GHSA-cj62-77f8-5j8p](https://github.com/livewire/livewire/security/advisories/GHSA-cj62-77f8-5j8p)). Through a page that shows a list in parts, an attacker could read the application's key, settings, and records, and run code on the server. Every release from 1.0.0 to 1.7.1 has the flaw, and nothing but the update closes it. In DonorOS those pages are for people who have signed in: the sign-in, password reset, setup, and giving pages have none.
+
+### Upgrading
+
+- This release adds no migration, and changes nothing else.
+- If you think someone used the flaw before you upgraded, change the credentials your server holds: the database's passwords, those of your mail provider and payment gateway, and `APP_KEY`. Under a new `APP_KEY` DonorOS cannot read the secrets it stored, so set up again any two-step sign-in, AI connection, or webhook that used one. `php artisan donoros:two-step-off` lets an admin back in, and `php artisan donoros:oauth-keys --rotate` makes the key AI connections use.
+
 ## [1.7.1] - 2026-12-29
 
 ### Upgrading
@@ -331,6 +344,7 @@ The first stable release.
 - Nothing leaves a demo: email is held back, Outbound Webhooks records each delivery as simulated, and the giving pages use a demo gateway that takes no payment.
 - `php artisan donoros:demo-reset`, which erases a demo's database and seeds it again, runs every six hours, and refuses to run anywhere else.
 
+[1.7.2]: https://github.com/DonorOS/DonorOS/releases/tag/v1.7.2
 [1.7.1]: https://github.com/DonorOS/DonorOS/releases/tag/v1.7.1
 [1.7.0]: https://github.com/DonorOS/DonorOS/releases/tag/v1.7.0
 [1.6.0]: https://github.com/DonorOS/DonorOS/releases/tag/v1.6.0
