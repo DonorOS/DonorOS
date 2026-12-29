@@ -2,7 +2,9 @@
 
 DonorOS has an AI connection built in. Each person can connect the AI they already use, such as Claude or ChatGPT, and ask it about donors, gifts, and giving in plain language. Their AI signs in as them, can do only what their role allows, and never posts, receipts, or charges. DonorOS adds no charge for AI, and needs no separate key: each person uses their own AI app and plan.
 
-DonorOS speaks the [Model Context Protocol](https://modelcontextprotocol.io) (MCP), an open standard that many AI apps support. This guide is for the people who connect, and for the admin who looks after the installation. [The self-hosting guide](self-hosting.md) covers what the server needs, and [RFC 003](rfcs/003-mcp-byoai.md) the design.
+DonorOS speaks the [Model Context Protocol](https://modelcontextprotocol.io) (MCP), an open standard that many AI apps support. DonorOS can also have [an assistant of its own](assistant.md) beside your work, which an organization turns on separately.
+
+This guide is for the people who connect, and for the admin who looks after the installation. [The self-hosting guide](self-hosting.md) covers what the server needs, and [RFC 003](rfcs/003-mcp-byoai.md) the design.
 
 ## What an AI connection can do
 
@@ -126,6 +128,7 @@ An AI chooses among these itself. The tab's reference lists each with its argume
 | `get_donor_profile` | One constituent's record: contact details and wishes, household, giving, pledges, plans, and latest notes | Read | Admin, Development, Finance |
 | `list_donor_notes` | A constituent's calls, emails, meetings, notes, and tasks | Read | Admin, Development, Finance |
 | `list_gifts` | Gifts in the ledger by donor, fund, campaign, batch, dates, or amount, with their sum | Read | Admin, Development, Finance |
+| `get_gift_detail` | One gift: its designations, soft credits, reversals, and receipts, and how a receipt could reach the donor | Read | Admin, Development, Finance |
 | `list_batches` | Gift batches, open, closed, or posted, against their expected totals | Read | Admin, Development, Finance |
 | `get_batch_detail` | One batch's balance, totals by fund, possible duplicate checks, and gifts | Read | Admin, Development, Finance |
 | `get_giving_summary` | Revenue, gift count, donors gained and kept, and revenue by fund and campaign for a period, against a year earlier | Read | All |

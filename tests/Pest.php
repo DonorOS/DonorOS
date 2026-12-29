@@ -27,6 +27,9 @@ use App\Models\OrganizationSetting;
 use App\Models\PhoneNumber;
 use App\Models\Receipt;
 use App\Models\User;
+use App\Services\Assistant\AssistantDrivers;
+use App\Services\Assistant\Data\ModelReply;
+use App\Services\Assistant\Drivers\AssistantDriver;
 use App\Services\Constituents\MatchKeyService;
 use App\Services\Organization\OrganizationSettingsService;
 use App\Services\Payments\PaymentGatewayManager;
@@ -37,6 +40,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
+use Tests\Fixtures\Assistant\ScriptedAssistant;
 use Tests\Fixtures\Extensions\RecordsWrites;
 use Tests\Fixtures\FakeGateway;
 use Tests\Fixtures\FakeStripe;
@@ -278,6 +282,24 @@ function chooseNorthwind(GatewayMode $mode = GatewayMode::Test, bool $hasSigning
     config(['donoros.payments.gateway' => FakeGateway::PROVIDER]);
 
     return $northwind;
+}
+
+/**
+ * Turn the assistant on, with a provider that answers from a script and
+ * reaches nothing.
+ */
+function scriptAssistant(ModelReply|Throwable|Closure ...$answers): ScriptedAssistant
+{
+    $settings = OrganizationSetting::query()->find(OrganizationSetting::SINGLETON_ID) ?? OrganizationSetting::factory()->create();
+    $settings->forceFill(['assistant_enabled' => true])->save();
+    app(OrganizationSettingsService::class)->forget();
+
+    $script = new ScriptedAssistant(array_values($answers));
+
+    app(AssistantDrivers::class)->extend(ScriptedAssistant::PROVIDER, fn (): AssistantDriver => $script);
+    config(['donoros.assistant.provider' => ScriptedAssistant::PROVIDER]);
+
+    return $script;
 }
 
 /**

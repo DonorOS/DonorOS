@@ -422,3 +422,26 @@ it('lets only an admin set AI connections for the organization, or disconnect ev
     'finance' => [UserRole::Finance, false],
     'viewer' => [UserRole::Viewer, false],
 ]);
+
+it('lets only an admin turn the assistant on, limit it, or test its connection', function (UserRole $role, bool $allowed) {
+    scriptAssistant();
+    $page = Livewire::actingAs(staff($role))->test(AiConnections::class, ['tab' => 'assistant']);
+
+    if ($allowed) {
+        $page->assertActionVisible('assistant')->assertActionVisible('testAssistant');
+
+        return;
+    }
+
+    $page->assertActionHidden('assistant')
+        ->assertActionHidden('testAssistant')
+        ->call('mountAction', 'assistant')
+        ->assertActionNotMounted()
+        ->call('mountAction', 'testAssistant')
+        ->assertActionNotMounted();
+})->with([
+    'admin' => [UserRole::Admin, true],
+    'development staff' => [UserRole::Development, false],
+    'finance' => [UserRole::Finance, false],
+    'viewer' => [UserRole::Viewer, false],
+]);

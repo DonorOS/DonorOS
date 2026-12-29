@@ -19,6 +19,10 @@
             @endforeach
         </div>
 
+        @if ($assistant !== null)
+            @include('filament.app.assistant.settings', $assistant)
+        @endif
+
         @if ($tab === 'connect')
             {{-- Connect: the address, a guide for each client, and a first message. --}}
             <section class="dos-card flex flex-col gap-5 p-6" data-connect>
@@ -220,7 +224,7 @@
                     @endforeach
                 </ul>
             </details>
-        @else
+        @elseif ($tab === 'safety')
             {{-- Safety & Activity: the three tiers, the switches, connections, and what they did. --}}
             @if ($newToken !== null)
                 <section class="dos-card ring-success-600/30 flex flex-col gap-3 p-6" data-new-token>

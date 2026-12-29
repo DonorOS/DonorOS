@@ -1,6 +1,6 @@
 # Self-hosting DonorOS
 
-This guide takes you from an empty server to a working DonorOS, and covers what you need to keep it running: HTTPS, email, payments, extensions, AI connections, backups, upgrades, and recovery.
+This guide takes you from an empty server to a working DonorOS, and covers what you need to keep it running: HTTPS, email, payments, extensions, AI, backups, upgrades, and recovery.
 
 You need a Linux server with [Docker Engine and the Compose plugin](https://docs.docker.com/engine/install/), and `git`. To serve DonorOS to your team you also need a domain name. To send receipts and invitations you need an account with an email provider that offers SMTP.
 
@@ -288,7 +288,17 @@ An AI client on the server itself can reach DonorOS over stdio, acting as the pe
 DONOROS_MCP_TOKEN=your-token docker compose exec -T -e DONOROS_MCP_TOKEN app php artisan mcp:start donoros
 ```
 
-The scheduler removes AI apps that registered and were never used, tokens a week after they lapse, and AI activity older than a year. It also clears what a finished import read, 90 days after the import finished.
+### The assistant
+
+DonorOS can also have an assistant beside your work, which answers about the screen a person is on. It is off until an admin turns it on, and works through an API account of your organization's own with an AI provider, or a model on your own hardware. [The assistant guide](assistant.md) explains what it does, what a provider is sent, and how to limit what it costs. On the server, it needs a provider's key in `.env`:
+
+```ini
+ANTHROPIC_API_KEY=
+```
+
+Run `docker compose up -d`, then open AI Connections, Assistant. A provider's address has to be reachable from the server. Nothing else reaches DonorOS for it, so it works on an installation with no public address.
+
+The scheduler removes AI apps that registered and were never used, tokens a week after they lapse, AI activity older than a year, and an assistant's conversation a day after it was last used. It also clears what a finished import read, 90 days after the import finished.
 
 ## 7. Backups, restores, and upgrades
 

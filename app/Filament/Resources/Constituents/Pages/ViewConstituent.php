@@ -149,7 +149,8 @@ final class ViewConstituent extends Page
         return $schema
             ->statePath('note')
             ->components([
-                Grid::make(4)->schema([
+                // In a row where the column is wide enough, which it is not beside the assistant.
+                Grid::make(['default' => 1, '@md' => 4])->gridContainer()->schema([
                     Select::make('type')
                         ->hiddenLabel()
                         ->options(InteractionType::class)
@@ -160,7 +161,7 @@ final class ViewConstituent extends Page
                         ->hiddenLabel()
                         ->placeholder('Subject')
                         ->maxLength(255)
-                        ->columnSpan(fn (Get $get): int => $get('type') === InteractionType::Task ? 2 : 3),
+                        ->columnSpan(fn (Get $get): array => ['default' => 1, '@md' => $get('type') === InteractionType::Task ? 2 : 3]),
                     DatePicker::make('due_on')
                         ->hiddenLabel()
                         ->placeholder('Due')

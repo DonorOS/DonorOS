@@ -4,11 +4,28 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+An assistant beside your work.
+
+### Upgrading
+
+- This release adds three migrations: tables for the assistant, its settings, and a third way for AI activity to arrive. The tables stay empty until the assistant is turned on.
+- The assistant is off, and nobody sees any part of it, until a provider's key is on the server and an admin turns it on. AI connections work as they did.
+
 ### Added
 
+- **An assistant in the workspace.** Choose **Ask** at the top of any page and ask about what is on your screen. It knows which donor, gift, or batch you have open, starts with the tools that suit that screen, and can look further when it needs to. It sees what your role sees. It can prepare a note, a contact detail, a new donor, or gifts in a draft batch: you read exactly what would be saved, and nothing is saved until you agree. Posting, receipts, refunds, charges, users, and settings stay with people. [The assistant](docs/assistant.md) is the guide.
+- **Your choice of AI provider.** The assistant works with an API key of the organization's own from Anthropic or OpenAI, or with any server that speaks OpenAI's Chat Completions API, which may be a model on your own hardware. The key stays on the server. A Claude or ChatGPT subscription is used through [AI connections](docs/ai-connections.md) instead, as before.
+- **What it costs, in view.** AI Connections has an **Assistant** tab, where an admin turns it on, tests the connection, sees the month's estimated cost, and sets a monthly limit that stops it.
+- `get_gift_detail`, a read tool for AI connections and the assistant: one gift with its designations, soft credits, reversals, and receipts.
+- For whoever builds an extension: an extension's AI tools are offered by the assistant on the pages the extension adds to. [RFC 004](docs/rfcs/004-assistant.md) records the assistant's design.
 - **An import can say how a person belongs to their household.** A file of constituents takes a column for each person's role: primary, spouse, child, or other. A household's name and salutation, and so its joint year-end statement, name the primary member and their spouse, in whatever order their rows come. A word DonorOS does not know is a problem with that row, never a guess. [Migrating to DonorOS](docs/migrating.md) says how.
 - **Household role not set**, a check under Data Health. It lists the people an import placed in a household without a role, where no one is the primary member's spouse. It changes nothing: choose Spouse or Child on each profile. Or upload the file again with a role column and choose to fill in what is blank.
 - The page of an import, and of a migration, says how many households have someone whose role is not given.
+
+### Changed
+
+- **Limit AI connections to reading**, under AI Connections, also stops the assistant from preparing anything to save.
+- Home and a donor's profile fit the space they are given, so that both stay readable beside the assistant.
 
 ### Fixed
 
@@ -17,6 +34,10 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 ### Security
 
 - `openspout/openspout`, a package Filament uses to write spreadsheets, is updated past two flaws published on 2026-12-29 ([GHSA-7g7f-p94m-g5hm](https://github.com/openspout/openspout/security/advisories/GHSA-7g7f-p94m-g5hm) and [GHSA-pq3h-25qj-3r5g](https://github.com/openspout/openspout/security/advisories/GHSA-pq3h-25qj-3r5g)). Both need an application to open a spreadsheet someone else made. DonorOS opens none: it reads CSV files, and with a reader of its own. No installation was open to either.
+
+### Pending verification
+
+- The two AI providers' drivers were built from the providers' published documentation and are tested against stand-ins. Neither has yet been run against a live account. **Test the connection**, on the Assistant tab, checks yours before you turn it on.
 
 ## [1.8.0] - 2026-12-29
 

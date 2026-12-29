@@ -126,7 +126,7 @@
 }
 
 .fi-topbar-end {
-    @apply max-sm:min-w-0 max-sm:gap-x-3;
+    @apply max-sm:min-w-0 max-sm:gap-x-2;
 
     & .fi-global-search-ctn,
     & .fi-global-search-field,
@@ -424,6 +424,90 @@
 
 @utility dos-link {
     @apply text-primary-600 dark:text-primary-300 font-medium hover:underline;
+}
+
+/*
+ * The assistant
+ *
+ * On a wide screen its panel stands beside the page, which makes room
+ * for it. On a narrower one it lies over the page's
+ * edge, and on a phone it covers the page.
+ */
+@utility dos-assistant {
+    @apply border-hairline bg-panel fixed inset-0 z-30 flex flex-col sm:start-auto sm:w-[26rem] sm:border-s;
+
+    @variant sm {
+        box-shadow: 0 24px 60px -28px rgb(17 58 46 / 0.28);
+    }
+
+    @variant xl {
+        box-shadow: none;
+    }
+}
+
+html.dos-assistant-open .fi-body {
+    @apply xl:pe-[26rem];
+}
+
+@utility dos-ask {
+    @apply ring-hairline bg-panel text-ink-soft hover:bg-rail focus-visible:outline-primary-600 dark:focus-visible:outline-primary-400 flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-semibold ring-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 dark:hover:bg-white/5;
+
+    &[aria-expanded='true'] {
+        @apply bg-mint text-primary-600 dark:text-primary-200;
+    }
+}
+
+@utility dos-icon-button {
+    @apply text-ink-muted hover:bg-rail hover:text-ink focus-visible:outline-primary-600 dark:focus-visible:outline-primary-400 flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-colors focus-visible:outline-2 dark:hover:bg-white/5;
+}
+
+@utility dos-starter {
+    @apply ring-hairline text-ink-soft hover:bg-mint hover:text-primary-600 dark:hover:text-primary-200 focus-visible:outline-primary-600 dark:focus-visible:outline-primary-400 cursor-pointer rounded-lg px-2.5 py-1.5 text-start text-sm ring-1 transition-colors ring-inset focus-visible:outline-2;
+}
+
+@utility dos-assistant-field {
+    @apply bg-panel text-ink placeholder:text-ink-muted focus:ring-primary-600 dark:focus:ring-primary-400 ring-field min-h-16 flex-1 resize-none rounded-lg border-0 px-3 py-2 text-base ring-1 ring-inset focus:ring-2 focus:outline-none sm:text-sm;
+}
+
+/* What the assistant wrote: short paragraphs, lists, and small tables. */
+@utility dos-answer {
+    @apply text-ink-soft flex flex-col gap-2.5 text-sm leading-6 break-words;
+
+    & :is(h1, h2, h3, h4, h5, h6, strong) {
+        @apply text-ink font-semibold;
+    }
+
+    & :is(ul, ol) {
+        @apply flex flex-col gap-1 ps-5;
+    }
+
+    & ul {
+        @apply list-disc;
+    }
+
+    & ol {
+        @apply list-decimal;
+    }
+
+    & a {
+        @apply dos-link;
+    }
+
+    & table {
+        @apply block w-full overflow-x-auto text-start tabular-nums;
+    }
+
+    & :is(th, td) {
+        @apply border-hairline border-b py-1.5 pe-3 text-start align-top;
+    }
+
+    & blockquote {
+        @apply border-hairline flex flex-col gap-2.5 border-s-2 ps-3;
+    }
+
+    & pre {
+        @apply bg-rail overflow-x-auto rounded-lg p-3 whitespace-pre-wrap;
+    }
 }
 
 /*

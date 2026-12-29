@@ -23,6 +23,7 @@ Try it at [demo.donoros.org](https://demo.donoros.org). The demo holds sample da
 - **Forgiving import and migration.** Bring funds, campaigns, constituents, past gifts, and notes in from spreadsheets, or from the system you are leaving in one migration. Every row is checked before anything is changed, and rows with a problem come back with the reason.
 - **Campaigns, funds, and reports.** Designations, soft credits, pinned views for everyday questions, and CSV export. A BI tool such as Metabase or Power BI reads the same figures through [reporting views](docs/reporting.md), with a read-only role of its own.
 - **Bring your own AI.** Connect Claude, ChatGPT, or another AI app you already use through the built-in MCP server. It reads and drafts as each person, within their role, and never posts, receipts, or charges. DonorOS adds no charge for AI.
+- **An assistant beside your work.** Turn it on with an API key of your organization's own, or a model on your own hardware, and ask about the donor, gift, or batch on your screen. It shows what it would save, and saves nothing until a person agrees. [The assistant](docs/assistant.md) says what it is sent and how to limit its cost.
 - **Roles for a nonprofit team.** Admin, Development, Finance, and Viewer, each checked on every page and every action.
 - **Extensions.** Work that only some organizations need is added beside the core, never inside it. Outbound Webhooks and Matching Gifts are included.
 
@@ -155,7 +156,7 @@ Official extensions also read other systems' records, over their APIs or from a 
 - **Calm interface.** A quiet navigation rail, a white workspace, hairline borders, and tabular figures for financial data.
 - **Self-hostable.** One Docker image and PostgreSQL are all it needs. [Performance](docs/performance.md) records how it runs with a million constituents and ten million gifts.
 - **Careful with money and data.** Amounts are integer cents with a currency code. Payment capture is delegated to the gateway.
-- **Open about AI.** Each organization connects the AI it already uses through an open protocol, and the ledger stays in people's hands. AI also assists development, and all code meets the same standard, however it was written.
+- **Open about AI.** Each organization chooses the AI it uses, by an open protocol or with a key of its own, and the ledger stays in people's hands. AI also assists development, and all code meets the same standard, however it was written.
 
 ## Contributing
 

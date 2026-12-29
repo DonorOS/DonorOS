@@ -13,6 +13,7 @@ use App\Services\Demo\DemoMode;
 use App\Services\Extensions\ExtensionAbilities;
 use App\Services\Mcp\Data\McpConnection;
 use App\Services\Organization\OrganizationSettingsService;
+use Closure;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
 use Laravel\Passport\AccessToken;
 use Laravel\Passport\Client;
@@ -41,6 +42,11 @@ final class McpAccess
     public private(set) bool $stdio = false;
 
     /**
+     * The person the workspace's own assistant is working for now.
+     */
+    private ?User $assisted = null;
+
+    /**
      * What a connection is told while its person owes the organization a
      * second step of signing in. A connection made earlier works again
      * once they have set one up.
@@ -64,10 +70,39 @@ final class McpAccess
     }
 
     /**
+     * Do the work of the workspace's own assistant, for the person signed
+     * in (RFC 004, section 3). While it runs, a tool is asked for as that
+     * person, may read and draft as far as their role goes, and is recorded
+     * as the assistant's. The assistant has a switch of its own, which
+     * takes the place of the one for AI connections. Every other rule here
+     * holds for both.
+     *
+     * @template TResult
+     *
+     * @param  Closure(): TResult  $work
+     * @return TResult
+     */
+    public function assisting(User $user, Closure $work): mixed
+    {
+        $before = $this->assisted;
+        $this->assisted = $user;
+
+        try {
+            return $work();
+        } finally {
+            $this->assisted = $before;
+        }
+    }
+
+    /**
      * The person the request acts for, if it is authenticated as one.
      */
     public function user(): ?User
     {
+        if ($this->assisted !== null) {
+            return $this->assisted;
+        }
+
         $user = $this->auth->guard()->user();
 
         return $user instanceof User ? $user : null;
@@ -81,6 +116,10 @@ final class McpAccess
      */
     public function scopes(?User $user = null): array
     {
+        if ($this->assisted !== null) {
+            return McpScope::cases();
+        }
+
         $token = ($user ?? $this->user())?->token();
 
         if (! $token instanceof ScopeAuthorizable || $token instanceof TransientToken) {
@@ -126,8 +165,12 @@ final class McpAccess
     {
         $settings = $this->organization->current();
 
-        if (! $settings->mcp_enabled) {
+        if ($this->assisted === null && ! $settings->mcp_enabled) {
             return 'An admin has turned AI connections off.';
+        }
+
+        if ($this->assisted !== null && ! $settings->assistant_enabled && ! $this->demo->isEnabled()) {
+            return 'An admin has turned the assistant off.';
         }
 
         if ($user === null || ! $user->isActive()) {
@@ -204,6 +247,10 @@ final class McpAccess
      */
     public function connection(): McpConnection
     {
+        if ($this->assisted !== null) {
+            return McpConnection::assistant();
+        }
+
         $token = $this->user()?->token();
 
         $attributes = $token instanceof AccessToken ? $token->toArray() : [];

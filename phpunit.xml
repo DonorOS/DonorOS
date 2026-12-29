@@ -33,6 +33,13 @@
         <env name="DB_CONNECTION" value="sqlite"/>
         <env name="DB_DATABASE" value=":memory:"/>
         <env name="DB_URL" value=""/>
+        <env name="DONOROS_ASSISTANT_PROVIDER" value="" force="true"/>
+        <env name="DONOROS_ASSISTANT_MODEL" value="" force="true"/>
+        <env name="DONOROS_ASSISTANT_INPUT_PRICE" value="" force="true"/>
+        <env name="DONOROS_ASSISTANT_OUTPUT_PRICE" value="" force="true"/>
+        <env name="ANTHROPIC_API_KEY" value="" force="true"/>
+        <env name="OPENAI_API_KEY" value="" force="true"/>
+        <env name="OPENAI_BASE_URL" value="" force="true"/>
         <env name="DONOROS_DEMO_MODE" value="false"/>
         <env name="DONOROS_ENABLED_EXTENSIONS" value="webhooks"/>
         <env name="MAIL_MAILER" value="array"/>

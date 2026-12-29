@@ -2,13 +2,13 @@
 
 | | |
 | --- | --- |
-| Status | Proposed. DonorOS 1.1.0 implements it as written. Amended for DonorOS 1.2.0: see [Amendments](#amendments). |
+| Status | Proposed. DonorOS 1.1.0 implements it as written. Amended for DonorOS 1.2.0 and later: see [Amendments](#amendments). |
 | Date | 2026-12-14 |
 | Scope | A Model Context Protocol (MCP) server in the core: how an AI client connects, what it may read and draft, what it may never touch, and how its work is recorded |
 
 ## Summary
 
-DonorOS serves the Model Context Protocol at `/mcp`, so staff can work with their records from the AI they already use: Claude, ChatGPT, Claude Code, Cursor, or any other MCP client. DonorOS holds no AI provider's key and runs no model. The organization pays for no AI through DonorOS, and can change providers without moving a record.
+DonorOS serves the Model Context Protocol at `/mcp`, so staff can work with their records from the AI they already use: Claude, ChatGPT, Claude Code, Cursor, or any other MCP client. For this, DonorOS holds no AI provider's key and runs no model. The organization pays for no AI through DonorOS, and can change providers without moving a record.
 
 The main choices:
 
@@ -121,6 +121,7 @@ Sixteen tools: few enough that a model chooses among them well, and each one doi
 | `search_donors` | Read | View constituents | Finds constituents by name, email, or household, optionally those missing an email, a phone, or a mailing address, or above a lifetime total |
 | `get_donor_profile` | Read | View constituents | One constituent: contact details, wishes, household, giving, fund affinity, recent gifts, open pledges, and recent notes |
 | `list_gifts` | Read | Manage gifts | Gifts by donor, fund, campaign, dates, status, or without a receipt |
+| `get_gift_detail` | Read | Manage gifts | One gift with its credits, reversals, and receipts, and how a receipt could reach the donor. Added in 1.9 |
 | `get_giving_summary` | Read | View reports | Revenue, gifts, and donors for a period by fund and campaign, beside the same period a year earlier, with retention |
 | `find_lapsed_donors` | Read | View reports | LYBUNT or SYBUNT donors, optionally above an amount or for one fund, largest first, with a tier |
 | `get_stewardship_cues` | Read | View reports | The donors worth getting in touch with now: first-time donors from the last twelve months not yet receipted, donors who gave last fiscal year and not yet this one, recurring gifts that failed or are past due, and active recurring gifts whose card has expired or expires within 60 days. Each cue with its count and what clears it, or one cue's donors a page at a time |
@@ -311,3 +312,4 @@ Changes made to the design after it was implemented. The sections above describe
 | 2026-12-15 | Added the read tools `get_data_health` and `get_stewardship_cues`, and the prompt `weekly-stewardship-review`. Sixteen tools and seven prompts. | The workspace gained checks of the records on file and stewardship cues ([RFC 001](001-domain-schema.md)). A person's AI reads them as the person does. Merging a pair, setting one aside, and receipts stay with people. |
 | 2026-12-16 | `get_stewardship_cues` and `weekly-stewardship-review` gained a fourth cue: active recurring gifts whose card has expired or expires within 60 days. No tool or prompt was added, and the answer carries the donors and no detail of a card. | A recurring plan now keeps the month its card expires, as the gateway reports it, and the workspace shows the cue on Home. |
 | 2026-12-29 | An enabled extension may add read tools, for 1.8.0. `McpAccess` takes an ability an extension declares beside the core's. No tool of the core changed. | An organization could ask about every record but those an extension keeps. A tool that only reads, under the same guard and the same log, opens that without widening what a connection may change. |
+| 2026-12-29 | Added the read tool `get_gift_detail`, for 1.9.0. Seventeen tools. The activity log takes a third transport, `app`, and the limit to reading also holds for the assistant inside the workspace. | [RFC 004](004-assistant.md) adds an assistant that uses these tools through `McpAccess`, and is the exception to holding no provider's key. A gift's page needed a tool that reads one gift, and a connected AI had to list gifts to find what one was made of. |

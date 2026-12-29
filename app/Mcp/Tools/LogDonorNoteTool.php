@@ -9,9 +9,14 @@ use App\Actions\Interactions\LogInteractionAction;
 use App\Enums\Ability;
 use App\Enums\InteractionType;
 use App\Enums\McpTier;
+use App\Exceptions\InvariantViolationException;
+use App\Mcp\Contracts\ProposesDraft;
 use App\Mcp\Presenters\RecordPresenter;
 use App\Models\Constituent;
+use App\Services\Mcp\Data\DraftProposal;
 use App\Services\Mcp\McpAccess;
+use Carbon\CarbonImmutable;
+use DateTimeInterface;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Validation\Rule;
 use Laravel\Mcp\Request;
@@ -32,7 +37,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 #[IsReadOnly(false)]
 #[IsDestructive(false)]
 #[IsOpenWorld(false)]
-final class LogDonorNoteTool extends DonorOsTool
+final class LogDonorNoteTool extends DonorOsTool implements ProposesDraft
 {
     public function tier(): McpTier
     {
@@ -61,7 +66,47 @@ final class LogDonorNoteTool extends DonorOsTool
         ];
     }
 
-    protected function answer(Request $request): Response|ResponseFactory
+    public function proposal(Request $request): DraftProposal
+    {
+        $note = $this->noteFrom($request);
+        $donor = $note->constituent?->display_name;
+        $isTask = $note->type === InteractionType::Task;
+        $day = fn (DateTimeInterface|string|null $date): ?string => $date === null ? null : CarbonImmutable::parse($date)->format('M j, Y');
+
+        return DraftProposal::to(
+            match ($note->type) {
+                InteractionType::Task => "Add a task about {$donor}",
+                InteractionType::Email => "Log an email with {$donor}",
+                InteractionType::Note => "Add a note about {$donor}",
+                default => 'Log a '.$note->type->value." with {$donor}",
+            },
+            $isTask ? 'Add the task' : 'Save it',
+            [
+                'Subject' => $note->subject,
+                $isTask ? 'To do' : 'What happened' => $note->body,
+                'When' => $isTask ? null : ($day($note->occurredAt) ?? 'Today'),
+                'Due' => $day($note->dueOn),
+            ],
+        );
+    }
+
+    protected function answer(Request $request): ResponseFactory
+    {
+        $data = $this->noteFrom($request);
+        $note = $this->about(app(LogInteractionAction::class)->handle($data));
+        $presenter = app(RecordPresenter::class);
+
+        return Response::structured([
+            'review_url' => $presenter->donorUrl((int) $note->constituent_id),
+            'logged' => $presenter->noteRow($note->load('author')),
+            'next' => 'The note is on their timeline. Give the person the link to review it.',
+        ]);
+    }
+
+    /**
+     * @throws InvariantViolationException When nobody has the id.
+     */
+    private function noteFrom(Request $request): InteractionData
     {
         $input = $request->validate([
             'donor_id' => ['required', 'integer', 'min:1'],
@@ -72,14 +117,12 @@ final class LogDonorNoteTool extends DonorOsTool
             'due_on' => ['nullable', 'date_format:Y-m-d'],
         ]);
 
-        $donor = Constituent::query()->find((int) $input['donor_id']);
-
-        if ($donor === null) {
-            return Response::error("No constituent has the id {$input['donor_id']}. Use search_donors to find one.");
-        }
+        $donor = Constituent::query()->find((int) $input['donor_id'])
+            ?? throw new InvariantViolationException("No constituent has the id {$input['donor_id']}. Use search_donors to find one.");
 
         $access = app(McpAccess::class);
-        $note = $this->about(app(LogInteractionAction::class)->handle(new InteractionData(
+
+        return new InteractionData(
             type: InteractionType::from($input['type']),
             constituent: $donor,
             subject: $input['subject'] ?? null,
@@ -88,14 +131,6 @@ final class LogDonorNoteTool extends DonorOsTool
             dueOn: $input['due_on'] ?? null,
             author: $access->user(),
             createdVia: $access->connection()->name,
-        )));
-
-        $presenter = app(RecordPresenter::class);
-
-        return Response::structured([
-            'review_url' => $presenter->donorUrl($donor->id),
-            'logged' => $presenter->noteRow($note->load('author')),
-            'next' => 'The note is on their timeline. Give the person the link to review it.',
-        ]);
+        );
     }
 }

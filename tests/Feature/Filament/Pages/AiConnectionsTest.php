@@ -7,14 +7,17 @@ use App\Enums\McpOutcome;
 use App\Enums\McpTier;
 use App\Enums\McpTokenLifetime;
 use App\Enums\UserRole;
+use App\Exceptions\AssistantUnavailableException;
 use App\Filament\Pages\AiConnections;
 use App\Models\McpAuditLog;
 use App\Models\OrganizationSetting;
 use App\Models\User;
+use Filament\Notifications\Notification;
 use Laravel\Passport\ClientRepository;
 use Laravel\Passport\Passport;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
+use Tests\Fixtures\Assistant\ScriptedAssistant;
 
 /**
  * AI Connections, opened by a person on one of its tabs.
@@ -207,4 +210,87 @@ it('opens on the Connect tab when the tab asked for is not one of its own', func
     aiConnectionsPage(User::factory()->create(), 'nonsense')
         ->assertSet('tab', 'connect')
         ->assertSee('Server address');
+});
+
+describe('the assistant', function (): void {
+    it('is off until an admin turns it on, and says where what it reads goes', function (): void {
+        $ai = scriptAssistant();
+        OrganizationSetting::query()->update(['assistant_enabled' => false]);
+
+        $page = Livewire::actingAs(User::factory()->create())
+            ->test(AiConnections::class, ['tab' => 'assistant'])
+            ->assertSeeHtml('data-assistant-status="off"')
+            ->assertSee('Scripted AI is sent the question')
+            ->assertDontSeeHtml('data-safety-tiers')
+            ->assertSee('script-1');
+
+        $page->callAction('assistant', data: ['enabled' => true, 'limit' => '25.00'])
+            ->assertHasNoActionErrors()
+            ->assertSeeHtml('data-assistant-status="on"')
+            ->assertSee('Left of $25.00');
+
+        expect(OrganizationSetting::query()->sole())
+            ->assistant_enabled->toBeTrue()
+            ->assistant_monthly_limit_cents->toBe(2_500);
+
+        $ai->connected = false;
+        $page->call('$refresh')
+            ->assertSeeHtml('data-assistant-status="disconnected"')
+            ->assertSee('SCRIPTED_KEY');
+    });
+
+    it('stays off, with the reason, while no provider is connected', function (): void {
+        scriptAssistant()->connected = false;
+        OrganizationSetting::query()->update(['assistant_enabled' => false]);
+
+        Livewire::actingAs(User::factory()->create())
+            ->test(AiConnections::class, ['tab' => 'assistant'])
+            ->callAction('assistant', data: ['enabled' => true, 'limit' => null])
+            ->assertNotified(Notification::make()->danger()->title('That could not be saved')->body('Connect Scripted AI on the server before you turn the assistant on.'));
+
+        expect(OrganizationSetting::query()->sole()->assistant_enabled)->toBeFalse();
+    });
+
+    it('names a provider the server does not have', function (): void {
+        scriptAssistant();
+        config(['donoros.assistant.provider' => 'nobody']);
+
+        Livewire::actingAs(User::factory()->create())
+            ->test(AiConnections::class, ['tab' => 'assistant'])
+            ->assertSee('DONOROS_ASSISTANT_PROVIDER names "nobody"')
+            ->assertActionHidden('testAssistant');
+    });
+
+    it('tests the connection', function (): void {
+        scriptAssistant(ScriptedAssistant::says('Ready'), new AssistantUnavailableException('Scripted AI did not accept the key.'));
+
+        Livewire::actingAs(User::factory()->create())
+            ->test(AiConnections::class, ['tab' => 'assistant'])
+            ->callAction('testAssistant')
+            ->assertNotified('The assistant is ready')
+            ->callAction('testAssistant')
+            ->assertNotified(Notification::make()->danger()->title('The test did not succeed')->body('Scripted AI did not accept the key.'));
+    });
+
+    it('shows every role what it does, and only an admin its provider and cost', function (UserRole $role, bool $manages): void {
+        scriptAssistant();
+
+        $page = Livewire::actingAs(User::factory()->role($role)->create())
+            ->test(AiConnections::class, ['tab' => 'assistant'])
+            ->assertSee('An assistant beside your work');
+
+        if ($manages) {
+            $page->assertSeeHtml('data-assistant-provider')->assertSeeHtml('data-assistant-usage');
+
+            return;
+        }
+
+        $page->assertDontSeeHtml('data-assistant-provider')
+            ->assertDontSeeHtml('data-assistant-usage');
+    })->with([
+        [UserRole::Admin, true],
+        [UserRole::Development, false],
+        [UserRole::Finance, false],
+        [UserRole::Viewer, false],
+    ]);
 });

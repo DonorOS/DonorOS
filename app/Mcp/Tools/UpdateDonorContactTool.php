@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace App\Mcp\Tools;
 
+use App\Actions\Mcp\Data\DraftContactData;
 use App\Actions\Mcp\DraftDonorAction;
 use App\Enums\Ability;
 use App\Enums\AddressType;
 use App\Enums\ConstituentType;
 use App\Enums\McpTier;
+use App\Exceptions\InvariantViolationException;
 use App\Mcp\Concerns\TakesContact;
+use App\Mcp\Contracts\ProposesDraft;
 use App\Mcp\Presenters\RecordPresenter;
 use App\Models\Constituent;
+use App\Services\Mcp\Data\DraftProposal;
 use App\Services\Mcp\McpAccess;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
@@ -32,7 +36,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 #[IsReadOnly(false)]
 #[IsDestructive(false)]
 #[IsOpenWorld(false)]
-final class UpdateDonorContactTool extends DonorOsTool
+final class UpdateDonorContactTool extends DonorOsTool implements ProposesDraft
 {
     use TakesContact;
 
@@ -59,20 +63,47 @@ final class UpdateDonorContactTool extends DonorOsTool
         ];
     }
 
-    protected function answer(Request $request): Response|ResponseFactory
+    public function proposal(Request $request): DraftProposal
+    {
+        [$donor, $contact] = $this->changeFrom($request);
+
+        if ($contact->isEmpty()) {
+            throw new InvariantViolationException('Give an email address, a phone number, or a mailing address to set.');
+        }
+
+        return DraftProposal::to("Change how {$donor->display_name} is reached", 'Save the change', [
+            ...$this->contactDetails($contact),
+            'Who it is for' => $contact->address !== null && $donor->type === ConstituentType::Individual
+                ? 'The mailing address changes for everyone in the household'
+                : null,
+        ]);
+    }
+
+    /**
+     * @return array{Constituent, DraftContactData}
+     *
+     * @throws InvariantViolationException When nobody has the id.
+     */
+    private function changeFrom(Request $request): array
     {
         $input = $request->validate([
             'donor_id' => ['required', 'integer', 'min:1'],
             ...$this->contactRules(),
         ]);
 
-        $donor = Constituent::query()->find((int) $input['donor_id']);
+        $donor = Constituent::query()->find((int) $input['donor_id'])
+            ?? throw new InvariantViolationException("No constituent has the id {$input['donor_id']}. Use search_donors to find one.");
 
-        if ($donor === null) {
-            return Response::error("No constituent has the id {$input['donor_id']}. Use search_donors to find one.");
-        }
+        return [
+            $donor,
+            $this->contactFrom($input, $donor->type === ConstituentType::Organization ? AddressType::Work : AddressType::Home),
+        ];
+    }
 
-        $addressType = $donor->type === ConstituentType::Organization ? AddressType::Work : AddressType::Home;
+    protected function answer(Request $request): Response|ResponseFactory
+    {
+        [$donor, $contact] = $this->changeFrom($request);
+
         $access = app(McpAccess::class);
         $user = $access->user();
 
@@ -80,7 +111,7 @@ final class UpdateDonorContactTool extends DonorOsTool
             return Response::error('This connection is not signed in as an active user.');
         }
 
-        $donor = app(DraftDonorAction::class)->updateContact($this->about($donor), $this->contactFrom($input, $addressType), $user, $access->connection()->name);
+        $donor = app(DraftDonorAction::class)->updateContact($this->about($donor), $contact, $user, $access->connection()->name);
         $presenter = app(RecordPresenter::class);
         $profile = $presenter->donorProfile($donor);
 

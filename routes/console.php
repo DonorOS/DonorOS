@@ -32,6 +32,9 @@ Schedule::command('donoros:mcp-prune-activity')->dailyAt('03:40');
 // keeps its outcome and the record it became.
 Schedule::command('donoros:prune-import-rows')->dailyAt('03:50');
 
+// Conversations with the assistant that nobody has returned to for a day.
+Schedule::command('donoros:assistant-prune')->hourlyAt(40);
+
 // A public demo puts its sample data back. Scheduled only in demo mode,
 // and the command itself refuses to run outside it.
 if (app(DemoMode::class)->isEnabled()) {

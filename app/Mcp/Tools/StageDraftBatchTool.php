@@ -9,11 +9,16 @@ use App\Actions\Mcp\DraftBatchAction;
 use App\Enums\Ability;
 use App\Enums\McpTier;
 use App\Enums\PaymentMethod;
+use App\Exceptions\InvariantViolationException;
+use App\Mcp\Contracts\ProposesDraft;
 use App\Mcp\Presenters\RecordPresenter;
 use App\Models\Campaign;
 use App\Models\Fund;
+use App\Services\Mcp\Data\DraftProposal;
 use App\Services\Mcp\McpAccess;
+use App\Services\Money\MoneyService;
 use App\Services\Organization\OrganizationSettingsService;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
@@ -33,7 +38,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 #[IsReadOnly(false)]
 #[IsDestructive(false)]
 #[IsOpenWorld(false)]
-final class StageDraftBatchTool extends DonorOsTool
+final class StageDraftBatchTool extends DonorOsTool implements ProposesDraft
 {
     /**
      * The payment methods a batch can start each row with.
@@ -68,7 +73,25 @@ final class StageDraftBatchTool extends DonorOsTool
         ];
     }
 
-    protected function answer(Request $request): Response|ResponseFactory
+    public function proposal(Request $request): DraftProposal
+    {
+        $batch = $this->batchFrom($request);
+
+        return DraftProposal::to('Open a gift batch', 'Open the batch', [
+            'Name' => $batch->name,
+            'Deposit date' => $batch->depositDate === null ? 'Today' : CarbonImmutable::parse($batch->depositDate)->format('M j, Y'),
+            'Usual payment method' => $batch->defaultPaymentMethod->getLabel(),
+            'Fund' => $batch->defaultFund?->name,
+            'Campaign' => $batch->defaultCampaign?->name,
+            'Gifts expected' => $batch->expectedCount === null ? null : (string) $batch->expectedCount,
+            'Total expected' => $batch->expectedTotalCents === null ? null : app(MoneyService::class)->format($batch->expectedTotalCents, $batch->currency),
+        ]);
+    }
+
+    /**
+     * @throws InvariantViolationException When no fund or campaign has the id given.
+     */
+    private function batchFrom(Request $request): GiftBatchData
     {
         $input = $request->validate([
             'name' => ['nullable', 'string', 'max:255'],
@@ -84,13 +107,28 @@ final class StageDraftBatchTool extends DonorOsTool
         $campaign = isset($input['default_campaign_id']) ? Campaign::query()->find((int) $input['default_campaign_id']) : null;
 
         if (isset($input['default_fund_id']) && $fund === null) {
-            return Response::error("No fund has the id {$input['default_fund_id']}. Use list_funds_and_campaigns to find one.");
+            throw new InvariantViolationException("No fund has the id {$input['default_fund_id']}. Use list_funds_and_campaigns to find one.");
         }
 
         if (isset($input['default_campaign_id']) && $campaign === null) {
-            return Response::error("No campaign has the id {$input['default_campaign_id']}. Use list_funds_and_campaigns to find one.");
+            throw new InvariantViolationException("No campaign has the id {$input['default_campaign_id']}. Use list_funds_and_campaigns to find one.");
         }
 
+        return new GiftBatchData(
+            name: $input['name'] ?? null,
+            depositDate: $input['deposit_date'] ?? null,
+            defaultPaymentMethod: PaymentMethod::from($input['default_payment_method'] ?? 'check'),
+            defaultFund: $fund,
+            defaultCampaign: $campaign,
+            expectedCount: isset($input['expected_count']) ? (int) $input['expected_count'] : null,
+            expectedTotalCents: isset($input['expected_total_cents']) ? (int) $input['expected_total_cents'] : null,
+            currency: app(OrganizationSettingsService::class)->currency(),
+        );
+    }
+
+    protected function answer(Request $request): Response|ResponseFactory
+    {
+        $data = $this->batchFrom($request);
         $access = app(McpAccess::class);
         $user = $access->user();
 
@@ -98,20 +136,7 @@ final class StageDraftBatchTool extends DonorOsTool
             return Response::error('This connection is not signed in as an active user.');
         }
 
-        $batch = $this->about(app(DraftBatchAction::class)->stage(
-            new GiftBatchData(
-                name: $input['name'] ?? null,
-                depositDate: $input['deposit_date'] ?? null,
-                defaultPaymentMethod: PaymentMethod::from($input['default_payment_method'] ?? 'check'),
-                defaultFund: $fund,
-                defaultCampaign: $campaign,
-                expectedCount: isset($input['expected_count']) ? (int) $input['expected_count'] : null,
-                expectedTotalCents: isset($input['expected_total_cents']) ? (int) $input['expected_total_cents'] : null,
-                currency: app(OrganizationSettingsService::class)->currency(),
-            ),
-            $user,
-            $access->connection()->name,
-        ));
+        $batch = $this->about(app(DraftBatchAction::class)->stage($data, $user, $access->connection()->name));
 
         $presenter = app(RecordPresenter::class);
 

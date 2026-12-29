@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Mcp\Presenters;
 
 use App\Enums\ConstituentType;
+use App\Enums\LedgerStatus;
 use App\Mcp\Concerns\PresentsRecords;
 use App\Models\Address;
 use App\Models\Constituent;
@@ -12,7 +13,9 @@ use App\Models\Gift;
 use App\Models\GiftBatch;
 use App\Models\GiftDesignation;
 use App\Models\Interaction;
+use App\Models\Receipt;
 use App\Models\RecurringPlan;
+use App\Models\SoftCredit;
 use App\Services\Constituents\Data\DuplicatePair;
 use App\Services\Constituents\Data\DuplicateRecord;
 use App\Services\Gifts\Data\FundSubtotal;
@@ -23,6 +26,7 @@ use App\Services\Mcp\GiftLedgerService;
 use App\Services\Organization\OrganizationSettingsService;
 use App\Services\Profiles\ConstituentProfileService;
 use App\Services\Profiles\Data\PledgeProgress;
+use App\Services\Receipts\ReceiptDeliveryService;
 
 /**
  * How the DonorOS server presents constituents, gifts, batches, and notes,
@@ -41,6 +45,7 @@ final class RecordPresenter
         private readonly ConstituentProfileService $profiles,
         private readonly GiftLedgerService $ledger,
         private readonly GiftBatchSummaryService $batches,
+        private readonly ReceiptDeliveryService $receipts,
     ) {}
 
     public function donorUrl(int $id): string
@@ -231,6 +236,64 @@ final class RecordPresenter
             'memo' => $this->untrusted($gift->memo),
             'url' => $this->giftUrl($gift->id),
         ];
+    }
+
+    /**
+     * One gift with what the ledger and its receipts say of it.
+     *
+     * @return array<string, mixed>
+     */
+    public function giftDetail(Gift $gift): array
+    {
+        $currency = $gift->currency;
+        $receipt = $gift->receiptInForce();
+        $ledger = $gift->ledgerStatus();
+        $awaitsReceipt = $receipt === null
+            && ! $gift->acknowledged_elsewhere
+            && in_array($ledger, [LedgerStatus::Posted, LedgerStatus::PartlyReversed], true);
+
+        return [
+            ...$this->giftRow($gift),
+            'ledger_status' => $ledger->value,
+            ...$this->money('standing', $gift->standingCents(), $currency),
+            ...$this->money('tax_deductible', $gift->tax_deductible_cents, $currency),
+            ...$this->money('goods_or_services_value', $gift->fair_market_value_cents, $currency),
+            'soft_credits' => $gift->softCredits->map(fn (SoftCredit $credit): array => [
+                'constituent' => ['id' => $credit->constituent_id, 'name' => $credit->constituent->display_name, 'url' => $this->donorUrl($credit->constituent_id)],
+                'type' => $credit->type->value,
+                ...$this->money('amount', $credit->amount_cents, $currency),
+            ])->values()->all(),
+            'reverses_gift' => $gift->reverses_gift_id === null ? null : ['id' => $gift->reverses_gift_id, 'url' => $this->giftUrl($gift->reverses_gift_id)],
+            'reversals' => $gift->reversals->map(fn (Gift $reversal): array => [
+                'id' => $reversal->id,
+                'gift_date' => $this->date($reversal->gift_date),
+                ...$this->money('amount', $reversal->amount_cents, $currency),
+                'url' => $this->giftUrl($reversal->id),
+            ])->values()->all(),
+            'replaced_by_gift' => $gift->replacement === null ? null : ['id' => $gift->replacement->id, 'url' => $this->giftUrl($gift->replacement->id)],
+            'receipts' => $gift->receipts->map(fn (Receipt $listed): array => [
+                'receipt_number' => $listed->receipt_number,
+                'type' => $listed->type->value,
+                'issued_on' => $this->date($listed->issued_at),
+                'emailed_on' => $this->date($listed->emailed_at),
+                'voided_on' => $this->date($listed->voided_at),
+            ])->values()->all(),
+            'acknowledged' => $receipt !== null || $gift->acknowledged_elsewhere,
+            'awaits_a_receipt' => $awaitsReceipt,
+            'a_receipt_would_go' => $awaitsReceipt ? $this->delivery($gift->donor) : null,
+        ];
+    }
+
+    /**
+     * How a receipt could reach the donor, and why.
+     *
+     * @return array{by: string, why: string}
+     */
+    private function delivery(Constituent $donor): array
+    {
+        $plan = $this->receipts->planFor($donor);
+
+        return ['by' => $plan->channel->value, 'why' => $plan->reason];
     }
 
     /**

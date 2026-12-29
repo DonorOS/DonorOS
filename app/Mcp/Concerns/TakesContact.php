@@ -51,6 +51,28 @@ trait TakesContact
     }
 
     /**
+     * The details as a person reads them before they agree to them.
+     *
+     * @return array<string, string|null>
+     */
+    protected function contactDetails(DraftContactData $contact): array
+    {
+        $address = $contact->address;
+
+        return [
+            'Email address' => $contact->email,
+            'Phone number' => $contact->phone,
+            'Mailing address' => $address === null ? null : implode(', ', array_filter([
+                $address->line1,
+                $address->line2,
+                $address->city,
+                trim("{$address->region} {$address->postalCode}"),
+                $address->country === 'US' ? null : $address->country,
+            ])),
+        ];
+    }
+
+    /**
      * @param  array<string, mixed>  $input
      */
     protected function contactFrom(array $input, AddressType $addressType): DraftContactData

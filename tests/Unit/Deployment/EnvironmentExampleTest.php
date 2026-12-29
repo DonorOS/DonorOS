@@ -50,6 +50,8 @@ it('holds no secret', function (string $variable) {
     'AUTHORIZE_NET_LOGIN_ID',
     'AUTHORIZE_NET_TRANSACTION_KEY',
     'AUTHORIZE_NET_SIGNATURE_KEY',
+    'ANTHROPIC_API_KEY',
+    'OPENAI_API_KEY',
 ]);
 
 it('documents every setting the Compose stack reads', function () {

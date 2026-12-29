@@ -5,13 +5,18 @@ declare(strict_types=1);
 namespace App\Mcp\Tools;
 
 use App\Actions\Constituents\Data\ConstituentData;
+use App\Actions\Mcp\Data\DraftContactData;
 use App\Actions\Mcp\DraftDonorAction;
 use App\Enums\Ability;
 use App\Enums\AddressType;
+use App\Enums\ConstituentType;
 use App\Enums\McpTier;
+use App\Exceptions\InvariantViolationException;
 use App\Mcp\Concerns\TakesContact;
+use App\Mcp\Contracts\ProposesDraft;
 use App\Mcp\Presenters\RecordPresenter;
 use App\Models\Constituent;
+use App\Services\Mcp\Data\DraftProposal;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
@@ -31,7 +36,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 #[IsReadOnly(false)]
 #[IsDestructive(false)]
 #[IsOpenWorld(false)]
-final class CreateDonorTool extends DonorOsTool
+final class CreateDonorTool extends DonorOsTool implements ProposesDraft
 {
     use TakesContact;
 
@@ -61,7 +66,25 @@ final class CreateDonorTool extends DonorOsTool
         ];
     }
 
-    protected function answer(Request $request): Response|ResponseFactory
+    public function proposal(Request $request): DraftProposal
+    {
+        [$data, $contact] = $this->donorFrom($request);
+
+        $isOrganization = $data->type === ConstituentType::Organization;
+        $name = $isOrganization ? $data->organizationName : trim("{$data->firstName} {$data->lastName}");
+
+        return DraftProposal::to("Add {$name}", $isOrganization ? 'Add the organization' : 'Add the donor', [
+            'Added as' => $isOrganization ? 'An organization' : 'A person, with a household of their own',
+            ...$this->contactDetails($contact),
+        ]);
+    }
+
+    /**
+     * @return array{ConstituentData, DraftContactData}
+     *
+     * @throws InvariantViolationException When a person has no name.
+     */
+    private function donorFrom(Request $request): array
     {
         $input = $request->validate([
             'type' => ['nullable', 'in:individual,organization'],
@@ -76,17 +99,22 @@ final class CreateDonorTool extends DonorOsTool
         $lastName = filled($input['last_name'] ?? null) ? trim((string) $input['last_name']) : null;
 
         if (! $isOrganization && $firstName === null && $lastName === null) {
-            return Response::error('Give a first or last name.');
+            throw new InvariantViolationException('Give a first or last name.');
         }
 
-        $data = $isOrganization
-            ? ConstituentData::organization(trim((string) $input['organization_name']))
-            : ConstituentData::individual($firstName, $lastName);
-
-        $donor = $this->about(app(DraftDonorAction::class)->create(
-            $data,
+        return [
+            $isOrganization
+                ? ConstituentData::organization(trim((string) $input['organization_name']))
+                : ConstituentData::individual($firstName, $lastName),
             $this->contactFrom($input, $isOrganization ? AddressType::Work : AddressType::Home),
-        ));
+        ];
+    }
+
+    protected function answer(Request $request): ResponseFactory
+    {
+        [$data, $contact] = $this->donorFrom($request);
+
+        $donor = $this->about(app(DraftDonorAction::class)->create($data, $contact));
 
         $presenter = app(RecordPresenter::class);
         $sameName = Constituent::query()

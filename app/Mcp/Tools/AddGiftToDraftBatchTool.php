@@ -9,14 +9,20 @@ use App\Actions\Mcp\DraftBatchAction;
 use App\Enums\Ability;
 use App\Enums\McpTier;
 use App\Enums\PaymentMethod;
+use App\Exceptions\InvariantViolationException;
+use App\Mcp\Contracts\ProposesDraft;
 use App\Mcp\Presenters\RecordPresenter;
 use App\Models\Campaign;
 use App\Models\Constituent;
 use App\Models\Fund;
 use App\Models\GiftBatch;
+use App\Services\Gifts\Data\DuplicateCheck;
 use App\Services\Gifts\DuplicateCheckService;
 use App\Services\Gifts\GiftBatchSummaryService;
+use App\Services\Mcp\Data\DraftProposal;
 use App\Services\Mcp\McpAccess;
+use App\Services\Money\MoneyService;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
@@ -36,7 +42,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 #[IsReadOnly(false)]
 #[IsDestructive(false)]
 #[IsOpenWorld(false)]
-final class AddGiftToDraftBatchTool extends DonorOsTool
+final class AddGiftToDraftBatchTool extends DonorOsTool implements ProposesDraft
 {
     public function tier(): McpTier
     {
@@ -69,7 +75,33 @@ final class AddGiftToDraftBatchTool extends DonorOsTool
         ];
     }
 
-    protected function answer(Request $request): Response|ResponseFactory
+    public function proposal(Request $request): DraftProposal
+    {
+        [$gift, $duplicate] = $this->giftFrom($request);
+        $drafts = app(DraftBatchAction::class);
+        $amount = app(MoneyService::class)->format($gift->amountCents, $gift->batch->currency);
+
+        return DraftProposal::to("Add a draft gift of {$amount} from {$gift->donor->display_name}", 'Add the draft gift', [
+            'Batch' => $gift->batch->name ?? "Batch {$gift->batch->id}",
+            'Date on the gift' => $gift->giftDate === null ? 'The deposit date' : CarbonImmutable::parse($gift->giftDate)->format('M j, Y'),
+            'Payment method' => ($gift->paymentMethod ?? $gift->batch->default_payment_method)->getLabel(),
+            'Check number' => $gift->checkNumber,
+            'Fund' => $drafts->fundFor($gift)?->name,
+            'Campaign' => $drafts->campaignFor($gift)?->name,
+            'Memo' => $gift->memo,
+            'Possible duplicate' => $duplicate === null ? null : 'A gift with the same donor and check number is already on file',
+        ]);
+    }
+
+    /**
+     * The gift to key, and one already on file with the same donor and
+     * check number when the person said it is another.
+     *
+     * @return array{DraftGiftData, DuplicateCheck|null}
+     *
+     * @throws InvariantViolationException When a record is not there, or the gift may be keyed twice.
+     */
+    private function giftFrom(Request $request): array
     {
         $input = $request->validate([
             'batch_id' => ['required', 'integer', 'min:1'],
@@ -90,37 +122,31 @@ final class AddGiftToDraftBatchTool extends DonorOsTool
         $campaign = isset($input['campaign_id']) ? Campaign::query()->find((int) $input['campaign_id']) : null;
 
         if ($batch === null) {
-            return Response::error("No batch has the id {$input['batch_id']}. Use list_batches to find one.");
+            throw new InvariantViolationException("No batch has the id {$input['batch_id']}. Use list_batches to find one.");
         }
 
         if ($donor === null) {
-            return Response::error("No constituent has the id {$input['donor_id']}. Use search_donors to find one.");
+            throw new InvariantViolationException("No constituent has the id {$input['donor_id']}. Use search_donors to find one.");
         }
 
         if (isset($input['fund_id']) && $fund === null) {
-            return Response::error("No fund has the id {$input['fund_id']}. Use list_funds_and_campaigns to find one.");
+            throw new InvariantViolationException("No fund has the id {$input['fund_id']}. Use list_funds_and_campaigns to find one.");
         }
 
         if (isset($input['campaign_id']) && $campaign === null) {
-            return Response::error("No campaign has the id {$input['campaign_id']}. Use list_funds_and_campaigns to find one.");
+            throw new InvariantViolationException("No campaign has the id {$input['campaign_id']}. Use list_funds_and_campaigns to find one.");
         }
 
-        $this->about($batch);
-        $presenter = app(RecordPresenter::class);
         $checkNumber = filled($input['check_number'] ?? null) ? trim((string) $input['check_number']) : null;
         $duplicate = app(DuplicateCheckService::class)->find($donor->id, $checkNumber, $batch);
 
         if ($duplicate !== null && ! ($input['allow_possible_duplicate'] ?? false)) {
-            return Response::error("Gift {$duplicate->giftId} has the same donor and check number. Ask the person whether this is a different gift, and add it with allow_possible_duplicate only if it is: {$presenter->giftUrl($duplicate->giftId)}");
+            $duplicateUrl = app(RecordPresenter::class)->giftUrl($duplicate->giftId);
+
+            throw new InvariantViolationException("Gift {$duplicate->giftId} has the same donor and check number. Ask the person whether this is a different gift, and add it with allow_possible_duplicate only if it is: {$duplicateUrl}");
         }
 
-        $user = app(McpAccess::class)->user();
-
-        if ($user === null) {
-            return Response::error('This connection is not signed in as an active user.');
-        }
-
-        $gift = app(DraftBatchAction::class)->addGift(new DraftGiftData(
+        return [new DraftGiftData(
             batch: $batch,
             donor: $donor,
             amountCents: (int) $input['amount_cents'],
@@ -130,7 +156,21 @@ final class AddGiftToDraftBatchTool extends DonorOsTool
             fund: $fund,
             campaign: $campaign,
             memo: $input['memo'] ?? null,
-        ), $user);
+        ), $duplicate];
+    }
+
+    protected function answer(Request $request): Response|ResponseFactory
+    {
+        [$data] = $this->giftFrom($request);
+        $user = app(McpAccess::class)->user();
+
+        if ($user === null) {
+            return Response::error('This connection is not signed in as an active user.');
+        }
+
+        $batch = $this->about($data->batch);
+        $presenter = app(RecordPresenter::class);
+        $gift = app(DraftBatchAction::class)->addGift($data, $user);
 
         $summary = app(GiftBatchSummaryService::class)->for($batch->refresh());
 

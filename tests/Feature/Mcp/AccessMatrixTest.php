@@ -22,6 +22,7 @@ use App\Mcp\Tools\FindLapsedDonorsTool;
 use App\Mcp\Tools\GetBatchDetailTool;
 use App\Mcp\Tools\GetDataHealthTool;
 use App\Mcp\Tools\GetDonorProfileTool;
+use App\Mcp\Tools\GetGiftDetailTool;
 use App\Mcp\Tools\GetGivingSummaryTool;
 use App\Mcp\Tools\GetStewardshipCuesTool;
 use App\Mcp\Tools\ListBatchesTool;
@@ -65,6 +66,7 @@ function expectedAccess(): array
         GetDonorProfileTool::class => ['tier' => 'read', 'roles' => $recordKeepers],
         ListDonorNotesTool::class => ['tier' => 'read', 'roles' => $recordKeepers],
         ListGiftsTool::class => ['tier' => 'read', 'roles' => $recordKeepers],
+        GetGiftDetailTool::class => ['tier' => 'read', 'roles' => $recordKeepers],
         GetGivingSummaryTool::class => ['tier' => 'read', 'roles' => $everyone],
         FindLapsedDonorsTool::class => ['tier' => 'read', 'roles' => $everyone],
         GetStewardshipCuesTool::class => ['tier' => 'read', 'roles' => $everyone],

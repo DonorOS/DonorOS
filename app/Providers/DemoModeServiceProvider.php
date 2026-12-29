@@ -8,6 +8,9 @@ use App\Contracts\Extensions\PublicDemo;
 use App\Contracts\Payments\PaymentGateway;
 use App\Filament\Auth\Login;
 use App\Livewire\DemoSignIn;
+use App\Services\Assistant\AssistantDrivers;
+use App\Services\Assistant\Drivers\AssistantDriver;
+use App\Services\Assistant\Drivers\DemoDriver;
 use App\Services\Demo\DemoActivityLog;
 use App\Services\Demo\DemoMode;
 use App\Services\Payments\DemoPaymentGateway;
@@ -44,12 +47,18 @@ final class DemoModeServiceProvider extends ServiceProvider
         }
 
         // Whatever the environment says, no message leaves a demo and no
-        // payment provider is reached. App\Listeners\HoldDemoMail stops a
+        // payment or AI provider is reached. App\Listeners\HoldDemoMail stops a
         // message before it reaches this mailer, which would only discard it.
         config([
             'mail.default' => 'array',
             'donoros.payments.gateway' => DemoPaymentGateway::PROVIDER,
+            'donoros.assistant.provider' => DemoDriver::PROVIDER,
         ]);
+
+        // The assistant answers from the sample data, and asks no AI.
+        $this->callAfterResolving(AssistantDrivers::class, function (AssistantDrivers $drivers): void {
+            $drivers->extend(DemoDriver::PROVIDER, fn (): AssistantDriver => new DemoDriver);
+        });
 
         $this->callAfterResolving(PaymentGatewayManager::class, function (PaymentGatewayManager $gateways): void {
             $gateways->extend(

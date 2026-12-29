@@ -7,6 +7,7 @@ namespace App\Services\Mcp;
 use App\Enums\Ability;
 use App\Enums\McpScope;
 use App\Enums\McpTier;
+use App\Enums\McpTransport;
 use App\Mcp\Prompts\DonorOsPrompt;
 use App\Mcp\Servers\DonorOsServer;
 use App\Mcp\Tools\DonorOsTool;
@@ -52,7 +53,10 @@ final class AiConnectionsService
      */
     public function firstConnectedAt(User $user): ?CarbonImmutable
     {
-        $at = McpAuditLog::query()->where('user_id', $user->id)->min('created_at');
+        $at = McpAuditLog::query()
+            ->where('user_id', $user->id)
+            ->where('transport', '!=', McpTransport::App)
+            ->min('created_at');
 
         return $at === null ? null : CarbonImmutable::parse((string) $at);
     }

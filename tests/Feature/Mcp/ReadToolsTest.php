@@ -3,12 +3,17 @@
 declare(strict_types=1);
 
 use App\Actions\Gifts\Data\DesignationData;
+use App\Actions\Gifts\Data\SoftCreditData;
+use App\Actions\Gifts\ReverseGiftAction;
 use App\Enums\InteractionType;
+use App\Enums\ReversalReason;
+use App\Enums\SoftCreditType;
 use App\Mcp\Servers\DonorOsServer;
 use App\Mcp\Tools\FindLapsedDonorsTool;
 use App\Mcp\Tools\GetBatchDetailTool;
 use App\Mcp\Tools\GetDataHealthTool;
 use App\Mcp\Tools\GetDonorProfileTool;
+use App\Mcp\Tools\GetGiftDetailTool;
 use App\Mcp\Tools\GetGivingSummaryTool;
 use App\Mcp\Tools\GetStewardshipCuesTool;
 use App\Mcp\Tools\ListBatchesTool;
@@ -171,6 +176,37 @@ it('lists posted gifts with their reversals, and sums every match', function ():
         ->and(array_column($drafts['gifts'], 'id'))->toBe([$ledger->draft->id])
         ->and(array_column($david['gifts'], 'amount_cents'))->toBe([-5_000, 20_000, 25_000])
         ->and($david['gifts'][0]['entry'])->toBe('reversal');
+});
+
+it('shows one gift with what it was given to, who else is credited, and what became of it', function (): void {
+    $donor = Constituent::factory()->create(['first_name' => 'Ada', 'last_name' => 'Lovelace']);
+    $friend = Constituent::factory()->create(['first_name' => 'Grace', 'last_name' => 'Hopper']);
+    $gift = recordGift($donor, 25_000, giftDate: '2026-03-01', softCredits: [new SoftCreditData($friend, SoftCreditType::Solicitor)]);
+
+    DonorOsServer::tool(GetGiftDetailTool::class, ['gift_id' => $gift->id])->assertOk()->assertStructuredContent(fn ($json) => $json
+        ->where('id', $gift->id)
+        ->where('ledger_status', 'posted')
+        ->where('standing_cents', 25_000)
+        ->where('standing_formatted', '$250.00')
+        ->has('designations', 1)
+        ->where('soft_credits.0.constituent.name', 'Grace Hopper')
+        ->where('soft_credits.0.amount_cents', 25_000)
+        ->where('reversals', [])
+        ->where('acknowledged', false)
+        ->where('awaits_a_receipt', true)
+        ->etc());
+
+    app(ReverseGiftAction::class)->handle($gift, ReversalReason::EntryError);
+
+    DonorOsServer::tool(GetGiftDetailTool::class, ['gift_id' => $gift->id])->assertOk()->assertStructuredContent(fn ($json) => $json
+        ->where('ledger_status', 'reversed')
+        ->where('standing_cents', 0)
+        ->where('reversals.0.amount_cents', -25_000)
+        ->where('awaits_a_receipt', false)
+        ->where('a_receipt_would_go', null)
+        ->etc());
+
+    DonorOsServer::tool(GetGiftDetailTool::class, ['gift_id' => 999_999])->assertHasErrors(['No gift has the id 999999.']);
 });
 
 it('lists the gifts waiting for a thank-you', function (): void {

@@ -23,6 +23,8 @@ use App\Http\Controllers\ReceiptRunPacketController;
 use App\Http\Middleware\Authenticate;
 use App\Http\Middleware\RedirectToSetup;
 use App\Http\Middleware\RequireTwoStepSignIn;
+use App\Models\User;
+use App\Services\Assistant\AssistantService;
 use App\Services\Auth\TwoStepSignIn;
 use App\Services\Extensions\ExtensionProblems;
 use App\Services\Extensions\ExtensionRegistry;
@@ -43,6 +45,7 @@ use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Route;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
@@ -213,8 +216,11 @@ final class AppPanelProvider extends PanelProvider
             ->globalSearchFieldKeyBindingSuffix()
             ->renderHook(
                 PanelsRenderHook::GLOBAL_SEARCH_AFTER,
-                fn (): string => Blade::render('@livewire(\App\Livewire\QuickGift::class)'),
+                fn (): string => Blade::render('@livewire(\App\Livewire\QuickGift::class)').$this->assistantButton(),
             )
+            ->renderHook(PanelsRenderHook::BODY_END, fn (): string => $this->hasAssistant()
+                ? Blade::render('@livewire(\App\Livewire\Assistant::class)')
+                : '')
             ->defaultAvatarProvider(InitialsAvatarProvider::class)
             ->authenticatedRoutes(function (): void {
                 Route::middleware('can:'.Ability::ManageGifts->value)->group(function (): void {
@@ -285,5 +291,22 @@ final class AppPanelProvider extends PanelProvider
         }
 
         return $panel;
+    }
+
+    /**
+     * Whether the page is drawn for a person who can use the assistant. It
+     * is not drawn for anyone else, so that a page without it does no more
+     * than it did.
+     */
+    private function hasAssistant(): bool
+    {
+        $user = Auth::user();
+
+        return $user instanceof User && app(AssistantService::class)->isAvailableTo($user);
+    }
+
+    private function assistantButton(): string
+    {
+        return $this->hasAssistant() ? view('filament.app.assistant.button')->render() : '';
     }
 }

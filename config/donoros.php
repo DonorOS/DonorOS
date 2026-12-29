@@ -48,6 +48,19 @@ return [
     ],
 
     /*
+     * The assistant inside the workspace: the AI provider it asks, by the
+     * name it is registered under, and the model. The provider's key is in
+     * config/services.php. The two prices are dollars for a million tokens
+     * read and written, for a model whose price DonorOS does not know.
+     */
+    'assistant' => [
+        'provider' => env('DONOROS_ASSISTANT_PROVIDER') ?: 'anthropic',
+        'model' => env('DONOROS_ASSISTANT_MODEL'),
+        'input_price' => env('DONOROS_ASSISTANT_INPUT_PRICE'),
+        'output_price' => env('DONOROS_ASSISTANT_OUTPUT_PRICE'),
+    ],
+
+    /*
      * Demo mode runs DonorOS as a public sandbox on sample data: anyone
      * may sign in, nothing leaves the server, and the database is erased
      * and seeded again on a schedule. Never turn it on for an installation

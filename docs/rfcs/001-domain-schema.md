@@ -1061,6 +1061,8 @@ Two identifiers stay on their own rows as typed columns: `gifts.processor_paymen
 | `match_keys_cursor` | `bigint` | yes | | The last constituent whose keys were built. Null before the work begins and once it has finished |
 | `created_at`, `updated_at` | `timestamptz` | yes | | |
 
+The switches of AI connections and of the assistant are columns of this row as well. [RFC 003](003-mcp-byoai.md) and [RFC 004](004-assistant.md) describe them.
+
 - Checks: `id = 1`; the month is from 1 to 12; the currency is three letters in upper case; the goal is null or greater than zero; the EIN is null or nine digits; the country is two letters in upper case; the tax status is not blank.
 
 One database holds one organization (decision 5), so its settings are one row. The check on `id` keeps it to one. Until the row is saved, the application reads defaults: the application's name, a fiscal year that starts in January, and no goal. Dashboards and pinned views measure "this year" as the fiscal year these settings describe.
@@ -1709,3 +1711,4 @@ Changes made to the accepted design after it was implemented. The sections above
 | 2026-12-16 | Added an index on `lower(organization_name)` to `constituents`. The check locks each row as the import does. | An import found an organization by its name by reading every constituent, for each row. A second worker that took up a check after it had ended would have found its rows again without the keys of the rows before them. |
 | 2026-12-16 | A constituent row whose email address or phone number is blank brings over the first of the others it gives, and only another that is not the same is counted as left behind. | A record kept in a second column, or a work address only, was left behind and counted, though nothing on file held it. |
 | 2026-12-17 | A gift row may give its currency, and a gift in another currency than the organization's is an issue. A source may say that its records changed while it read them, which lets go of what was staged, and may count what it read and left out. | An amount written as `EUR 100.00` was read as 100.00 in the organization's currency. A source that reads by position can miss a record that is deleted while it reads, and one that leaves records out has to be able to say so. |
+| 2026-12-29 | Added `assistant_enabled` and `assistant_monthly_limit_cents` to `organization_settings`. The assistant and its tables, `assistant_conversations`, `assistant_messages`, and `assistant_usage`, are the subject of [RFC 004](004-assistant.md). | An assistant inside the workspace reads and drafts through the same actions as an AI connection, and no table of the core's records changes. |

@@ -61,7 +61,7 @@ final class DraftBatchAction
 
         return DB::transaction(function () use ($data, $recordedBy): Gift {
             $batch = $data->batch;
-            $fund = $data->fund ?? $batch->defaultFund ?? $this->organization->current()->defaultFund;
+            $fund = $this->fundFor($data);
 
             if ($fund === null) {
                 throw new InvariantViolationException("Name a fund: batch {$batch->id} has no default fund.");
@@ -74,7 +74,7 @@ final class DraftBatchAction
                 giftDate: $data->giftDate ?? $batch->deposit_date ?? now()->toDateString(),
                 amountCents: $data->amountCents,
                 paymentMethod: $data->paymentMethod ?? $batch->default_payment_method,
-                designations: [new DesignationData($fund, campaign: $data->campaign ?? $batch->defaultCampaign)],
+                designations: [new DesignationData($fund, campaign: $this->campaignFor($data))],
                 currency: $batch->currency,
                 checkNumber: filled($data->checkNumber) ? trim((string) $data->checkNumber) : null,
                 memo: filled($data->memo) ? trim((string) $data->memo) : null,
@@ -82,6 +82,20 @@ final class DraftBatchAction
                 recordedBy: $recordedBy,
             ));
         });
+    }
+
+    /**
+     * The fund a draft gift goes to: its own, the batch's, or the
+     * organization's.
+     */
+    public function fundFor(DraftGiftData $data): ?Fund
+    {
+        return $data->fund ?? $data->batch->defaultFund ?? $this->organization->current()->defaultFund;
+    }
+
+    public function campaignFor(DraftGiftData $data): ?Campaign
+    {
+        return $data->campaign ?? $data->batch->defaultCampaign;
     }
 
     /**

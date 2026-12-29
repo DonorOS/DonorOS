@@ -24,6 +24,7 @@ use App\Mcp\Tools\FindLapsedDonorsTool;
 use App\Mcp\Tools\GetBatchDetailTool;
 use App\Mcp\Tools\GetDataHealthTool;
 use App\Mcp\Tools\GetDonorProfileTool;
+use App\Mcp\Tools\GetGiftDetailTool;
 use App\Mcp\Tools\GetGivingSummaryTool;
 use App\Mcp\Tools\GetStewardshipCuesTool;
 use App\Mcp\Tools\ListBatchesTool;
@@ -114,6 +115,7 @@ final class DonorOsServer extends Server
         GetDonorProfileTool::class,
         ListDonorNotesTool::class,
         ListGiftsTool::class,
+        GetGiftDetailTool::class,
         GetGivingSummaryTool::class,
         FindLapsedDonorsTool::class,
         GetStewardshipCuesTool::class,

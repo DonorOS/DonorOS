@@ -28,17 +28,37 @@ final readonly class McpConnection
      */
     public const array DEMO_NAMES = ['Claude', 'Claude Code', 'ChatGPT', 'Grok Build', 'Cursor', 'Visual Studio Code', 'MCP Inspector'];
 
+    /**
+     * What the workspace's own assistant is called in the activity log, and
+     * beside a note or a batch it drafted.
+     */
+    public const string ASSISTANT = 'DonorOS Assistant';
+
     public function __construct(
         public string $name,
         public ?string $clientId = null,
         public ?string $tokenId = null,
         public bool $personal = false,
         public bool $stdio = false,
+        public bool $assistant = false,
     ) {}
+
+    /**
+     * The connection the workspace's own assistant works through. It has no
+     * client and no token: the person is signed in.
+     */
+    public static function assistant(): self
+    {
+        return new self(self::ASSISTANT, assistant: true);
+    }
 
     public function transport(): McpTransport
     {
-        return $this->stdio ? McpTransport::Stdio : McpTransport::Http;
+        return match (true) {
+            $this->assistant => McpTransport::App,
+            $this->stdio => McpTransport::Stdio,
+            default => McpTransport::Http,
+        };
     }
 
     /**

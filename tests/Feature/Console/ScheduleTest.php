@@ -29,6 +29,10 @@ it('runs each housekeeping task once a day, a few minutes apart', function (stri
     'what old imports read' => ['donoros:prune-import-rows', '50 3 * * *'],
 ]);
 
+it('lets go of the assistant\'s conversations through the day', function () {
+    expect(scheduled('donoros:assistant-prune')->expression)->toBe('40 * * * *');
+});
+
 it('clears a password reset link once it has expired', function () {
     $this->travelTo('2026-12-12 10:00:00');
     DB::table('password_reset_tokens')->insert([

@@ -4,17 +4,27 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Actions\Assistant\ContinueAssistantAction;
+use App\Actions\Assistant\TestAssistantAction;
+use App\Actions\Assistant\UpdateAssistantSettingsAction;
 use App\Actions\Mcp\CreateMcpTokenAction;
 use App\Actions\Mcp\RevokeMcpAccessAction;
 use App\Actions\Mcp\UpdateMcpSettingsAction;
 use App\Enums\Ability;
 use App\Enums\McpTier;
 use App\Enums\McpTokenLifetime;
+use App\Exceptions\InvariantViolationException;
 use App\Filament\Concerns\ReportsInvariantViolations;
+use App\Filament\Forms\MoneyInput;
 use App\Mcp\Servers\DonorOsServer;
+use App\Models\AssistantConversation;
 use App\Models\User;
+use App\Services\Assistant\AssistantDrivers;
+use App\Services\Assistant\AssistantService;
+use App\Services\Assistant\AssistantUsageService;
 use App\Services\Demo\DemoMode;
 use App\Services\Mcp\AiConnectionsService;
+use App\Services\Money\MoneyService;
 use App\Services\Organization\OrganizationSettingsService;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -28,6 +38,7 @@ use Filament\Pages\Page;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Auth\Access\AuthorizationException;
+use InvalidArgumentException;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 
@@ -44,6 +55,7 @@ final class AiConnections extends Page
 
     public const array TABS = [
         'connect' => 'Connect',
+        'assistant' => 'Assistant',
         'playbook' => 'Playbook & Commands',
         'safety' => 'Safety & Activity',
     ];
@@ -244,7 +256,7 @@ final class AiConnections extends Page
                     ->helperText('Off, no AI app or token reaches DonorOS, and nothing is offered to connect.'),
                 Toggle::make('read_only')
                     ->label('Limit AI connections to reading')
-                    ->helperText('On, no AI connection drafts anything, whatever a person approved.'),
+                    ->helperText('On, no AI connection drafts anything, whatever a person approved, and the assistant prepares nothing to save.'),
             ])
             ->action(function (array $data, Action $action, UpdateMcpSettingsAction $update): void {
                 $this->attempt($action, fn () => $update->handle((bool) $data['enabled'], (bool) $data['read_only']));
@@ -254,8 +266,89 @@ final class AiConnections extends Page
     }
 
     /**
+     * Turn the assistant inside the workspace on or off, and cap what it
+     * may spend (RFC 004, section 6).
+     */
+    public function assistantAction(): Action
+    {
+        return Action::make('assistant')
+            ->label('Change')
+            ->color('gray')
+            ->size('sm')
+            ->authorize(fn (): bool => $this->user()->allows(Ability::ManageSettings))
+            ->hidden(fn (DemoMode $demo): bool => $demo->isEnabled())
+            ->modalWidth(Width::Large)
+            ->modalHeading('The assistant')
+            ->modalSubmitActionLabel('Save')
+            ->fillForm(fn (OrganizationSettingsService $organization): array => [
+                'enabled' => $organization->current()->assistant_enabled,
+                'limit' => $organization->current()->assistant_monthly_limit_cents,
+            ])
+            ->schema([
+                Toggle::make('enabled')
+                    ->label('Offer the assistant to staff')
+                    ->helperText('On, a question and the records it takes to answer it go to the AI provider set on the server.'),
+                MoneyInput::make('limit')
+                    ->label('Monthly limit')
+                    ->helperText('In US dollars, by DonorOS\'s own estimate. At the limit, the assistant stops until the next month. Leave it empty for none. Set one with the provider as well: its bill is the one that counts.'),
+            ])
+            ->action(function (array $data, Action $action, UpdateAssistantSettingsAction $update): void {
+                $this->attempt($action, fn () => $update->handle((bool) $data['enabled'], $data['limit']));
+
+                Notification::make()->success()->title('Assistant updated')->send();
+            });
+    }
+
+    public function testAssistantAction(): Action
+    {
+        return Action::make('testAssistant')
+            ->label('Test the connection')
+            ->color('gray')
+            ->size('sm')
+            ->authorize(fn (): bool => $this->user()->allows(Ability::ManageSettings))
+            ->visible(fn (AssistantService $assistant, DemoMode $demo): bool => $assistant->isConnected() && ! $demo->isEnabled())
+            ->action(function (TestAssistantAction $test): void {
+                try {
+                    $test->handle($this->user());
+                } catch (InvariantViolationException $exception) {
+                    Notification::make()->danger()->title('The test did not succeed')->body(e($exception->getMessage()))->send();
+
+                    return;
+                }
+
+                Notification::make()->success()->title('The assistant is ready')->body('The AI provider answered.')->send();
+            });
+    }
+
+    /**
+     * What the Assistant tab shows, read only while it is open.
+     *
      * @return array<string, mixed>
      */
+    private function assistantData(): array
+    {
+        $assistant = app(AssistantService::class);
+        $user = $this->user();
+
+        try {
+            $driver = app(AssistantDrivers::class)->current();
+        } catch (InvalidArgumentException $exception) {
+            $misconfigured = $exception->getMessage();
+        }
+
+        return [
+            'isOn' => $assistant->isOn(),
+            'isConnected' => $assistant->isConnected(),
+            'isAvailable' => $assistant->isAvailableTo($user),
+            'driver' => $driver ?? null,
+            'misconfigured' => $misconfigured ?? null,
+            'month' => $user->allows(Ability::ManageSettings) ? app(AssistantUsageService::class)->thisMonth() : null,
+            'money' => app(MoneyService::class),
+            'atOnce' => ContinueAssistantAction::AT_ONCE,
+            'keptHours' => AssistantConversation::KEPT_HOURS,
+        ];
+    }
+
     protected function getViewData(): array
     {
         $user = $this->user();
@@ -286,6 +379,7 @@ final class AiConnections extends Page
             'enabled' => $settings->mcp_enabled,
             'readOnly' => $settings->mcp_read_only,
             'isDemo' => app(DemoMode::class)->isEnabled(),
+            'assistant' => $this->tab === 'assistant' ? $this->assistantData() : null,
         ];
     }
 

@@ -44,6 +44,20 @@ return [
         'fee_fixed_cents' => env('STRIPE_FEE_FIXED_CENTS', 30),
     ],
 
+    /*
+     * The AI providers the assistant can ask. A key stays in the
+     * environment and is never stored in the database. OPENAI_BASE_URL
+     * names any other server that speaks the same API.
+     */
+    'anthropic' => [
+        'key' => env('ANTHROPIC_API_KEY'),
+    ],
+
+    'openai' => [
+        'key' => env('OPENAI_API_KEY'),
+        'base_url' => env('OPENAI_BASE_URL'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

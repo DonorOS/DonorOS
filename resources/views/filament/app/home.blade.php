@@ -8,7 +8,7 @@
 
 <x-filament-panels::page>
     @if ($gettingStarted !== null)
-        <section class="dos-card flex flex-col gap-4 p-5" aria-labelledby="getting-started-heading" data-getting-started>
+        <section class="dos-card @container flex flex-col gap-4 p-5" aria-labelledby="getting-started-heading" data-getting-started>
             <div class="flex items-start justify-between gap-4">
                 <div>
                     <h2 id="getting-started-heading" class="font-display text-ink text-lg font-semibold tracking-tight">Getting started</h2>
@@ -17,7 +17,7 @@
                 {{ $this->dismissGettingStartedAction }}
             </div>
 
-            <ul class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <ul class="grid gap-3 @lg:grid-cols-2 @min-[50rem]:grid-cols-4">
                 @foreach ($gettingStarted as $step)
                     <li>
                         <a href="{{ $step['url'] }}" class="ring-hairline hover:bg-rail flex h-full items-start gap-3 rounded-lg p-3 ring-1 transition-colors ring-inset">
@@ -40,8 +40,9 @@
         </section>
     @endif
 
-    {{-- KPI strip --}}
-    <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Key figures">
+    {{-- KPI strip: as many to a row as there is room for beside the assistant. --}}
+    <section class="@container" aria-label="Key figures">
+        <div class="grid gap-4 @lg:grid-cols-2 @min-[52rem]:grid-cols-4">
         <article class="dos-card flex flex-col gap-3 p-5">
             <h2 class="dos-eyebrow">{{ $kpis->yearLabel }} revenue</h2>
             <p class="dos-figure text-3xl">{{ $money->formatCompact($kpis->raisedCents, $kpis->currency) }}</p>
@@ -99,6 +100,7 @@
                 } }}
             </p>
         </x-optional-link>
+        </div>
     </section>
 
     <div class="grid items-start gap-6 xl:grid-cols-5">

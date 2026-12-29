@@ -102,3 +102,19 @@ it('runs as many queries for fifty records as for five', function (Closure $url)
     'Open Pledges' => [fn (): string => OpenPledges::getUrl()],
     'a donor\'s profile' => [fn (Constituent $profile): string => ConstituentResource::getUrl('view', ['record' => $profile])],
 ]);
+
+it('adds the same few queries to a page for the assistant, however much is on file', function () {
+    $this->travelTo('2026-12-12 10:00:00');
+    $this->actingAs(User::factory()->create());
+    organizationReadyForReceipts();
+    $profile = Constituent::factory()->create();
+    addRecordsToList($profile, 5);
+    $url = ConstituentResource::getUrl('view', ['record' => $profile]);
+    $without = queriesToOpen($url);
+
+    scriptAssistant();
+    $with = queriesToOpen($url);
+
+    expect($with)->toBeGreaterThanOrEqual($without)
+        ->and($with - $without)->toBeLessThanOrEqual(3);
+});
