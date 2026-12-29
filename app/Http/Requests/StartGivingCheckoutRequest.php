@@ -22,6 +22,14 @@ final class StartGivingCheckoutRequest extends FormRequest
     public const string OTHER_AMOUNT = 'other';
 
     /**
+     * A field the page hides, which a donor therefore leaves empty. A
+     * program that fills in every field of a form it finds gives itself
+     * away here, and no checkout is started for it. It stops the careless,
+     * not the determined: the gateway's own protections meet those.
+     */
+    public const string LEFT_EMPTY = 'fax_number';
+
+    /**
      * No name or address holds an angle bracket. What a donor types here is
      * later read by staff, in a receipt, and by an AI app a member of staff
      * has connected, so markup is turned away at the door as well as
@@ -52,6 +60,7 @@ final class StartGivingCheckoutRequest extends FormRequest
         $money = app(MoneyService::class);
 
         return [
+            self::LEFT_EMPTY => ['prohibited'],
             'frequency' => ['required', Rule::in(['once', 'monthly'])],
             'amount' => ['required', 'string', 'regex:/^(other|[1-9][0-9]{0,8})$/'],
             'custom_amount' => [
@@ -84,6 +93,7 @@ final class StartGivingCheckoutRequest extends FormRequest
     public function messages(): array
     {
         return [
+            self::LEFT_EMPTY.'.prohibited' => 'That could not be sent. Please try once more.',
             'amount.required' => 'Choose an amount.',
             'amount.regex' => 'Choose an amount.',
             'custom_amount.required_if' => 'Enter an amount.',

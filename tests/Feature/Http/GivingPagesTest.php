@@ -364,6 +364,24 @@ it('takes no markup in a name or an address', function (string $field) {
     expect($stripe->sent())->toBe([]);
 })->with(['first_name', 'last_name', 'tribute_name', 'address_line1', 'address_line2', 'address_city', 'address_region', 'address_postal_code']);
 
+it('starts no checkout for a program that fills in the field a donor never sees', function () {
+    $stripe = stripeOpensCheckout();
+    $page = GivingPage::factory()->create();
+
+    $this->get("/give/{$page->slug}")
+        ->assertOk()
+        ->assertSee('<input id="fax_number" name="fax_number" type="text" value="" autocomplete="off" tabindex="-1">', false);
+
+    $this->from("/give/{$page->slug}")
+        ->followingRedirects()
+        ->post("/give/{$page->slug}", givingForm(['fax_number' => '555-0100']))
+        ->assertOk()
+        ->assertSee('That could not be sent. Please try once more.')
+        ->assertDontSee('555-0100');
+
+    expect($stripe->sent())->toBe([]);
+});
+
 it('opens again after a form that was not made by the page', function (array $sent) {
     $page = GivingPage::factory()->create();
 

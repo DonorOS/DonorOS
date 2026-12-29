@@ -6,6 +6,7 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 
 ### Security
 
+- A giving page starts no checkout for a program that fills in every field of a form it finds. A donor sees no difference, and no puzzle is asked of them.
 - First-run setup asks for a code that is read on the server with `php artisan donoros:setup-code`. Until now, whoever opened a new installation's address first could create its admin. An installation that is already set up is not affected.
 
 ### Added

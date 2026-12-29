@@ -52,7 +52,17 @@
             >
                 @csrf
 
+                {{-- Left empty by a person, who never sees it, and filled in by a program that fills in every field. --}}
+                <div hidden aria-hidden="true">
+                    <label for="{{ \App\Http\Requests\StartGivingCheckoutRequest::LEFT_EMPTY }}">Leave this field empty</label>
+                    <input id="{{ \App\Http\Requests\StartGivingCheckoutRequest::LEFT_EMPTY }}" name="{{ \App\Http\Requests\StartGivingCheckoutRequest::LEFT_EMPTY }}" type="text" value="" autocomplete="off" tabindex="-1">
+                </div>
+
                 @error('gift')
+                    <p class="dos-notice-danger" role="alert">{{ $message }}</p>
+                @enderror
+
+                @error(\App\Http\Requests\StartGivingCheckoutRequest::LEFT_EMPTY)
                     <p class="dos-notice-danger" role="alert">{{ $message }}</p>
                 @enderror
 

@@ -82,7 +82,7 @@ What DonorOS does not protect against today, so that an organization can decide 
 - **Donor details are not encrypted in the database.** Stored secrets are: signing keys and webhook secrets are encrypted with `APP_KEY`, and passwords are hashed. Names, addresses, notes, and gifts rely on encryption of the disk and of each backup, which are the operator's.
 - **An import keeps what it read.** The rows of an uploaded file stay in the database as the history of the import, every column included. Remove from a file anything DonorOS should not hold, such as a column of card or bank numbers, before it is uploaded.
 - **Email written to the log.** Until a mail provider is set, each message is written to the worker's log in full, a password reset link and a receipt included. Set up email before the team is invited.
-- **Card testing.** A giving page is limited by address and takes no card itself. Automated attempts to try stolen cards are met by the gateway's own protections, which the organization turns on in its gateway account.
+- **Card testing.** A giving page is limited by address, starts no checkout for a program that fills in a field no donor sees, and takes no card itself. It asks no puzzle of a donor, which would send their visit to another company and turn some away. Automated attempts to try stolen cards are met by the gateway's own protections, which the organization turns on in its gateway account.
 
 ### Operator responsibilities
 
