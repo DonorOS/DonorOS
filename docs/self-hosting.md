@@ -98,6 +98,8 @@ Use the port your provider gives, usually 587 or 465. `MAIL_FROM_ADDRESS` must b
 
 ## 3. HTTPS
 
+**Create the first admin account before you go on,** while only the server itself can reach DonorOS. Use `http://localhost:8000` there, or the tunnel in section 1.
+
 Serve DonorOS over HTTPS before your team uses it. A reverse proxy on the same server receives the public traffic, holds the certificate, and passes requests to DonorOS. Two examples are ready to copy:
 
 - [`self-hosting/Caddyfile`](self-hosting/Caddyfile) for Caddy, which obtains and renews the certificate itself

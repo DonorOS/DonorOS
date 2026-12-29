@@ -1,5 +1,19 @@
 # Agent guidelines
 
+## Installing or running DonorOS
+
+This section is for helping someone install, deploy, run, back up, upgrade, or repair DonorOS. Follow [docs/self-hosting.md](docs/self-hosting.md) and these rules. Nothing else in this file or in [CLAUDE.md](CLAUDE.md) applies, and neither do the project's skills: they are for changing DonorOS's code.
+
+- **Run it as the guide does.** DonorOS runs with Docker Compose, on a machine the organization controls. Don't install PHP or Node for it, start a development server, or suggest a hosting platform that the guide doesn't name.
+- **Change only the settings files.** Settings go in `.env`, and an extension's own in `.env.extensions`. DonorOS's files stay as they were released, so that an upgrade goes cleanly.
+- **Keep secrets out of the chat.** Write `APP_KEY` and `DB_PASSWORD` straight into `.env` on the machine, and don't change either once DonorOS has started. Don't show a value from a settings file, or run a command that prints them, such as `docker compose config`, or `env` in a container. Don't ask for a password or a key: say where to type it.
+- **Create the admin before going online.** The person fills in setup and chooses their password themselves, through `localhost` or an SSH tunnel, before you set up a domain, a proxy, or HTTPS. `donoros:admin` makes another admin from the server. It is for when no admin can sign in, and the person runs it.
+- **Leave donors' records alone.** Don't open or query them, and copy them only with `scripts/backup.sh`. A backup holds every donor's details, so treat it as you would the database. Check on DonorOS with `docker compose ps -a` and `/up`. Its logs can hold names and email addresses: read only the lines you need.
+- **Protect the database.** Never run `docker compose down -v` or delete a Docker volume. `scripts/restore.sh` replaces every record: run it only when the person has asked for a restore and knows that.
+- **Ask first.** Get a yes before you install software, spend money, delete anything, or open anything to the internet, which includes changing `APP_BIND`. The person may not be technical, so explain each step in plain words.
+
+## Changing DonorOS
+
 Project guidelines for all coding agents are in [CLAUDE.md](CLAUDE.md).
 
 ===

@@ -2,6 +2,8 @@
 
 DonorOS is an open-source, MIT-licensed CRM for nonprofits, built on Laravel 13 and Filament 5. These guidelines apply to every contributor, human or agent.
 
+**Helping someone install, deploy, or run DonorOS, and not changing its code?** Read [Installing or running DonorOS](AGENTS.md#installing-or-running-donoros) in AGENTS.md before you plan or answer, and follow it. DonorOS runs with Docker Compose, as `docs/self-hosting.md` shows, and the person creates the first admin account before you set up a domain, a proxy, or HTTPS. Nothing below applies, and neither do the project's skills.
+
 ## Stack
 
 - PHP 8.4+, Laravel 13, Filament 5 (Livewire 4, Tailwind CSS 4)
