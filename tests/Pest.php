@@ -196,6 +196,16 @@ function organizationReadyForReceipts(mixed ...$attributes): OrganizationSetting
 }
 
 /**
+ * Give the installation a mail provider, as MAIL_MAILER=smtp does. The suite
+ * runs without one, as a new installation does. Fake mail before a message
+ * is sent.
+ */
+function emailIsSetUp(): void
+{
+    config(['mail.default' => 'smtp']);
+}
+
+/**
  * Expect the database to refuse a statement, optionally with a message that
  * names the constraint or quotes the trigger. The statement runs in a
  * savepoint, so the refusal does not end the transaction the test runs in.

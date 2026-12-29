@@ -2,6 +2,17 @@
 
 All notable changes to DonorOS are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and DonorOS follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Upgrading
+
+- Until this release, DonorOS recorded a receipt as emailed even where no mail provider was set up, and nobody received it. If anyone chose email for a receipt, or started a run of receipts or statements, before you set `MAIL_MAILER`, check them: one that says "Emailed to" on a day before email was set up was not sent. Open the gift or the donor, and choose **Resend email** once email is set up, or **Download PDF** to print it. The Receipts page shows how many each run counted as emailed, and when.
+
+### Fixed
+
+- A receipt or year-end statement is no longer marked as emailed by an installation that sends no email. Until a mail provider is set up, DonorOS offers the receipt to print and says why. A run puts its receipts in the PDF to print, and holds back a donor who has no mailing address, whom a later run can email once email is set up.
+- Until email is set up, Data Health lists a donor who gave this year and has an email address but no mailing address among those who cannot be sent a receipt.
+
 ## [1.7.0] - 2026-12-28
 
 ### Upgrading

@@ -64,6 +64,7 @@ it('seeds 167 constituents: people on their own, families, and organizations', f
 });
 
 it('seeds one example of everything Data Health finds, and donors for every cue', function () {
+    emailIsSetUp();
     seedDemoNonprofit();
 
     $health = app(DataHealthService::class);

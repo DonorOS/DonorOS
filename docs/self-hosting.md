@@ -90,7 +90,7 @@ The stack sets the rest itself: the database connection, and the database as the
 
 ### Email
 
-DonorOS emails receipts, year-end statements, invitations to your team, and password reset links. Until a mailer is set, each message is written to the log instead of being sent. Set these to send:
+DonorOS emails receipts, year-end statements, invitations to your team, and password reset links. Until a mailer is set, no receipt or statement is emailed: each goes to print instead, and a donor with no mailing address is held back. An invitation or a password reset link is written to the log instead of being sent. Set these to send:
 
 ```ini
 MAIL_MAILER=smtp
@@ -397,7 +397,7 @@ It asks for a name, an email address, and a password, and changes no other accou
 | Can the application reach the database? | `curl -i http://localhost:8000/up` |
 | Can an AI app reach DonorOS? | `curl -i https://donors.example.org/.well-known/oauth-protected-resource`, with your own address |
 
-While `MAIL_MAILER` is `log`, messages are written to these logs and not sent. An invitation, a receipt, or a password reset link appears in the log of `worker`.
+While `MAIL_MAILER` is `log`, messages are written to these logs and not sent. An invitation or a password reset link appears in the log of `worker`. Receipts are not emailed at all, and go to print.
 
 A page that shows `http://` links or signs you out at once behind a proxy means the forwarded headers are not believed: check `APP_URL` and `TRUSTED_PROXIES` in section 3.
 

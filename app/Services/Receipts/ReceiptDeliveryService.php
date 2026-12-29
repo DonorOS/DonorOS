@@ -9,6 +9,8 @@ use App\Enums\ReceiptChannel;
 use App\Models\Constituent;
 use App\Models\Household;
 use App\Models\Receipt;
+use App\Services\Demo\DemoMode;
+use App\Services\Mail\OutgoingMail;
 use App\Services\Receipts\Data\DeliveryPlan;
 
 /**
@@ -20,11 +22,29 @@ use App\Services\Receipts\Data\DeliveryPlan;
  * marked Do Not Mail or have no mailing address. When neither is possible
  * the receipt is held, and the reason is given.
  *
+ * Until the installation sends email, no receipt is emailed: each is
+ * printed or held by the same rules.
+ *
  * A household is reached through its primary member, at the household's
  * address.
  */
 final class ReceiptDeliveryService
 {
+    public function __construct(
+        private readonly OutgoingMail $mail,
+        private readonly DemoMode $demo,
+    ) {}
+
+    /**
+     * Whether receipts are emailed at all. Without a mail provider one
+     * would be recorded as emailed and reach nobody. A public demo offers
+     * it, holds each message back, and says so.
+     */
+    public function offersEmail(): bool
+    {
+        return $this->mail->isSetUp() || $this->demo->isEnabled();
+    }
+
     public function planFor(Constituent|Household $recipient): DeliveryPlan
     {
         $recipient->loadMissing($recipient instanceof Household
@@ -39,11 +59,15 @@ final class ReceiptDeliveryService
 
         $email = $contact->primaryEmail?->email;
 
-        if ($email !== null && ! $contact->do_not_email) {
+        if ($email !== null && ! $contact->do_not_email && $this->offersEmail()) {
             return new DeliveryPlan(ReceiptChannel::Email, $email, 'Has an email address and may be emailed.');
         }
 
-        $whyNotEmail = $email === null ? 'No email address' : 'Do Not Email';
+        $whyNotEmail = match (true) {
+            $email === null => 'No email address',
+            $contact->do_not_email => 'Do Not Email',
+            default => 'DonorOS is not set up to send email',
+        };
 
         if ($contact->do_not_mail) {
             return new DeliveryPlan(ReceiptChannel::NotPermitted, null, "{$whyNotEmail}, and Do Not Mail.");

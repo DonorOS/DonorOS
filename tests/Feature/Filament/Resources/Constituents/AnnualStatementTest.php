@@ -29,6 +29,7 @@ function statementsFor(Constituent $constituent, ProfileScope $scope = ProfileSc
 beforeEach(function () {
     $this->travelTo('2026-12-12 10:00:00');
     organizationReadyForReceipts();
+    emailIsSetUp();
     Mail::fake();
 });
 

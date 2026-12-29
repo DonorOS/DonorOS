@@ -53,10 +53,10 @@ final class CannotBeReceiptedCheck implements DataHealthCheck
         return Constituent::query()
             ->active()
             ->whereGave(Period::year((int) today()->year), $this->organization->currency())
-            // Not by email: no primary address, or asked not to be emailed.
-            ->where(fn (Builder $query) => $query
+            // Not by email: no primary address, or asked not to be emailed. Nobody is, until the installation sends email.
+            ->when($this->delivery->offersEmail(), fn (Builder $query) => $query->where(fn (Builder $query) => $query
                 ->where('constituents.do_not_email', true)
-                ->orWhereDoesntHave('primaryEmail'))
+                ->orWhereDoesntHave('primaryEmail')))
             // Not by mail: asked not to be mailed, or no primary address of their own or their household's.
             ->where(fn (Builder $query) => $query
                 ->where('constituents.do_not_mail', true)

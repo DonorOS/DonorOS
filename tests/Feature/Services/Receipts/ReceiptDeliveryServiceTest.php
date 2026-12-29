@@ -31,6 +31,8 @@ function reachable(?string $email, bool $hasAddress, array $attributes = []): Co
     return $person;
 }
 
+beforeEach(fn () => emailIsSetUp());
+
 it('sends a receipt the way the donor allows', function (?string $email, bool $hasAddress, array $consent, ReceiptChannel $channel, ?string $sentTo, string $reason) {
     $plan = app(ReceiptDeliveryService::class)->planFor(reachable($email, $hasAddress, $consent));
 
@@ -47,6 +49,22 @@ it('sends a receipt the way the donor allows', function (?string $email, bool $h
     'Do Not Email and no mailing address' => ['ada@example.org', false, ['do_not_email' => true], ReceiptChannel::MissingAddress, null, 'Do Not Email, and no mailing address.'],
     'Do Not Email and Do Not Mail' => ['ada@example.org', true, ['do_not_email' => true, 'do_not_mail' => true], ReceiptChannel::NotPermitted, null, 'Do Not Email, and Do Not Mail.'],
     'no email address and Do Not Mail' => [null, true, ['do_not_mail' => true], ReceiptChannel::NotPermitted, null, 'No email address, and Do Not Mail.'],
+]);
+
+it('emails nobody until the installation sends email', function (?string $email, bool $hasAddress, array $consent, ReceiptChannel $channel, string $reason) {
+    config(['mail.default' => 'log']);
+
+    $plan = app(ReceiptDeliveryService::class)->planFor(reachable($email, $hasAddress, $consent));
+
+    expect($plan->channel)->toBe($channel)
+        ->and($plan->email)->toBeNull()
+        ->and($plan->reason)->toBe($reason);
+})->with([
+    'with a mailing address' => ['ada@example.org', true, [], ReceiptChannel::Print, 'DonorOS is not set up to send email.'],
+    'with no mailing address' => ['ada@example.org', false, [], ReceiptChannel::MissingAddress, 'DonorOS is not set up to send email, and no mailing address.'],
+    'marked Do Not Mail' => ['ada@example.org', true, ['do_not_mail' => true], ReceiptChannel::NotPermitted, 'DonorOS is not set up to send email, and Do Not Mail.'],
+    'marked Do Not Email, which stays the reason' => ['ada@example.org', true, ['do_not_email' => true], ReceiptChannel::Print, 'Do Not Email.'],
+    'with no email address, which stays the reason' => [null, true, [], ReceiptChannel::Print, 'No email address.'],
 ]);
 
 it('does not email an address that is not the primary one', function () {

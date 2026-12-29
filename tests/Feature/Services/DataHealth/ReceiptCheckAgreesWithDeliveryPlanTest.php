@@ -18,6 +18,7 @@ use App\Services\Receipts\ReceiptDeliveryService;
 
 beforeEach(function () {
     $this->travelTo('2026-12-12 10:00:00');
+    emailIsSetUp();
 });
 
 /**
@@ -70,14 +71,18 @@ it('agrees with the delivery rule for every way a donor can be reached or not', 
         $donors[] = $donor;
     }
 
-    $listed = app(CannotBeReceiptedCheck::class)->query()->pluck('constituents.id')->flip();
+    // The installation sends email, or does not yet.
+    foreach (['smtp', 'log'] as $mailer) {
+        config(['mail.default' => $mailer]);
+        $listed = app(CannotBeReceiptedCheck::class)->query()->pluck('constituents.id')->flip();
 
-    foreach ($donors as $donor) {
-        expect($listed->has($donor->id))->toBe(receiptIsHeldBack($donor), "Donor {$donor->id} is answered differently by the check and by the delivery rule.");
+        foreach ($donors as $donor) {
+            expect($listed->has($donor->id))->toBe(receiptIsHeldBack($donor), "Donor {$donor->id} is answered differently by the check and by the delivery rule, with the mailer {$mailer}.");
+        }
+
+        expect($listed)->not->toBeEmpty()
+            ->and($listed->count())->toBeLessThan(count($donors));
     }
-
-    expect($listed)->not->toBeEmpty()
-        ->and($listed->count())->toBeLessThan(count($donors));
 });
 
 it('agrees with the delivery rule for an organization, which has no household', function () {

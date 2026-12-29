@@ -52,6 +52,7 @@ function hubDonor(string $firstName, ?string $email = null, bool $hasAddress = f
 beforeEach(function () {
     $this->travelTo('2026-12-12 10:00:00');
     organizationReadyForReceipts();
+    emailIsSetUp();
     Mail::fake();
 });
 
@@ -187,6 +188,7 @@ it('breaks a run down before it starts', function () {
 
     $this->view('filament.app.receipts.preflight', [
         'preflight' => app(ReceiptPreflightService::class)->forUnacknowledged(),
+        'offersEmail' => true,
         'ready' => true,
     ])->assertSeeInOrder([
         'Ready to email', '1',
@@ -196,11 +198,28 @@ it('breaks a run down before it starts', function () {
         'Who will be held back',
         'Dayo Okonkwo', 'No email address, and no mailing address.',
         'Efe Okonkwo', 'No email address, and Do Not Mail.',
-    ])->assertDontSee('data-receipt-readiness', false);
+    ])->assertDontSee('data-receipt-readiness', false)
+        ->assertDontSee('data-receipt-email-not-set-up', false);
+});
+
+it('says before a run starts that nothing can be emailed yet, and prints instead', function () {
+    config(['mail.default' => 'log']);
+    recordGift(hubDonor('Amara', 'amara@example.org', hasAddress: true), 10_000);
+
+    openReceipts()
+        ->mountAction('issueUnacknowledged')
+        ->assertMountedActionModalSeeHtml('data-receipt-email-not-set-up')
+        ->assertMountedActionModalSee(['DonorOS is not set up to send email', 'Need printed mail'])
+        ->callMountedAction()
+        ->assertNotified('Receipts are being issued');
+
+    expect(ReceiptRun::query()->sole()->only(['issued_count', 'emailed_count', 'print_count']))
+        ->toBe(['issued_count' => 1, 'emailed_count' => 0, 'print_count' => 1]);
+    Mail::assertNothingQueued();
 });
 
 it('says when nothing is waiting, and asks for a choice before there is one', function (Closure $preflight, string $message) {
-    $this->view('filament.app.receipts.preflight', ['preflight' => $preflight(), 'ready' => true])->assertSee($message);
+    $this->view('filament.app.receipts.preflight', ['preflight' => $preflight(), 'offersEmail' => true, 'ready' => true])->assertSee($message);
 })->with([
     'nothing waiting' => [fn () => app(ReceiptPreflightService::class)->forUnacknowledged(), 'Nothing is waiting for a receipt here.'],
     'no choice yet' => [fn () => null, 'Choose what to receipt to see how each one will go out.'],

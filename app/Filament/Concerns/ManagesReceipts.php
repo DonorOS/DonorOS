@@ -59,6 +59,7 @@ trait ManagesReceipts
     {
         return Action::make('resendReceipt')
             ->authorize(Ability::ManageGifts)
+            ->visible(fn (ReceiptDeliveryService $delivery): bool => $delivery->offersEmail())
             ->label('Resend email')
             ->link()
             ->size('sm')
@@ -148,7 +149,8 @@ trait ManagesReceipts
 
     /**
      * The choice of how a receipt goes out. Email is offered only to
-     * someone who has an address and may be emailed.
+     * someone who has an address and may be emailed, and only once the
+     * installation sends email.
      */
     protected function deliveryField(Constituent|Household $recipient): Radio
     {

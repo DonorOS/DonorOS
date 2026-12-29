@@ -49,6 +49,7 @@ function channelsOf(ReceiptPreflight $preflight): array
 }
 
 it('sorts the unacknowledged gifts by how each receipt can go out', function () {
+    emailIsSetUp();
     recordGift(donorNamed('Ana', 'ana@example.org'), 10_000, giftDate: '2026-03-01');
     recordGift(donorNamed('Ben', 'ben@example.org', hasAddress: true, consent: ['do_not_email' => true]), 10_000, giftDate: '2026-03-02');
     recordGift(donorNamed('Cal', hasAddress: true), 10_000, giftDate: '2026-03-03');

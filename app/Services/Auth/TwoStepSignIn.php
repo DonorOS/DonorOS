@@ -6,6 +6,7 @@ namespace App\Services\Auth;
 
 use App\Models\User;
 use App\Services\Demo\DemoMode;
+use App\Services\Mail\OutgoingMail;
 use App\Services\Organization\OrganizationSettingsService;
 
 /**
@@ -18,15 +19,10 @@ use App\Services\Organization\OrganizationSettingsService;
  */
 final class TwoStepSignIn
 {
-    /**
-     * Mailers that deliver nothing to a person. A code sent through one
-     * would only be written to a log.
-     */
-    private const array MAILERS_THAT_SEND_NOTHING = ['log', 'array'];
-
     public function __construct(
         private readonly DemoMode $demo,
         private readonly OrganizationSettingsService $settings,
+        private readonly OutgoingMail $mail,
     ) {}
 
     public function isOffered(): bool
@@ -40,8 +36,7 @@ final class TwoStepSignIn
      */
     public function canEmailCodes(): bool
     {
-        return $this->isOffered()
-            && ! in_array(config('mail.default'), self::MAILERS_THAT_SEND_NOTHING, true);
+        return $this->isOffered() && $this->mail->isSetUp();
     }
 
     public function isOnFor(User $user): bool

@@ -45,6 +45,7 @@ function listedBy(string $check): array
 }
 
 it('lists the donors of this year whom a receipt could reach by neither email nor mail', function () {
+    emailIsSetUp();
     $unreachable = Constituent::factory()->create();
     $refusesBoth = Constituent::factory()->create(['do_not_email' => true, 'do_not_mail' => true]);
     $emailed = Constituent::factory()->create();
@@ -71,6 +72,20 @@ it('lists the donors of this year whom a receipt could reach by neither email no
         ->and($check->detail($listed[0]))->toBe('No email address, and no mailing address.')
         ->and($check->detail($listed[1]))->toBe('Do Not Email, and Do Not Mail.')
         ->and($neverGave->exists)->toBeTrue();
+});
+
+it('lists a donor with an email address and no mailing address until the installation sends email', function () {
+    $donor = Constituent::factory()->create();
+    EmailAddress::factory()->primary()->create(['constituent_id' => $donor->id]);
+    recordGift($donor, 5_000, giftDate: '2026-04-01');
+    $check = app(CannotBeReceiptedCheck::class);
+
+    expect(listedBy(CannotBeReceiptedCheck::class))->toBe(['ids' => [$donor->id], 'count' => 1])
+        ->and($check->detail($donor->fresh()))->toBe('DonorOS is not set up to send email, and no mailing address.');
+
+    emailIsSetUp();
+
+    expect(listedBy(CannotBeReceiptedCheck::class))->toBe(['ids' => [], 'count' => 0]);
 });
 
 it('lists the living constituents with no email address, phone number, or address', function () {

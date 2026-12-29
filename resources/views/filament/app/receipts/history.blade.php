@@ -38,7 +38,9 @@
                 <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
                     <a href="{{ route('filament.app.receipts.pdf', ['receipt' => $receipt]) }}" class="dos-link text-sm">Download PDF</a>
                     @if (! $receipt->isVoided())
-                        {{ ($this->resendReceiptAction)(['receipt' => $receipt->id]) }}
+                        @if ($this->resendReceiptAction->isVisible())
+                            {{ ($this->resendReceiptAction)(['receipt' => $receipt->id]) }}
+                        @endif
                         {{ ($this->voidReceiptAction)(['receipt' => $receipt->id]) }}
                     @endif
                 </div>

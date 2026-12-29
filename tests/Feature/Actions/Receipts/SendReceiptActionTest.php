@@ -34,6 +34,7 @@ function receiptToEmail(string $email = 'ada@example.org', array $consent = []):
 beforeEach(function () {
     $this->travelTo('2026-12-12 10:00:00');
     organizationReadyForReceipts();
+    emailIsSetUp();
     Mail::fake();
 });
 
@@ -79,6 +80,17 @@ it('emails a household\'s statement to its primary member', function () {
         && $mail->envelope()->subject === 'Your 2026 giving statement from Riverbend Community Fund');
     Mail::assertQueuedCount(1);
 });
+
+it('emails nothing, and records nothing as emailed, until the installation sends email', function (string $mailer) {
+    config(['mail.default' => $mailer]);
+    $receipt = receiptToEmail();
+
+    expect(fn () => app(SendReceiptAction::class)->handle($receipt))
+        ->toThrow(InvariantViolationException::class, 'This receipt cannot be emailed: DonorOS is not set up to send email, and no mailing address.');
+
+    Mail::assertNothingQueued();
+    $this->assertDatabaseHas('receipts', ['id' => $receipt->id, 'emailed_to' => null, 'emailed_at' => null]);
+})->with(['log', 'array']);
 
 it('refuses to email a receipt that may not or cannot be emailed', function (Closure $receipt, string $message) {
     $receipt = $receipt();

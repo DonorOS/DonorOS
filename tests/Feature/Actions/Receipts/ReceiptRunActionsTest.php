@@ -66,6 +66,7 @@ function workRun(ReceiptRunType $type, ?GiftBatch $batch = null, ?int $taxYear =
 beforeEach(function () {
     $this->travelTo('2026-12-12 10:00:00');
     organizationReadyForReceipts();
+    emailIsSetUp();
     Mail::fake();
 });
 
@@ -159,6 +160,26 @@ it('issues, emails, and holds back according to what each donor allows', functio
     Mail::assertQueued(ReceiptMail::class, fn (ReceiptMail $mail): bool => $mail->hasTo('aiko@example.org'));
     Mail::assertQueuedCount(1);
     expect(Gift::query()->unacknowledged()->pluck('gifts.id')->all())->toBe([$noAddress->id, $noConsent->id]);
+});
+
+it('prints what it would have emailed until the installation sends email, and emails what is left once it does', function () {
+    config(['mail.default' => 'log']);
+    recordGift(runDonor('Aiko', 'aiko@example.org', hasAddress: true), 10_000, giftDate: '2026-03-01');
+    recordGift(runDonor('Botan', 'botan@example.org'), 20_000, giftDate: '2026-03-02');
+
+    $run = workRun(ReceiptRunType::Unacknowledged);
+
+    expect($run->only(['issued_count', 'emailed_count', 'print_count', 'held_count']))->toBe(['issued_count' => 1, 'emailed_count' => 0, 'print_count' => 1, 'held_count' => 1])
+        ->and($run->exceptions)->toBe([['name' => 'Botan Nakamura', 'reason' => 'DonorOS is not set up to send email, and no mailing address.']])
+        ->and(Receipt::query()->sole()->only(['emailed_to', 'emailed_at']))->toBe(['emailed_to' => null, 'emailed_at' => null]);
+    Mail::assertNothingQueued();
+
+    emailIsSetUp();
+    $later = workRun(ReceiptRunType::Unacknowledged);
+
+    expect($later->only(['issued_count', 'emailed_count', 'print_count', 'held_count']))->toBe(['issued_count' => 1, 'emailed_count' => 1, 'print_count' => 0, 'held_count' => 0]);
+    Mail::assertQueued(ReceiptMail::class, fn (ReceiptMail $mail): bool => $mail->hasTo('botan@example.org'));
+    Mail::assertQueuedCount(1);
 });
 
 it('never emails a donor marked Do Not Email, whatever the run', function () {

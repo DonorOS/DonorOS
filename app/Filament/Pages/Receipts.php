@@ -16,6 +16,7 @@ use App\Models\ReceiptRun;
 use App\Models\User;
 use App\Services\Organization\OrganizationSettingsService;
 use App\Services\Receipts\Data\ReceiptPreflight;
+use App\Services\Receipts\ReceiptDeliveryService;
 use App\Services\Receipts\ReceiptPreflightService;
 use App\Services\Receipts\ReceiptRunService;
 use Filament\Actions\Action;
@@ -190,6 +191,7 @@ final class Receipts extends Page
     {
         return ViewComponent::make('filament.app.receipts.preflight')->viewData(fn (Get $get): array => [
             'preflight' => $preflight($get),
+            'offersEmail' => app(ReceiptDeliveryService::class)->offersEmail(),
             'ready' => app(OrganizationSettingsService::class)->current()->isReadyForReceipts(),
         ]);
     }

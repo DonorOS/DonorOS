@@ -56,6 +56,7 @@ function printedReceipt(Gift $gift): Receipt
 beforeEach(function () {
     $this->travelTo('2026-12-12 10:00:00');
     organizationReadyForReceipts();
+    emailIsSetUp();
     Mail::fake();
 });
 
@@ -123,6 +124,22 @@ it('offers only print for a donor who may not or cannot be emailed', function (C
     'no email address' => [fn () => giftFromAda(email: null)],
 ]);
 
+it('offers only print, and says why, until the installation sends email', function () {
+    config(['mail.default' => 'log']);
+    $gift = giftFromAda();
+
+    giftReceipts($gift)
+        ->mountAction('issueReceipt')
+        ->assertSchemaStateSet(['delivery' => 'print'])
+        ->assertMountedActionModalSee('Email is not offered: DonorOS is not set up to send email')
+        ->callMountedAction()
+        ->assertHasNoFormErrors()
+        ->assertNotified('Receipt 000001 issued');
+
+    $this->assertDatabaseHas('receipts', ['receipt_number' => 1, 'delivery_method' => DeliveryMethod::PdfPrint->value, 'emailed_to' => null, 'emailed_at' => null]);
+    Mail::assertNothingQueued();
+});
+
 it('issues nothing until the organization has a legal name and an EIN', function () {
     OrganizationSetting::query()->update(['legal_name' => null]);
     app(OrganizationSettingsService::class)->forget();
@@ -184,6 +201,17 @@ it('emails a receipt again from its history', function () {
 
     $this->assertDatabaseHas('receipts', ['id' => $receipt->id, 'emailed_to' => 'ada@example.org', 'emailed_at' => now()]);
     Mail::assertQueuedCount(1);
+});
+
+it('does not offer to email a receipt again until the installation sends email', function () {
+    config(['mail.default' => 'log']);
+    $gift = giftFromAda();
+    $receipt = printedReceipt($gift);
+
+    giftReceipts($gift)
+        ->assertSee('Download PDF')
+        ->assertDontSee('Resend email')
+        ->assertActionHidden('resendReceipt', arguments: ['receipt' => $receipt->id]);
 });
 
 it('says why a receipt cannot be emailed again', function () {

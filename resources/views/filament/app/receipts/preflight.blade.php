@@ -12,6 +12,15 @@
     @elseif ($preflight->recipients === [])
         <p class="dos-card text-ink-soft px-4 py-6 text-center">Nothing is waiting for a receipt here.</p>
     @else
+        @if (! $offersEmail)
+            <div class="dos-card px-4 py-3" data-receipt-email-not-set-up>
+                <p class="text-ink font-medium">DonorOS is not set up to send email</p>
+                <p class="text-ink-soft">
+                    Receipts that would be emailed go into the PDF to print. Whoever looks after your server can connect an email provider, as the self-hosting guide shows under Email.
+                </p>
+            </div>
+        @endif
+
         <dl class="dos-card divide-hairline divide-y tabular-nums">
             <div class="flex items-baseline justify-between gap-4 px-4 py-2.5">
                 <dt class="text-ink">Ready to email</dt>
@@ -20,14 +29,14 @@
             <div class="flex items-baseline justify-between gap-4 px-4 py-2.5">
                 <dt>
                     <span class="text-ink">Need printed mail</span>
-                    <span class="text-ink-muted block text-xs">Marked Do Not Email, or no email address. They go into one PDF to print.</span>
+                    <span class="text-ink-muted block text-xs">{{ $offersEmail ? 'Marked Do Not Email, or no email address. ' : '' }}They go into one PDF to print.</span>
                 </dt>
                 <dd class="dos-figure">{{ number_format($preflight->count(ReceiptChannel::Print)) }}</dd>
             </div>
             <div class="flex items-baseline justify-between gap-4 px-4 py-2.5">
                 <dt>
                     <span class="text-ink">Missing a mailing address</span>
-                    <span class="text-ink-muted block text-xs">Held back until an address or a permitted email is on file.</span>
+                    <span class="text-ink-muted block text-xs">{{ $offersEmail ? 'Held back until an address or a permitted email is on file.' : 'Held back until an address is on file, or DonorOS sends email.' }}</span>
                 </dt>
                 <dd @class(['dos-figure', 'text-warning-700 dark:text-warning-400' => $preflight->count(ReceiptChannel::MissingAddress) > 0])>{{ number_format($preflight->count(ReceiptChannel::MissingAddress)) }}</dd>
             </div>

@@ -20,6 +20,9 @@ use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
 use App\Filament\Pages\Imports;
 use App\Filament\Pages\TeamAndAccess;
+use App\Filament\Resources\Gifts\Pages\ViewGift;
+use App\Models\Constituent;
+use App\Models\EmailAddress;
 use App\Models\ImportMigration;
 use App\Models\ImportRun;
 use App\Models\User;
@@ -97,6 +100,21 @@ it('holds an invitation back, tells the admin so, and still invites the person',
 
     expect(deliveredMail())->toBe(0)
         ->and(User::query()->where('email', 'grace@example.org')->sole()->status())->toBe(UserStatus::Invited);
+});
+
+it('offers to email a receipt as an installation that sends email does, holds it back, and says so', function () {
+    $donor = Constituent::factory()->create();
+    EmailAddress::factory()->primary()->create(['constituent_id' => $donor->id]);
+
+    Livewire::actingAs(demoAccount())
+        ->test(ViewGift::class, ['record' => recordGift($donor, 12_500)->id])
+        ->mountAction('issueReceipt')
+        ->assertSchemaStateSet(['delivery' => 'email'])
+        ->callMountedAction()
+        ->assertHasNoFormErrors()
+        ->assertNotified('No email was sent');
+
+    expect(deliveredMail())->toBe(0);
 });
 
 it('holds back mail that is sent where nobody is watching, and leaves no notice', function () {
