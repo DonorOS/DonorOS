@@ -56,7 +56,7 @@ Split an export of more than 50,000 rows into several files. Keep the rows of on
 
 ### How values are read
 
-- **Amounts** are read to whole cents: `$1,250.00`, `1250`, and `1,250` are the same amount. A minus sign or accounting parentheses make an amount negative, on either side of a currency sign: `-$25.00`, `$-25.00`, and `($25.00)` are the same refund. An amount with one parenthesis and not the other is a problem with its row. A three-letter currency code beside an amount, as in `EUR 100.00`, or a sign that one currency writes, as in `£100.00`, is compared with your organization's currency, as a `currency` column is: a gift in another currency is set aside, because an import converts nothing.
+- **Amounts** are read to whole cents: `$1,250.00`, `1250`, and `1,250` are the same amount. A minus sign or accounting parentheses make an amount negative, on either side of a currency sign: `-$25.00`, `$-25.00`, and `($25.00)` are the same refund. An amount with one parenthesis and not the other is a problem with its row. A three-letter currency code beside an amount, as in `EUR 100.00`, or a sign that one currency writes, as in `£100.00`, is compared with your organization's currency, as a `currency` column is: a gift in another currency is set aside, because an import converts nothing. The same holds for a soft credit, the value of a benefit, a tax-deductible amount, and a campaign's goal.
 - **Dates** are read as `2024-03-15`, `3/15/2024`, or `3/15/24`. Whether the day or the month comes first is a choice of the import, suggested from the dates in the file. A date that fits only the other order is set aside and never swapped.
 - **Yes or no** is read from `yes`, `y`, `true`, `1`, or `x`, and from `no`, `n`, `false`, or `0`.
 

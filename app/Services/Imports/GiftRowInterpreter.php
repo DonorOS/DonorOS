@@ -236,6 +236,8 @@ final class GiftRowInterpreter
 
         if ($amount !== null && $cents === null) {
             $issues[] = "\"{$amount}\" is not an amount.";
+        } elseif ($amount !== null && ! $this->inOurCurrency($amount, $issues)) {
+            $cents = null;
         } elseif ($cents !== null && ($cents <= 0 || ($amountCents !== null && $cents > $amountCents))) {
             $issues[] = 'The soft credit must be more than zero and no more than the amount.';
             $cents = null;
@@ -324,7 +326,7 @@ final class GiftRowInterpreter
         }
 
         if ($amount !== null) {
-            $given = [...$given, ...$this->parser->currenciesBeside($amount)];
+            $given = [...$given, ...$this->parser->currenciesBeside($amount, $organizationCurrency)];
         }
 
         foreach (array_unique($given) as $currency) {
@@ -332,6 +334,25 @@ final class GiftRowInterpreter
                 $issues[] = "This gift is in {$currency}, and DonorOS records your gifts in {$organizationCurrency}. An import converts no amount, so the row is left out.";
             }
         }
+    }
+
+    /**
+     * Whether an amount beside the gift's own, such as a soft credit or the
+     * value of a benefit, is in the organization's currency. One that names
+     * another, by a code or a sign, is an issue: nothing is converted.
+     *
+     * @param  list<string>  $issues
+     */
+    private function inOurCurrency(string $amount, array &$issues): bool
+    {
+        $organizationCurrency = $this->settings->currency();
+        $other = $this->parser->otherCurrencyBeside($amount, $organizationCurrency);
+
+        if ($other !== null) {
+            $issues[] = "\"{$amount}\" is in {$other}, and DonorOS records your gifts in {$organizationCurrency}. An import converts no amount.";
+        }
+
+        return $other === null;
     }
 
     /**
@@ -350,6 +371,10 @@ final class GiftRowInterpreter
         if ($cents === null) {
             $issues[] = "\"{$value}\" is not an amount.";
 
+            return null;
+        }
+
+        if (! $this->inOurCurrency($value, $issues)) {
             return null;
         }
 

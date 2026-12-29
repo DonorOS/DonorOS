@@ -7,6 +7,7 @@ namespace App\Services\Imports;
 use App\Actions\Campaigns\ManageCampaignsAction;
 use App\Models\ImportRun;
 use App\Services\Imports\Data\ParsedRow;
+use App\Services\Organization\OrganizationSettingsService;
 
 /**
  * Reads one row of a campaign file: its name and code, the campaign it is
@@ -19,6 +20,7 @@ final class CampaignRowInterpreter
 
     public function __construct(
         private readonly ImportValueParser $parser,
+        private readonly OrganizationSettingsService $settings,
     ) {}
 
     /**
@@ -87,7 +89,9 @@ final class CampaignRowInterpreter
 
     /**
      * A campaign with no goal has none. A goal of nothing is read as none
-     * too: a system that has no goal for a campaign often writes zero.
+     * too: a system that has no goal for a campaign often writes zero. A
+     * campaign takes the organization's currency, so a goal that names
+     * another, by a code or a sign, is an issue: nothing is converted.
      *
      * @param  list<string>  $issues
      */
@@ -101,6 +105,15 @@ final class CampaignRowInterpreter
 
         if ($cents === null || $cents < 0) {
             $issues[] = "\"{$value}\" is not a goal. Write an amount, or leave it blank.";
+
+            return null;
+        }
+
+        $organizationCurrency = $this->settings->currency();
+        $other = $this->parser->otherCurrencyBeside($value, $organizationCurrency);
+
+        if ($other !== null) {
+            $issues[] = "\"{$value}\" is in {$other}, and DonorOS records your campaigns in {$organizationCurrency}. An import converts no amount.";
 
             return null;
         }

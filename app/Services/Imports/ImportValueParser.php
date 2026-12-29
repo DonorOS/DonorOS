@@ -61,13 +61,13 @@ final class ImportValueParser
     ];
 
     /**
-     * The signs written beside an amount, and the currency each stands for.
-     * A dollar sign and a yen sign are written by more than one currency,
-     * and so name none.
+     * The signs written beside an amount, and the currencies each may stand
+     * for. A dollar sign is written by so many that it names none, and is
+     * read whatever the organization's currency, as it always was.
      */
     private const array CURRENCY_SIGNS = [
-        '$' => null, '¥' => null, '£' => 'GBP', '€' => 'EUR', '₹' => 'INR', '₪' => 'ILS', '₩' => 'KRW', '₱' => 'PHP',
-        '₦' => 'NGN', '₺' => 'TRY', '₫' => 'VND', '฿' => 'THB', '₴' => 'UAH',
+        '$' => [], '¥' => ['JPY', 'CNY'], '£' => ['GBP'], '€' => ['EUR'], '₹' => ['INR'], '₪' => ['ILS'], '₩' => ['KRW'], '₱' => ['PHP'],
+        '₦' => ['NGN'], '₺' => ['TRY'], '₫' => ['VND'], '฿' => ['THB'], '₴' => ['UAH'],
     ];
 
     public function __construct(
@@ -102,12 +102,14 @@ final class ImportValueParser
 
     /**
      * The currencies an amount names beside its figure: a three-letter code
-     * before or after it, as in "EUR 100.00", and a sign that only one
-     * currency writes, as in "£100.00".
+     * before or after it, as in "EUR 100.00", and a currency sign, as in
+     * "£100.00". A sign that more than one currency writes stands for the
+     * organization's when that is one of them, and for all of them
+     * otherwise, as in "JPY or CNY".
      *
      * @return list<string>
      */
-    public function currenciesBeside(string $amount): array
+    public function currenciesBeside(string $amount, string $organizationCurrency): array
     {
         $named = [];
 
@@ -115,13 +117,23 @@ final class ImportValueParser
             $named[] = mb_strtoupper($code[1] !== '' ? $code[1] : $code[2]);
         }
 
-        foreach (self::CURRENCY_SIGNS as $sign => $currency) {
-            if ($currency !== null && str_contains($amount, (string) $sign)) {
-                $named[] = $currency;
+        foreach (self::CURRENCY_SIGNS as $sign => $currencies) {
+            if ($currencies !== [] && str_contains($amount, (string) $sign)) {
+                $named[] = in_array($organizationCurrency, $currencies, true) ? $organizationCurrency : implode(' or ', $currencies);
             }
         }
 
         return $named;
+    }
+
+    /**
+     * The currency an amount names that is not the organization's, or null
+     * when it names none, or only the organization's. An import converts
+     * nothing, so such an amount cannot be taken as it stands.
+     */
+    public function otherCurrencyBeside(string $amount, string $organizationCurrency): ?string
+    {
+        return array_find($this->currenciesBeside($amount, $organizationCurrency), fn (string $currency): bool => $currency !== $organizationCurrency);
     }
 
     /**

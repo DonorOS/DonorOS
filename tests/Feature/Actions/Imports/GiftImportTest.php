@@ -213,12 +213,28 @@ it('sets aside a gift in another currency than the organization\'s, and converts
     'a code after the amount' => ['C-1001,100.00 cad,,3/15/2024', 'This gift is in CAD, and DonorOS records your gifts in USD. An import converts no amount, so the row is left out.'],
     'a column and an amount that disagree' => ['C-1001,GBP 100.00,USD,3/15/2024', 'This gift is in GBP, and DonorOS records your gifts in USD. An import converts no amount, so the row is left out.'],
     'a sign that only another currency writes' => ['C-1001,£100.00,,3/15/2024', 'This gift is in GBP, and DonorOS records your gifts in USD. An import converts no amount, so the row is left out.'],
+    'a sign two other currencies write' => ['C-1001,¥100.00,,3/15/2024', 'This gift is in JPY or CNY, and DonorOS records your gifts in USD. An import converts no amount, so the row is left out.'],
     'a sign and a column that disagree' => ['C-1001,€100.00,USD,3/15/2024', 'This gift is in EUR, and DonorOS records your gifts in USD. An import converts no amount, so the row is left out.'],
     'a parenthesis without its pair' => ['C-1001,(100.00,,3/15/2024', '"(100.00" is not an amount.'],
     'a code that is not one' => ['C-1001,100.00,Euros,3/15/2024', '"Euros" is not a currency code. Write it as three letters, such as USD.'],
     'words that are not an amount' => ['C-1001,ten dollars,,3/15/2024', '"ten dollars" is not an amount.'],
     'the organization\'s own, in any case' => ['C-1001,100.00,usd,3/15/2024', null],
     'the organization\'s own beside the amount' => ['C-1001,USD 100.00,USD,3/15/2024', null],
+]);
+
+it('sets aside a gift whose soft credit or benefit is in another currency', function (string $row, ?string $reason) {
+    importedDonor('C-1002', 'grace@example.org');
+
+    $run = checkImport(ImportType::Gifts, "Donor ID,Amount,Date,Soft Credit ID,Soft Credit Amount,Benefit Value,Deductible Amount\n{$row}\n");
+
+    expect(importRows($run))->toBe([2 => $reason === null ? ['new', null] : ['issue', $reason]]);
+})->with([
+    'a soft credit with another currency\'s sign' => ['C-1001,100.00,3/15/2024,C-1002,£50.00,,', '"£50.00" is in GBP, and DonorOS records your gifts in USD. An import converts no amount.'],
+    'a soft credit with another currency\'s code' => ['C-1001,100.00,3/15/2024,C-1002,GBP 50.00,,', '"GBP 50.00" is in GBP, and DonorOS records your gifts in USD. An import converts no amount.'],
+    'a benefit with another currency\'s sign' => ['C-1001,100.00,3/15/2024,,,£20.00,', '"£20.00" is in GBP, and DonorOS records your gifts in USD. An import converts no amount.'],
+    'a benefit with another currency\'s code' => ['C-1001,100.00,3/15/2024,,,20.00 EUR,', '"20.00 EUR" is in EUR, and DonorOS records your gifts in USD. An import converts no amount.'],
+    'a deductible amount with another currency\'s sign' => ['C-1001,100.00,3/15/2024,,,,€80.00', '"€80.00" is in EUR, and DonorOS records your gifts in USD. An import converts no amount.'],
+    'each with our own sign or code' => ['C-1001,$100.00,3/15/2024,C-1002,$50.00,USD 20.00,$80.00', null],
 ]);
 
 it('takes rows that share a gift ID for one gift, and sets them aside when they are not', function () {

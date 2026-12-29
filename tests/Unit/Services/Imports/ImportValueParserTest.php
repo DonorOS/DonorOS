@@ -56,17 +56,22 @@ it('reads an amount as whole cents', function (string $typed, ?int $cents) {
     ['$', null],
 ]);
 
-it('names the currency a code or a sign beside an amount stands for', function (string $typed, array $currencies) {
-    expect(importParser()->currenciesBeside($typed))->toBe($currencies);
+it('names the currency a code or a sign beside an amount stands for', function (string $typed, string $ours, array $currencies, ?string $other) {
+    expect(importParser()->currenciesBeside($typed, $ours))->toBe($currencies)
+        ->and(importParser()->otherCurrencyBeside($typed, $ours))->toBe($other);
 })->with([
-    ['100.00', []],
-    ['$100.00', []],
-    ['¥100', []],
-    ['EUR 100.00', ['EUR']],
-    ['100.00 cad', ['CAD']],
-    ['£100.00', ['GBP']],
-    ['-€100.00', ['EUR']],
-    ['USD £100.00', ['USD', 'GBP']],
+    'no code and no sign' => ['100.00', 'USD', [], null],
+    'a dollar sign, which many currencies write' => ['$100.00', 'USD', [], null],
+    'a dollar sign, where the books are not in dollars' => ['$100.00', 'GBP', [], null],
+    'a code before' => ['EUR 100.00', 'USD', ['EUR'], 'EUR'],
+    'a code after, in small letters' => ['100.00 cad', 'USD', ['CAD'], 'CAD'],
+    'our own code' => ['USD 100.00', 'USD', ['USD'], null],
+    'a sign one currency writes' => ['£100.00', 'USD', ['GBP'], 'GBP'],
+    'that sign, where it is ours' => ['£100.00', 'GBP', ['GBP'], null],
+    'a sign after a minus' => ['-€100.00', 'USD', ['EUR'], 'EUR'],
+    'a sign two currencies write, and neither is ours' => ['¥100', 'USD', ['JPY or CNY'], 'JPY or CNY'],
+    'that sign, where one of them is ours' => ['¥100', 'CNY', ['CNY'], null],
+    'a code and a sign that disagree' => ['USD £100.00', 'USD', ['USD', 'GBP'], 'GBP'],
 ]);
 
 it('reads a date in the shapes spreadsheets write them', function (string $typed, ?string $date) {

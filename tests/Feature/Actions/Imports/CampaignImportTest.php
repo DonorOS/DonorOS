@@ -183,6 +183,18 @@ it('creates nothing when the same file is imported again', function () {
         ->and(ExternalReference::query()->where('referenceable_type', 'campaign')->count())->toBe(3);
 });
 
+it('sets aside a campaign whose goal is in another currency, and converts nothing', function (string $goal, ?string $reason) {
+    $run = checkImport(ImportType::Campaigns, "Campaign ID,Name,Goal\nA-1,Spring Appeal,{$goal}\n");
+
+    expect(importRows($run))->toBe([2 => $reason === null ? ['new', null] : ['issue', $reason]]);
+})->with([
+    'another currency\'s sign' => ['£5000', '"£5000" is in GBP, and DonorOS records your campaigns in USD. An import converts no amount.'],
+    'another currency\'s code' => ['GBP 5000', '"GBP 5000" is in GBP, and DonorOS records your campaigns in USD. An import converts no amount.'],
+    'a sign two other currencies write' => ['¥5000', '"¥5000" is in JPY or CNY, and DonorOS records your campaigns in USD. An import converts no amount.'],
+    'our own sign' => ['$5000', null],
+    'our own code' => ['5000 USD', null],
+]);
+
 it('sets aside a row it cannot read, in plain words, and imports the rest', function () {
     Campaign::factory()->count(2)->create(['name' => 'Gala']);
 
