@@ -24,7 +24,7 @@ final class ContactRows
      * @var list<string>
      */
     public const array FIELDS = [
-        'legacy_id', 'type', 'prefix', 'first_name', 'middle_name', 'last_name', 'suffix', 'organization_name', 'household_key',
+        'legacy_id', 'type', 'prefix', 'first_name', 'middle_name', 'last_name', 'suffix', 'organization_name', 'household_key', 'household_role',
         'email', 'other_emails', 'phone', 'other_phones', 'address_line1', 'address_line2', 'city', 'region', 'postal_code', 'country',
         'do_not_email', 'deceased',
     ];
@@ -54,6 +54,7 @@ final class ContactRows
             return new Mapped(array_map(fn (Record $individual): array => [
                 ...$this->person($individual),
                 'household_key' => $contact->id('id'),
+                'household_role' => $this->householdRole($individual),
                 ...$address,
             ], $individuals));
         }
@@ -97,6 +98,20 @@ final class ContactRows
     public static function isOrganization(string $legacyId): bool
     {
         return str_starts_with($legacyId, 'C-');
+    }
+
+    /**
+     * Virtuous marks one individual of a household as primary and one as
+     * secondary, the two a household is addressed to. It says nothing of
+     * the others.
+     */
+    private function householdRole(Record $individual): string
+    {
+        return match (true) {
+            $individual->flag('isPrimary') === true => 'primary',
+            $individual->flag('isSecondary') === true => 'spouse',
+            default => '',
+        };
     }
 
     private static function isHousehold(Record $contact): bool

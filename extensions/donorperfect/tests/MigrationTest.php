@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Actions\Imports\Migrations\ConfirmImportMigrationAction;
 use App\Actions\Imports\Migrations\StartImportMigrationAction;
+use App\Enums\HouseholdRole;
 use App\Enums\ImportMigrationStatus;
 use App\Enums\ImportType;
 use App\Models\Campaign;
@@ -112,6 +113,7 @@ it('keeps a couple in one household, with the gifts on the first of them', funct
     $people = Constituent::query()->with('primaryEmail')->get()->mapWithKeys(fn (Constituent $constituent): array => [donorPerfectId($constituent) => $constituent]);
 
     expect($people['1001']->household_id)->toBe($people['1001-2']->household_id)
+        ->and([$people['1001']->household_role, $people['1001-2']->household_role])->toBe([HouseholdRole::Primary, HouseholdRole::Spouse])
         ->and([$people['1001']->first_name, $people['1001-2']->first_name])->toBe(['Marcus', 'Elena'])
         ->and($people['1001']->gifts()->count())->toBe(2)
         ->and($people['1001-2']->gifts()->count())->toBe(0)

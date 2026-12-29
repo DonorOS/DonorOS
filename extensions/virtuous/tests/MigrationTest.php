@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Actions\Imports\Migrations\ConfirmImportMigrationAction;
 use App\Actions\Imports\Migrations\StartImportMigrationAction;
+use App\Enums\HouseholdRole;
 use App\Enums\ImportMigrationStatus;
 use App\Enums\ImportType;
 use App\Models\Campaign;
@@ -77,6 +78,8 @@ it('keeps a household together, and an organization\'s people apart from it', fu
     [$marcus, $elena, $priya, $june, $riverbend] = [$people['I-200234'], $people['I-200235'], $people['I-200300'], $people['I-200500'], $people['C-100300']];
 
     expect($marcus->household_id)->toBe($elena->household_id)
+        ->and([$marcus->household_role, $elena->household_role])->toBe([HouseholdRole::Primary, HouseholdRole::Spouse])
+        ->and($marcus->household?->formal_salutation)->toBe('Mr. Marcus Castellano and Mrs. Elena Castellano')
         ->and($priya->household_id)->not->toBe($marcus->household_id)
         ->and($riverbend->household_id)->toBeNull()
         ->and($riverbend->organization_name)->toBe('Riverbend Community Foundation')

@@ -82,7 +82,7 @@ The ledger's filters by status and payment method were measured for an index and
 
 ## Home's counts
 
-Beside its figures and the stewardship queue, Home counts the four stewardship cues under Worth a look and the six checks under Data health. Each counts over the whole ledger or every constituent. They are counted a moment after the page is drawn, in components of their own, so the page does not wait for them, and the counts stay live.
+Beside its figures and the stewardship queue, Home counts the four stewardship cues under Worth a look and the seven checks under Data health. Each counts over the whole ledger or every constituent. They are counted a moment after the page is drawn, in components of their own, so the page does not wait for them, and the counts stay live.
 
 | Count | 1,000,000 gifts | 10,000,000 gifts |
 | --- | ---: | ---: |

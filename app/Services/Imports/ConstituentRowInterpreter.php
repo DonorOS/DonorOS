@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Imports;
 
 use App\Enums\ConstituentType;
+use App\Enums\HouseholdRole;
 use App\Services\Constituents\MatchKeyService;
 use App\Services\Imports\Data\ParsedRow;
 use App\Services\Organization\OrganizationSettingsService;
@@ -31,6 +32,27 @@ final class ConstituentRowInterpreter
     private const array ORGANIZATION = [
         'organization', 'organisation', 'org', 'o', 'company', 'business', 'corporation', 'corporate', 'foundation', 'nonprofit',
         'church', 'group', 'government', 'school',
+    ];
+
+    /**
+     * What a file calls each role in a household.
+     */
+    private const array HOUSEHOLD_ROLES = [
+        'primary' => HouseholdRole::Primary, 'primarymember' => HouseholdRole::Primary, 'primarycontact' => HouseholdRole::Primary,
+        'head' => HouseholdRole::Primary, 'headofhousehold' => HouseholdRole::Primary, 'householdhead' => HouseholdRole::Primary,
+        'hoh' => HouseholdRole::Primary, 'self' => HouseholdRole::Primary,
+        'spouse' => HouseholdRole::Spouse, 'partner' => HouseholdRole::Spouse, 'spousepartner' => HouseholdRole::Spouse,
+        'spouseorpartner' => HouseholdRole::Spouse, 'domesticpartner' => HouseholdRole::Spouse, 'lifepartner' => HouseholdRole::Spouse,
+        'husband' => HouseholdRole::Spouse, 'wife' => HouseholdRole::Spouse, 'secondary' => HouseholdRole::Spouse,
+        'secondarymember' => HouseholdRole::Spouse, 'secondarycontact' => HouseholdRole::Spouse,
+        'child' => HouseholdRole::Child, 'son' => HouseholdRole::Child, 'daughter' => HouseholdRole::Child,
+        'stepchild' => HouseholdRole::Child, 'stepson' => HouseholdRole::Child, 'stepdaughter' => HouseholdRole::Child,
+        'dependent' => HouseholdRole::Child, 'dependant' => HouseholdRole::Child,
+        'other' => HouseholdRole::Other, 'member' => HouseholdRole::Other, 'householdmember' => HouseholdRole::Other,
+        'parent' => HouseholdRole::Other, 'mother' => HouseholdRole::Other, 'father' => HouseholdRole::Other,
+        'sibling' => HouseholdRole::Other, 'brother' => HouseholdRole::Other, 'sister' => HouseholdRole::Other,
+        'grandparent' => HouseholdRole::Other, 'grandchild' => HouseholdRole::Other, 'relative' => HouseholdRole::Other,
+        'otherrelative' => HouseholdRole::Other, 'roommate' => HouseholdRole::Other,
     ];
 
     /**
@@ -125,6 +147,7 @@ final class ConstituentRowInterpreter
             'suffix' => $type === ConstituentType::Individual ? $field('suffix') : null,
             'legacy_id' => $field('legacy_id'),
             'household_key' => $type === ConstituentType::Individual ? $field('household_key') : null,
+            'household_role' => $type === ConstituentType::Individual ? $this->householdRole($field('household_role'), $issues) : null,
             'email' => $email,
             'phone' => $phone,
             // One of each is imported. A row that has more says so, and what they are is left where it was.
@@ -183,6 +206,27 @@ final class ConstituentRowInterpreter
         }
 
         return $personName === null && $organizationName !== null ? ConstituentType::Organization : ConstituentType::Individual;
+    }
+
+    /**
+     * The role a row gives a person in their household. A row that gives
+     * none is not guessed at, whatever else it says.
+     *
+     * @param  list<string>  $issues
+     */
+    private function householdRole(?string $stated, array &$issues): ?string
+    {
+        if ($stated === null) {
+            return null;
+        }
+
+        $role = self::HOUSEHOLD_ROLES[$this->parser->key($stated)] ?? null;
+
+        if ($role === null) {
+            $issues[] = "\"{$stated}\" is not a role in a household DonorOS knows. Use primary, spouse, child, or other.";
+        }
+
+        return $role?->value;
     }
 
     /**

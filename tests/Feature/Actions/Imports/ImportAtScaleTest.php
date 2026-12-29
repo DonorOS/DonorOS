@@ -113,6 +113,22 @@ it('imports a slice of a long run by reading its own rows and no others', functi
         ->and(Constituent::query()->count())->toBe(9);
 });
 
+it('settles who is the primary member of each household without reading the rest of the run', function () {
+    Queue::fake();
+    $rows = array_map(fn (int $number): string => "C-{$number}a,Ben{$number},Vale,H-{$number},Spouse\nC-{$number}b,Ada{$number},Vale,H-{$number},Primary", range(1, 12));
+    $run = app(StartImportAction::class)->handle(ImportType::Constituents, 'couples.csv', "Donor ID,First Name,Last Name,Household ID,Household Role\n".implode("\n", $rows)."\n");
+    $run = app(CheckImportRunAction::class)->handle(app(SaveImportMappingAction::class)->handle($run, $run->mapping, new ImportOptionsData));
+    $run = app(ConfirmImportAction::class)->handle($run, DuplicatePolicy::Skip);
+
+    $work = workOfThreeSlices(fn () => app(ProcessImportRunAction::class)->handle($run, 6));
+
+    // Six rows, each read again under its lock, and one more for the person already in each of three households.
+    expect(array_column($work, 'rows'))->toBe([15, 15, 15])
+        ->and($work[3]['queries'])->toBe($work[2]['queries'])
+        ->and(Constituent::query()->where('household_role', 'spouse')->count())->toBe(9)
+        ->and(Constituent::query()->where('household_role', 'primary')->where('first_name', 'like', 'Ada%')->count())->toBe(9);
+});
+
 it('starts the import from the first row, wherever the check ended', function () {
     $run = app(CheckImportRunAction::class)->handle(peopleToCheck(3));
 

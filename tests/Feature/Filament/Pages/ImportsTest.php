@@ -417,6 +417,23 @@ it('says how many constituents have more email addresses or phone numbers than D
         ->assertDontSeeHtml('data-import-more-contact-details');
 });
 
+it('says how many households have someone whose role in them is not given', function () {
+    $couples = "First Name,Last Name,Household ID,Household Role\nAda,Vale,H-1,\nBen,Vale,H-1,\nCy,Hart,H-2,Primary\nDee,Hart,H-2,Spouse\n";
+    $run = checkImport(ImportType::Constituents, $couples, by: $this->admin);
+
+    importPage($run, $this->admin)
+        ->assertSeeHtml('data-import-unstated-roles')
+        ->assertSeeInOrder(['1', 'household has', 'someone whose role in it is not given.', 'add a column for it and upload the file again.', 'Data Health lists the people whose role is still to be set.']);
+
+    // Once the people are in, their file is no longer the way to say it.
+    importPage(runImport($run), $this->admin)
+        ->assertSeeHtml('data-import-unstated-roles')
+        ->assertDontSee('add a column for it');
+
+    importPage(checkImport(ImportType::Constituents, "First Name,Last Name,Household ID,Household Role\nEve,Lund,H-3,Primary\nFin,Lund,H-3,Spouse\n", by: $this->admin), $this->admin)
+        ->assertDontSeeHtml('data-import-unstated-roles');
+});
+
 it('takes a file of notes from its dates to the constituent each note is about', function () {
     $ada = Constituent::factory()->create(['first_name' => 'Ada', 'last_name' => 'Lovelace']);
     ExternalReference::factory()->create(['referenceable_type' => 'constituent', 'referenceable_id' => $ada->id, 'source' => 'legacy_import', 'external_id' => 'C-1']);

@@ -21,7 +21,7 @@ final class ConstituentRows
      * @var list<string>
      */
     public const array FIELDS = [
-        'legacy_id', 'type', 'prefix', 'first_name', 'middle_name', 'last_name', 'suffix', 'organization_name', 'household_key',
+        'legacy_id', 'type', 'prefix', 'first_name', 'middle_name', 'last_name', 'suffix', 'organization_name', 'household_key', 'household_role',
         'email', 'other_emails', 'phone', 'other_phones', 'address_line1', 'address_line2', 'city', 'region', 'postal_code', 'country',
         'do_not_email', 'do_not_mail', 'do_not_call', 'deceased',
     ];
@@ -50,6 +50,8 @@ final class ConstituentRows
                 'last_name' => $constituent->text('LastName'),
                 'suffix' => $constituent->text('Suffix'),
                 'household_key' => $constituent->flag('IsInHousehold') === true ? $constituent->id('HouseholdId') : '',
+                // Bloomerang says who heads a household, and nothing of the others in it.
+                'household_role' => $constituent->flag('IsInHousehold') === true && $constituent->flag('IsHeadOfHousehold') === true ? 'primary' : '',
             ];
 
         return new Mapped([[

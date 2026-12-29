@@ -2,6 +2,18 @@
 
 All notable changes to DonorOS are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and DonorOS follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **An import can say how a person belongs to their household.** A file of constituents takes a column for each person's role: primary, spouse, child, or other. A household's name and salutation, and so its joint year-end statement, name the primary member and their spouse, in whatever order their rows come. A word DonorOS does not know is a problem with that row, never a guess. [Migrating to DonorOS](docs/migrating.md) says how.
+- **Household role not set**, a check under Data Health. It lists the people an import placed in a household without a role, where no one is the primary member's spouse. It changes nothing: choose Spouse or Child on each profile. Or upload the file again with a role column and choose to fill in what is blank.
+- The page of an import, and of a migration, says how many households have someone whose role is not given.
+
+### Fixed
+
+- **A couple brought over by an import kept only one name on a joint statement.** Everyone after the first person of a household came in as another member, whom a statement does not name. A migration source now passes on what the other system says of a household: who its primary member is and who is their spouse, where it holds that. Each source's guide says what it reads.
+
 ## [1.8.0] - 2026-12-29
 
 More that an extension can do, and a new one built on it.

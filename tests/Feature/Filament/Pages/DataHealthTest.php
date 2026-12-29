@@ -36,7 +36,7 @@ it('shows what each check found, with a way into its list', function () {
 
     openDataHealth()
         ->assertOk()
-        ->assertSeeInOrder(['Likely duplicates', 'Cannot be sent a receipt', 'Deceased with open items', 'No way to reach', 'Incomplete name', 'Dormant'])
+        ->assertSeeInOrder(['Likely duplicates', 'Cannot be sent a receipt', 'Deceased with open items', 'No way to reach', 'Household role not set', 'Incomplete name', 'Dormant'])
         ->assertSeeHtml('href="'.Duplicates::getUrl().'"')
         ->assertSeeHtml('href="'.DataHealth::getUrl(['check' => 'incomplete-name']).'"')
         ->assertSeeInOrder(['data-check="likely-duplicates"', 'data-count="1"', 'pair', 'data-check="cannot-be-receipted"', 'data-count="0"', 'None', 'data-check="incomplete-name"', 'data-count="1"', 'record'], false)

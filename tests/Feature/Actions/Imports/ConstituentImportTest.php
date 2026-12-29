@@ -101,6 +101,82 @@ it('imports people, organizations, households, and addresses', function () {
         ->and(PhoneNumber::query()->count())->toBe(2);
 });
 
+it('gives each person of a household the role their row states, in whatever order the rows come', function (array $rows, array $roles, string $salutation) {
+    $run = runImport(checkImport(ImportType::Constituents, "First Name,Last Name,Household ID,Household Role\n".implode("\n", $rows)."\n"));
+
+    expect($run->failed_count)->toBe(0)
+        ->and(Constituent::query()->orderBy('id')->get()->mapWithKeys(fn (Constituent $person): array => [$person->first_name => $person->household_role?->value])->all())->toBe($roles)
+        ->and(Household::query()->sole()->formal_salutation)->toBe($salutation);
+})->with([
+    'the primary member first' => [['Ada,Vale,H-1,Primary', 'Ben,Vale,H-1,Spouse'], ['Ada' => 'primary', 'Ben' => 'spouse'], 'Ada and Ben Vale'],
+    'the spouse first' => [['Ben,Vale,H-1,Spouse', 'Ada,Vale,H-1,Head of Household'], ['Ben' => 'spouse', 'Ada' => 'primary'], 'Ada and Ben Vale'],
+    'a child first, then the couple' => [['Cy,Vale,H-1,Son', 'Ben,Vale,H-1,Husband', 'Ada,Vale,H-1,Primary'], ['Cy' => 'child', 'Ben' => 'spouse', 'Ada' => 'primary'], 'Ada and Ben Vale'],
+    'the spouse first, and no role for the other' => [['Ben,Vale,H-1,Partner', 'Ada,Vale,H-1,'], ['Ben' => 'spouse', 'Ada' => 'primary'], 'Ada and Ben Vale'],
+    'no role for the first' => [['Ada,Vale,H-1,', 'Ben,Vale,H-1,Wife'], ['Ada' => 'primary', 'Ben' => 'spouse'], 'Ada and Ben Vale'],
+    'two who each say they are the primary member' => [['Ada,Vale,H-1,Primary', 'Ben,Vale,H-1,Primary'], ['Ada' => 'primary', 'Ben' => 'other'], 'Ada Vale'],
+    'no role for either' => [['Ada,Vale,H-1,', 'Ben,Vale,H-1,'], ['Ada' => 'primary', 'Ben' => 'other'], 'Ada Vale'],
+]);
+
+it('leaves the primary member of a household on file as they are', function () {
+    runImport(checkImport(ImportType::Constituents, "First Name,Last Name,Household ID\nAda,Vale,H-1\n"));
+    runImport(checkImport(ImportType::Constituents, "First Name,Last Name,Household ID,Household Role\nBen,Vale,H-1,Primary\nCy,Vale,H-1,Child\n"));
+
+    expect(Constituent::query()->orderBy('id')->get()->map(fn (Constituent $person): ?HouseholdRole => $person->household_role)->all())
+        ->toBe([HouseholdRole::Primary, HouseholdRole::Other, HouseholdRole::Child]);
+});
+
+it('takes a role it does not know as a problem with the row, and one without a household as nothing', function () {
+    $run = checkImport(ImportType::Constituents, "First Name,Last Name,Organization,Household ID,Household Role\nAda,Vale,,H-1,Executor\nBen,Vale,,,Spouse\n,,Vale Foundation,,Trustee\n");
+
+    expect(importRows($run))->toBe([
+        2 => ['issue', '"Executor" is not a role in a household DonorOS knows. Use primary, spouse, child, or other.'],
+        3 => ['new', null],
+        4 => ['new', null],
+    ]);
+
+    runImport($run);
+
+    expect(Constituent::query()->where('first_name', 'Ben')->sole()->household_role)->toBe(HouseholdRole::Primary);
+});
+
+it('sets the role of someone an earlier import left without one, when asked to fill in what is blank', function () {
+    $people = "Donor ID,First Name,Last Name,Household ID\nC-1,Ada,Vale,H-1\nC-2,Ben,Vale,H-1\nC-3,Cy,Vale,H-1\nC-4,Dee,Vale,H-1\n";
+    runImport(checkImport(ImportType::Constituents, $people));
+    $ben = Constituent::query()->where('first_name', 'Ben')->sole();
+
+    $run = runImport(checkImport(ImportType::Constituents, <<<'CSV'
+        Donor ID,First Name,Last Name,Household ID,Household Role
+        C-1,Ada,Vale,H-1,Spouse
+        C-2,Ben,Vale,H-1,Spouse
+        C-3,Cy,Vale,H-9,Child
+        C-4,Dee,Vale,H-1,Primary
+        CSV), DuplicatePolicy::UpdateBlanks);
+
+    // Only a role nobody has set is filled in, and only in the household the row names.
+    expect(importRows($run))->toBe([
+        2 => ['skipped', 'Already on file as Ada Vale, with nothing blank to fill in.'],
+        3 => ['updated', 'Added to Ben Vale: role in the household.'],
+        4 => ['skipped', 'Already on file as Cy Vale, with nothing blank to fill in.'],
+        5 => ['skipped', 'Already on file as Dee Vale, with nothing blank to fill in.'],
+    ])
+        ->and($ben->refresh()->household_role)->toBe(HouseholdRole::Spouse)
+        ->and($ben->household?->formal_salutation)->toBe('Ada and Ben Vale');
+});
+
+it('counts the households with someone whose role in them is not given', function (array $rows, int $count) {
+    $run = checkImport(ImportType::Constituents, "First Name,Last Name,Household ID,Household Role\n".implode("\n", $rows)."\n");
+
+    expect(app(ImportRunService::class)->unstatedHouseholdRolesCount($run))->toBe($count)
+        ->and(app(ImportRunService::class)->unstatedHouseholdRolesCount(runImport($run)))->toBe($count);
+})->with([
+    'one of two may say nothing' => [['Ada,Vale,H-1,', 'Ben,Vale,H-1,Spouse'], 0],
+    'neither says' => [['Ada,Vale,H-1,', 'Ben,Vale,H-1,'], 1],
+    'the primary member says, and the other does not' => [['Ada,Vale,H-1,Primary', 'Ben,Vale,H-1,'], 1],
+    'both say' => [['Ada,Vale,H-1,Primary', 'Ben,Vale,H-1,Spouse'], 0],
+    'someone on their own' => [['Ada,Vale,H-1,', 'Ben,Vale,H-2,', 'Cy,Vale,,'], 0],
+    'two households, one of three people' => [['Ada,Vale,H-1,', 'Ben,Vale,H-1,Spouse', 'Cy,Vale,H-1,', 'Dee,Hart,H-2,', 'Eli,Hart,H-2,'], 2],
+]);
+
 it('gives someone who joins a household at another address an address of their own', function () {
     runImport(checkImport(ImportType::Constituents, <<<'CSV'
         First Name,Last Name,Address,City,State,Zip,Household ID

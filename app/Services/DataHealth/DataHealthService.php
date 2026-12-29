@@ -9,6 +9,7 @@ use App\Services\Constituents\MatchKeyService;
 use App\Services\DataHealth\Checks\CannotBeReceiptedCheck;
 use App\Services\DataHealth\Checks\DeceasedWithOpenItemsCheck;
 use App\Services\DataHealth\Checks\DormantCheck;
+use App\Services\DataHealth\Checks\HouseholdRoleNotSetCheck;
 use App\Services\DataHealth\Checks\IncompleteNameCheck;
 use App\Services\DataHealth\Checks\LikelyDuplicatesCheck;
 use App\Services\DataHealth\Checks\NoWayToReachCheck;
@@ -33,6 +34,7 @@ final class DataHealthService
         CannotBeReceiptedCheck::class,
         DeceasedWithOpenItemsCheck::class,
         NoWayToReachCheck::class,
+        HouseholdRoleNotSetCheck::class,
         IncompleteNameCheck::class,
         DormantCheck::class,
     ];

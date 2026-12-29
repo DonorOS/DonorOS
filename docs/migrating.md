@@ -115,6 +115,10 @@ A fund comes with its name, code, GL code, description, whether it is restricted
 
 Each row is one person or one organization. A row that names two people, such as a couple, is set aside: each person is a row of their own. So is a row that is a household and names no person in it, such as Vale Household. Rows that share a household ID join one household, and a person without one gets a household of their own.
 
+**Say who is the spouse.** A household's name and salutation, and so its joint year-end statement, name its primary member and their spouse. Give a file a column such as `Household Role`, with a word for each person: primary or head of household, spouse, partner, husband, or wife, child, or other. The rows of a household may come in any order. A word DonorOS does not know is a problem with that row, never a guess. When nobody in a household is given a role, the first person becomes its primary member and the rest come in as other members, whom a joint statement does not name. The import's page says how many households have someone whose role is not given.
+
+To set the roles of people who are in DonorOS already, choose Spouse or Child on their profile. Data Health lists those an import left without one. You can also upload the file again with a role column and choose to fill in what is blank: a spouse or a child whose role nobody has set is given it, and no other role is changed.
+
 A constituent comes with a name, one email address, one phone number, one postal address, the opt-outs for email, mail, and calls, and whether they are deceased. An opt-out is never removed by an import.
 
 **One email address and one phone number are kept for a constituent.** Of two email or phone columns in a file, the one whose header names it more plainly is the main one, wherever it stands: `Email` before `Work Email`, and `Home Phone` before `Mobile`. The other is matched to the field of further ones. A row's main email address is imported, or, when that is blank, the first of the others, and the same goes for its phone number. The rest are left behind, and the import's page says how many constituents have more than one, so that you know what stayed in the other system. An address or a number given twice, such as `617-555-0100` and `(617) 555-0100`, is one.
@@ -191,6 +195,7 @@ These are the fields an import reads, by key. A source names each value by its k
 | `full_name` | A person's name in one value, where it is not in parts |
 | `organization_name` | An organization's name |
 | `household_key` | The household's ID. Rows that share one join one household |
+| `household_role` | The person's role in it: primary, spouse, child, or other. Read only with a household ID |
 | `email`, `phone` | The one email address and the one phone number that are kept |
 | `other_emails`, `other_phones` | Further ones, several to a value when separated by commas, semicolons, or line breaks. The first is imported when `email` or `phone` is blank. The rest are counted and not imported |
 | `address_line1`, `address_line2`, `city`, `region`, `postal_code`, `country` | A postal address |

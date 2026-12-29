@@ -300,6 +300,10 @@ final class ImportFieldCatalog
                 'business', 'business name',
             ]),
             new ImportField('household_key', 'Household ID', ['household id', 'household number', 'household no', 'household', 'family id', 'hh id']),
+            new ImportField('household_role', 'Role in the household', [
+                'household role', 'role in household', 'household member role', 'household position', 'hh role', 'relationship to head of household',
+                'relationship to household', 'household relationship',
+            ]),
             new ImportField('email', 'Email', ['email', 'email address', 'primary email', 'home email', 'work email', 'email 1', 'email1']),
             new ImportField('phone', 'Phone', [
                 'phone', 'phone number', 'telephone', 'primary phone', 'main phone', 'home phone', 'mobile', 'mobile phone', 'cell', 'cell phone', 'work phone',

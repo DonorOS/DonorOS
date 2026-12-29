@@ -79,6 +79,7 @@ it('seeds one example of everything Data Health finds, and donors for every cue'
             'cannot-be-receipted' => 1,
             'deceased-with-open-items' => 1,
             'no-way-to-reach' => 1,
+            'household-role-not-set' => 0,
             'incomplete-name' => 1,
             'dormant' => 2,
         ])

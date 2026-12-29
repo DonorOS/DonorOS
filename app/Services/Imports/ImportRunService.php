@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Imports;
 
+use App\Enums\HouseholdRole;
 use App\Enums\ImportRowStatus;
 use App\Enums\ImportType;
 use App\Models\ImportRun;
@@ -170,6 +171,36 @@ final class ImportRunService
             ->whereNotIn('status', [ImportRowStatus::Pending, ImportRowStatus::Issue, ImportRowStatus::Failed])
             ->where(fn (Builder $query) => $query->where('parsed->other_emails', true)->orWhere('parsed->other_phones', true))
             ->count();
+    }
+
+    /**
+     * How many of the households a run brings in have someone whose row
+     * does not say how they belong to it. One person may say nothing, and
+     * is taken for the primary member when no one else is. Anyone further
+     * comes in as another member, whom a joint statement does not name.
+     *
+     * Once the rows are cleared there is nothing to count, and Data Health
+     * lists the people themselves.
+     */
+    public function unstatedHouseholdRolesCount(ImportRun $run): int
+    {
+        if ($run->type !== ImportType::Constituents || $run->rowsAreCleared()) {
+            return 0;
+        }
+
+        $people = $run->rows()
+            ->toBase()
+            ->whereIn('status', [ImportRowStatus::New, ImportRowStatus::Created])
+            ->whereNotNull('parsed->household_key')
+            ->select(['parsed->household_key as household_key', 'parsed->household_role as household_role']);
+
+        $households = $run->getConnection()->query()
+            ->fromSub($people, 'people')
+            ->select('household_key')
+            ->groupBy('household_key')
+            ->havingRaw('sum(case when household_role is null then 1 else 0 end) > min(case when household_role = ? then 0 else 1 end)', [HouseholdRole::Primary->value]);
+
+        return $run->getConnection()->query()->fromSub($households, 'households')->count();
     }
 
     /**

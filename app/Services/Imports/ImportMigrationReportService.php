@@ -64,6 +64,7 @@ final class ImportMigrationReportService
                 amountCents: $this->amountCents($migration, $run),
                 // Counted from the rows once the queue has done with the migration, and not while it is at work.
                 moreContactDetails: $migration->status->isWorking() ? 0 : $this->runs->moreContactDetailsCount($run),
+                unstatedHouseholdRoles: $migration->status->isWorking() ? 0 : $this->runs->unstatedHouseholdRolesCount($run),
             );
         }
 
@@ -80,6 +81,7 @@ final class ImportMigrationReportService
             listeners: $isChecked ? $this->notices->forRuns($migration->runs) : null,
             moreContactDetails: array_sum(array_map(fn (MigrationRunReport $report): int => $report->moreContactDetails, $runs)),
             leftOut: $this->leftOut($migration),
+            unstatedHouseholdRoles: array_sum(array_map(fn (MigrationRunReport $report): int => $report->unstatedHouseholdRoles, $runs)),
         );
     }
 

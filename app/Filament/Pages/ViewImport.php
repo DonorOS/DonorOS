@@ -400,6 +400,7 @@ final class ViewImport extends Page implements HasTable
             'acknowledgedCount' => $run->status === ImportRunStatus::Ready ? $imports->acknowledgedCount($run) : 0,
             // Counted from the rows once the queue has done with them, and not while it is at work.
             'moreContactDetails' => $run->status->isWorking() ? 0 : $imports->moreContactDetailsCount($run),
+            'unstatedHouseholdRoles' => $run->status->isWorking() ? 0 : $imports->unstatedHouseholdRolesCount($run),
             'leftOut' => $run->leftOut(),
             'rowsKeptUntil' => $run->rowsKeptUntil(),
             'rowsClearedAt' => $run->rows_cleared_at,

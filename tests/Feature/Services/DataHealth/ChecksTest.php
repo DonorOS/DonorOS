@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Actions\Gifts\Data\SoftCreditData;
+use App\Enums\HouseholdRole;
 use App\Enums\PledgeStatus;
 use App\Enums\SoftCreditType;
 use App\Models\Address;
@@ -15,6 +16,7 @@ use App\Models\RecurringPlan;
 use App\Services\DataHealth\Checks\CannotBeReceiptedCheck;
 use App\Services\DataHealth\Checks\DeceasedWithOpenItemsCheck;
 use App\Services\DataHealth\Checks\DormantCheck;
+use App\Services\DataHealth\Checks\HouseholdRoleNotSetCheck;
 use App\Services\DataHealth\Checks\IncompleteNameCheck;
 use App\Services\DataHealth\Checks\LikelyDuplicatesCheck;
 use App\Services\DataHealth\Checks\NoWayToReachCheck;
@@ -43,6 +45,45 @@ function listedBy(string $check): array
 
     return ['ids' => $check->query()->orderBy('constituents.id')->pluck('constituents.id')->all(), 'count' => $check->count()];
 }
+
+/**
+ * A household of three, as an import leaves one it was told no roles for.
+ *
+ * @param  array<string, mixed>  $second
+ * @param  array<string, mixed>  $third
+ * @return array{Constituent, Constituent, Constituent}
+ */
+function importedHousehold(array $second = [], array $third = []): array
+{
+    $primary = Constituent::factory()->create();
+    $household = $primary->household()->sole();
+    $household->externalReferences()->create(['source' => 'legacy_import', 'external_id' => 'H-'.$household->id]);
+    $member = fn (array $attributes): Constituent => Constituent::factory()->inHousehold($household, HouseholdRole::Other)->create($attributes);
+
+    return [$primary, $member($second), $member($third)];
+}
+
+it('lists the people an import left in a household without a role, until someone in it is a spouse', function () {
+    [, $second, $third] = importedHousehold();
+    importedHousehold(second: ['household_role' => HouseholdRole::Spouse]);
+    [, , $beside] = importedHousehold(second: ['household_role' => HouseholdRole::Child]);
+    [, , $living] = importedHousehold(second: ['is_deceased' => true]);
+    [, , $inUse] = importedHousehold(second: ['archived_at' => now()]);
+    [$named] = importedHousehold();
+    $named->household()->sole()->update(['has_custom_naming' => true]);
+
+    // A household put together by hand: whoever did it chose the role.
+    Constituent::factory()->inHousehold(Constituent::factory()->create()->household()->sole(), HouseholdRole::Other)->create();
+
+    $ids = [$second->id, $third->id, $beside->id, $living->id, $inUse->id];
+
+    expect(listedBy(HouseholdRoleNotSetCheck::class))->toBe(['ids' => $ids, 'count' => 5])
+        ->and(app(HouseholdRoleNotSetCheck::class)->detail($second))->toBe($second->household()->sole()->name);
+
+    $second->update(['household_role' => HouseholdRole::Spouse]);
+
+    expect(listedBy(HouseholdRoleNotSetCheck::class)['ids'])->toBe([$beside->id, $living->id, $inUse->id]);
+});
 
 it('lists the donors of this year whom a receipt could reach by neither email nor mail', function () {
     emailIsSetUp();
@@ -194,7 +235,7 @@ it('gives every check a key of its own, a name, and a sentence', function () {
     $checks = app(DataHealthService::class)->checks();
     $keys = array_map(fn (DataHealthCheck $check): string => $check->key(), $checks);
 
-    expect($keys)->toBe(['likely-duplicates', 'cannot-be-receipted', 'deceased-with-open-items', 'no-way-to-reach', 'incomplete-name', 'dormant'])
+    expect($keys)->toBe(['likely-duplicates', 'cannot-be-receipted', 'deceased-with-open-items', 'no-way-to-reach', 'household-role-not-set', 'incomplete-name', 'dormant'])
         ->and(app(DataHealthService::class)->find('dormant'))->toBeInstanceOf(DormantCheck::class)
         ->and(app(DataHealthService::class)->find('nothing'))->toBeNull();
 
@@ -210,7 +251,7 @@ it('summarizes what every check found, and says while duplicates are still being
 
     $summary = collect($health->summary())->pluck('count', 'key')->all();
 
-    expect($summary)->toBe(['likely-duplicates' => 0, 'cannot-be-receipted' => 0, 'deceased-with-open-items' => 0, 'no-way-to-reach' => 1, 'incomplete-name' => 1, 'dormant' => 0])
+    expect($summary)->toBe(['likely-duplicates' => 0, 'cannot-be-receipted' => 0, 'deceased-with-open-items' => 0, 'no-way-to-reach' => 1, 'household-role-not-set' => 0, 'incomplete-name' => 1, 'dormant' => 0])
         ->and($health->isChecking())->toBeTrue();
 
     organizationReadyForReceipts();

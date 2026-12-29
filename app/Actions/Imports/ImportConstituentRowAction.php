@@ -10,9 +10,12 @@ use App\Actions\Constituents\CreateConstituentAction;
 use App\Actions\Constituents\Data\ConstituentData;
 use App\Actions\Constituents\SyncPrimaryContactAction;
 use App\Actions\Constituents\UpdateConstituentAction;
+use App\Actions\Households\ManageHouseholdMembersAction;
 use App\Actions\Imports\Data\ImportRowOutcome;
 use App\Enums\ConstituentType;
 use App\Enums\DuplicatePolicy;
+use App\Enums\HouseholdRole;
+use App\Enums\ImportRowStatus;
 use App\Exceptions\InvariantViolationException;
 use App\Models\Address;
 use App\Models\Constituent;
@@ -35,6 +38,10 @@ use Illuminate\Support\Facades\DB;
  * A row that is taken for a constituent on file leaves its legacy ID with
  * that constituent, so that the rows that name it later, such as their
  * gifts, find them.
+ *
+ * The people of a household arrive in whatever order the rows are in. The
+ * one whose row says they are its primary member becomes so when they
+ * arrive, and a person whose row gives no role comes in as another member.
  */
 final class ImportConstituentRowAction
 {
@@ -45,6 +52,7 @@ final class ImportConstituentRowAction
         private readonly UpdateConstituentAction $update,
         private readonly SyncPrimaryContactAction $contact,
         private readonly ManageAddressesAction $addresses,
+        private readonly ManageHouseholdMembersAction $householdMembers,
         private readonly KeepLegacyIdAction $legacyId,
     ) {}
 
@@ -59,7 +67,7 @@ final class ImportConstituentRowAction
             $match = $this->matcher->constituent($values, $source);
 
             if ($match === null) {
-                return $this->create($values, $source);
+                return $this->create($run, $values);
             }
 
             $existing = $match->constituent;
@@ -76,7 +84,7 @@ final class ImportConstituentRowAction
 
             return $match->isCertain
                 ? ImportRowOutcome::skipped("Legacy ID \"{$values['legacy_id']}\" is already on file as {$existing->display_name}.", $existing)
-                : $this->create($values, $source);
+                : $this->create($run, $values);
         });
     }
 
@@ -85,17 +93,31 @@ final class ImportConstituentRowAction
      *
      * @throws InvariantViolationException
      */
-    private function create(array $values, string $source): ImportRowOutcome
+    private function create(ImportRun $run, array $values): ImportRowOutcome
     {
+        $source = $run->reference_source;
         $isIndividual = $values['type'] === ConstituentType::Individual->value;
         $householdKey = $isIndividual && is_string($values['household_key'] ?? null) ? $values['household_key'] : null;
         $household = $householdKey === null ? null : $this->matcher->household($householdKey, $source);
+        $stated = $this->statedRole($values);
+        $primary = $household?->members()->where('household_role', HouseholdRole::Primary)->first();
+        $primaryRow = $primary === null ? null : $this->rowThatCreated($run, $primary);
+        $primaryStated = $this->statedRole($primaryRow->parsed ?? []);
+        $takesOver = $primaryRow !== null && $this->claim($stated) < $this->claim($primaryStated);
 
         $constituent = $this->create->handle($isIndividual
             ? ConstituentData::individual(
                 firstName: $values['first_name'],
                 lastName: $values['last_name'],
                 household: $household,
+                householdRole: match (true) {
+                    // The first person of a household is its primary member.
+                    $primary === null => null,
+                    // The two change places below, which leaves the other in this role.
+                    $takesOver => $primaryStated ?? HouseholdRole::Other,
+                    $stated === HouseholdRole::Primary => HouseholdRole::Other,
+                    default => $stated,
+                },
                 prefix: $values['prefix'],
                 middleName: $values['middle_name'],
                 suffix: $values['suffix'],
@@ -110,6 +132,10 @@ final class ImportConstituentRowAction
                 doNotMail: (bool) $values['do_not_mail'],
                 doNotCall: (bool) $values['do_not_call'],
             ));
+
+        if ($takesOver) {
+            $this->householdMembers->changeRole($constituent, HouseholdRole::Primary);
+        }
 
         if ($householdKey !== null && $household === null && $constituent->household !== null) {
             $this->legacyId->handle($constituent->household, $source, $householdKey);
@@ -126,6 +152,48 @@ final class ImportConstituentRowAction
         $this->legacyId->handle($constituent, $source, $values['legacy_id']);
 
         return ImportRowOutcome::created("Imported as {$constituent->display_name}.", $constituent);
+    }
+
+    /**
+     * The row of this run that created a household's primary member. They
+     * are that because their row came first, and give way to someone with a
+     * better claim. A person who was on file before the run keeps their
+     * place.
+     */
+    private function rowThatCreated(ImportRun $run, Constituent $primary): ?ImportRunRow
+    {
+        return ImportRunRow::query()
+            ->where('constituent_id', $primary->id)
+            ->where('import_run_id', $run->id)
+            ->where('status', ImportRowStatus::Created)
+            ->first();
+    }
+
+    /**
+     * How good a claim a row's role is to being the primary member, the
+     * best first. A row that gives none comes before one that says its
+     * person is someone else in the household.
+     */
+    private function claim(?HouseholdRole $stated): int
+    {
+        return match ($stated) {
+            HouseholdRole::Primary => 0,
+            null => 1,
+            HouseholdRole::Spouse => 2,
+            HouseholdRole::Other => 3,
+            HouseholdRole::Child => 4,
+        };
+    }
+
+    /**
+     * The role a row gives its person. A row read before roles were asked
+     * for gives none.
+     *
+     * @param  array<string, mixed>  $values
+     */
+    private function statedRole(array $values): ?HouseholdRole
+    {
+        return is_string($values['household_role'] ?? null) ? HouseholdRole::tryFrom($values['household_role']) : null;
     }
 
     /**
@@ -158,8 +226,9 @@ final class ImportConstituentRowAction
 
     /**
      * Add what the row has and the record lacks: a name part, an email, a
-     * phone, an address, a legacy ID. An opt-out in the row is added too.
-     * One on file is never taken away.
+     * phone, an address, a legacy ID, and whether someone an earlier import
+     * left as another member of the household is the spouse or a child. An
+     * opt-out in the row is added too. One on file is never taken away.
      *
      * @param  array<string, mixed>  $values
      *
@@ -186,6 +255,10 @@ final class ImportConstituentRowAction
         if (is_array($values['address']) && ! $this->hasAddress($existing)) {
             $this->addresses->add($existing->household ?? $existing, $this->addressData($values['address']), makePrimary: true);
             $filled[] = 'address';
+        }
+
+        if ($this->fillHouseholdRole($existing, $values, $source)) {
+            $filled[] = 'role in the household';
         }
 
         if ($this->legacyId->handle($existing, $source, $values['legacy_id'])) {
@@ -255,6 +328,30 @@ final class ImportConstituentRowAction
         }
 
         return $filled;
+    }
+
+    /**
+     * Say how someone belongs to the household the row names, when they
+     * are in it already and nothing on file says.
+     *
+     * @param  array<string, mixed>  $values
+     *
+     * @throws InvariantViolationException
+     */
+    private function fillHouseholdRole(Constituent $existing, array $values, string $source): bool
+    {
+        $stated = $this->statedRole($values);
+
+        if ($existing->household_role !== HouseholdRole::Other
+            || ! in_array($stated, [HouseholdRole::Spouse, HouseholdRole::Child], true)
+            || ! is_string($values['household_key'] ?? null)
+            || $this->matcher->household($values['household_key'], $source)?->id !== $existing->household_id) {
+            return false;
+        }
+
+        $this->householdMembers->changeRole($existing, $stated);
+
+        return true;
     }
 
     private function hasAddress(Constituent $constituent): bool

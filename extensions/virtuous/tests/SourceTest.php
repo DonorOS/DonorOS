@@ -107,12 +107,12 @@ describe('what each kind becomes', function () {
                 'legacy_id' => 'I-200234', 'type' => 'individual', 'prefix' => 'Mr.', 'first_name' => 'Marcus', 'middle_name' => 'David', 'last_name' => 'Castellano',
                 // The primary email address and phone number first, and an archived one not at all.
                 'email' => 'mcastellano@work.example', 'other_emails' => 'marcus.castellano@example.org', 'phone' => '(555) 012-3401', 'other_phones' => '(555) 012-3400',
-                'household_key' => '100234', 'address_line1' => '219 Oak Hill Drive', 'city' => 'Springfield', 'region' => 'OR', 'postal_code' => '97478', 'country' => 'United States',
+                'household_key' => '100234', 'household_role' => 'primary', 'address_line1' => '219 Oak Hill Drive', 'city' => 'Springfield', 'region' => 'OR', 'postal_code' => '97478', 'country' => 'United States',
             ],
             [
                 'legacy_id' => 'I-200235', 'type' => 'individual', 'prefix' => 'Mrs.', 'first_name' => 'Elena', 'middle_name' => 'Maria', 'last_name' => 'Castellano',
                 'email' => 'elena.castellano@example.org', 'do_not_email' => 'yes',
-                'household_key' => '100234', 'address_line1' => '219 Oak Hill Drive', 'city' => 'Springfield', 'region' => 'OR', 'postal_code' => '97478', 'country' => 'United States',
+                'household_key' => '100234', 'household_role' => 'spouse', 'address_line1' => '219 Oak Hill Drive', 'city' => 'Springfield', 'region' => 'OR', 'postal_code' => '97478', 'country' => 'United States',
             ],
             [
                 'legacy_id' => 'C-100300', 'type' => 'organization', 'organization_name' => 'Riverbend Community Foundation',
@@ -122,7 +122,7 @@ describe('what each kind becomes', function () {
             ['legacy_id' => 'I-200300', 'type' => 'individual', 'first_name' => 'Priya', 'last_name' => 'Natarajan', 'email' => 'priya@riverbend.example', 'phone' => '(555) 019-4400'],
             [
                 'legacy_id' => 'I-200500', 'type' => 'individual', 'first_name' => 'June', 'last_name' => 'Okafor', 'deceased' => 'yes',
-                'household_key' => '100500', 'address_line1' => '88 Elm Street', 'city' => 'Salem', 'region' => 'OR', 'postal_code' => '97301', 'country' => 'United States',
+                'household_key' => '100500', 'household_role' => 'primary', 'address_line1' => '88 Elm Street', 'city' => 'Salem', 'region' => 'OR', 'postal_code' => '97301', 'country' => 'United States',
             ],
         ])
             ->and(virtuousLeftOut(ImportType::Constituents))->toBe(['merged contacts' => 1, 'household contacts with no individual' => 1])

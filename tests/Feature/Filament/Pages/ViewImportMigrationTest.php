@@ -118,8 +118,21 @@ it('says how many constituents have more email addresses or phone numbers than a
         ->assertSee('one is brought over and the others are left behind.');
 });
 
+it('says how many households have someone whose role the source does not give', function () {
+    $records = recordsOnThePage();
+    $records['constituents'][0]['household_key'] = 'H-1';
+    $records['constituents'][1]['household_key'] = 'H-1';
+    FakeImportSource::install($records);
+
+    migrationPage(migrationOnThePage($this->admin), $this->admin)
+        ->assertSeeInOrder(['Constituents and households', '1 household with a role to set'])
+        ->assertSeeHtml('data-migration-unstated-roles')
+        ->assertSee('someone whose role in it Northwind Records does not give.');
+});
+
 it('leaves that out when every constituent has one of each', function () {
     migrationPage(migrationOnThePage($this->admin), $this->admin)
+        ->assertDontSeeHtml('data-migration-unstated-roles')
         ->assertDontSeeHtml('data-migration-more-contact-details')
         ->assertDontSeeHtml('data-migration-left-out')
         ->assertDontSee('with more than one email or phone');

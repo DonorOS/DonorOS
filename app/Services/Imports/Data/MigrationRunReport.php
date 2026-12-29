@@ -16,6 +16,7 @@ final readonly class MigrationRunReport
      * @param  int  $lookAlikes  The new rows that look like a record on file, and come in beside it.
      * @param  int|null  $amountCents  For gifts, the total of the rows to import, and once it has ended, of the gifts it recorded. Refunds are taken off.
      * @param  int  $moreContactDetails  The constituents with more than one email address or phone number where they come from. One of each is imported.
+     * @param  int  $unstatedHouseholdRoles  The households with someone whose row does not say how they belong to it.
      */
     public function __construct(
         public ImportRun $run,
@@ -24,5 +25,6 @@ final readonly class MigrationRunReport
         public int $lookAlikes,
         public ?int $amountCents,
         public int $moreContactDetails = 0,
+        public int $unstatedHouseholdRoles = 0,
     ) {}
 }

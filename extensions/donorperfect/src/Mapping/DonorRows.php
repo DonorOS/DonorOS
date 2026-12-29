@@ -18,7 +18,7 @@ final class DonorRows
      * @var list<string>
      */
     public const array FIELDS = [
-        'legacy_id', 'type', 'prefix', 'first_name', 'middle_name', 'last_name', 'suffix', 'organization_name', 'household_key',
+        'legacy_id', 'type', 'prefix', 'first_name', 'middle_name', 'last_name', 'suffix', 'organization_name', 'household_key', 'household_role',
         'email', 'other_emails', 'phone', 'other_phones', 'address_line1', 'address_line2', 'city', 'region', 'postal_code', 'country',
         'do_not_email', 'do_not_mail', 'do_not_call', 'deceased',
     ];
@@ -111,6 +111,8 @@ final class DonorRows
                 'last_name' => $donor->text('last_name'),
                 'suffix' => $index === 0 ? $donor->text('suffix') : '',
                 'household_key' => count($people) > 1 ? $id : '',
+                // One record that names two people is a couple.
+                'household_role' => count($people) > 1 ? ($index === 0 ? 'primary' : 'spouse') : '',
                 // One email address and one phone number cannot be said to be the second person's.
                 ...($index === 0 ? $contact : []),
                 ...$address,

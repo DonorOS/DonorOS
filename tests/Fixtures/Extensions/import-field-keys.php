@@ -47,6 +47,7 @@ return [
         'full_name',
         'organization_name',
         'household_key',
+        'household_role',
         'email',
         'phone',
         'other_emails',

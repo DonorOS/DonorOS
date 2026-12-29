@@ -53,6 +53,7 @@ On a public demo no source is offered, whatever key is set.
 - **Email preferences.** Someone unsubscribed from all email in Virtuous asks for no email in DonorOS. Nothing narrower is brought over: the opt-in of each address, and an opt-out of one channel or one list, stay in Virtuous. Review them there before your first mass email or mailing from DonorOS.
 - **Archived contacts** are brought over, with their giving. Deceased individuals are marked deceased.
 - **Merged contacts** are left out: the contact each was merged into is read in its place. The report counts them.
+- **Couples.** The individual Virtuous marks as primary becomes the household's primary member, and the one it marks as secondary their spouse, so that a joint statement names both. Anyone else comes in as another member of the household: set their role on their profile.
 - **A household contact with no individual** is left out and counted, and any gift to it is set aside, as it has no one to credit.
 
 ### Gifts

@@ -99,6 +99,14 @@
                             </p>
                         @endif
 
+                        @if ($report->unstatedHouseholdRoles > 0)
+                            <p class="text-ink-soft" data-migration-unstated-roles>
+                                {{ number_format($report->unstatedHouseholdRoles) }} {{ $report->unstatedHouseholdRoles === 1 ? 'household has' : 'households have' }}
+                                someone whose role in it {{ $source }} does not give. They come in as another member, and a joint statement
+                                names only the primary member and their spouse. After the import, Data Health lists the people whose role is still to be set.
+                            </p>
+                        @endif
+
                         @if ($report->leftOut !== [])
                             <p class="text-ink-soft" data-migration-left-out>
                                 Some records in {{ $source }} were read and are not brought over:

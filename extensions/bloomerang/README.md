@@ -52,6 +52,7 @@ Each record keeps its Bloomerang ID, so a later migration finds it again. A note
 
 - **Email addresses and phone numbers.** DonorOS keeps one of each: the primary one, or the first that is not bad when the primary one is. The import page counts the people who have more. An address or number Bloomerang marks as bad is left out, as is a fax number.
 - **Postal address.** The primary address comes over, unless Bloomerang marks it as bad. A street of two lines keeps both.
+- **Households.** The head of a Bloomerang household becomes its primary member. The source reads nothing of how the others belong to it, so they come in as other members, and a joint statement does not name them. The import page counts those households. Set each spouse's role on their profile, or from the list Data Health keeps.
 - **Preferences.** Someone opted out of all email asks for no email. Do not call and do not mail come over as they are. Do not solicit has no place in DonorOS, and is not brought over.
 - **Deceased** constituents are marked deceased. Inactive ones come over as any other.
 

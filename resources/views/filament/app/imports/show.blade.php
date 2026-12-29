@@ -155,6 +155,18 @@
                     </p>
                 @endif
 
+                @if ($unstatedHouseholdRoles > 0)
+                    <p class="dos-card text-ink-soft max-w-3xl p-4 text-sm" role="note" data-import-unstated-roles>
+                        <span class="text-ink font-medium tabular-nums">{{ number_format($unstatedHouseholdRoles) }}</span>
+                        {{ $unstatedHouseholdRoles === 1 ? 'household has' : 'households have' }} someone whose role in it is not given.
+                        They come in as another member, and a joint statement names only the primary member and their spouse.
+                        @if ($run->status === \App\Enums\ImportRunStatus::Ready && ! $run->isFromSource())
+                            If the file can say who is a spouse or a child, add a column for it and upload the file again.
+                        @endif
+                        After the import, Data Health lists the people whose role is still to be set.
+                    </p>
+                @endif
+
                 @if ($leftOut !== [])
                     <p class="dos-card text-ink-soft max-w-3xl p-4 text-sm" role="note" data-import-left-out>
                         Some records were read and are not brought over:

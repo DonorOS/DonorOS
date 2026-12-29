@@ -106,7 +106,7 @@ describe('what each kind becomes', function () {
     it('reads constituents with their households, preferences, and every email address and phone number that is not bad', function () {
         expect(bloomerangRows(ImportType::Constituents))->toBe([
             [
-                'legacy_id' => '1001', 'type' => 'individual', 'prefix' => 'Mr.', 'first_name' => 'Marcus', 'middle_name' => 'David', 'last_name' => 'Castellano', 'household_key' => '5001',
+                'legacy_id' => '1001', 'type' => 'individual', 'prefix' => 'Mr.', 'first_name' => 'Marcus', 'middle_name' => 'David', 'last_name' => 'Castellano', 'household_key' => '5001', 'household_role' => 'primary',
                 'email' => 'mcastellano@work.example', 'other_emails' => 'marcus.castellano@example.org', 'phone' => '(555) 012-3401',
                 'address_line1' => '219 Oak Hill Drive', 'address_line2' => 'Unit 2', 'city' => 'Springfield', 'region' => 'OR', 'postal_code' => '97478', 'country' => 'United States',
                 'do_not_call' => 'yes',

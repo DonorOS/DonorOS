@@ -181,12 +181,12 @@ describe('what each kind becomes', function () {
     it('reads a couple in one record as two people, and keeps each wish, address, and way to reach a donor', function () {
         expect(donorPerfectRows(ImportType::Constituents))->toBe([
             [
-                'legacy_id' => '1001', 'type' => 'individual', 'prefix' => 'Mr.', 'first_name' => 'Marcus', 'last_name' => 'Castellano', 'household_key' => '1001',
+                'legacy_id' => '1001', 'type' => 'individual', 'prefix' => 'Mr.', 'first_name' => 'Marcus', 'last_name' => 'Castellano', 'household_key' => '1001', 'household_role' => 'primary',
                 'email' => 'castellano@example.org', 'other_emails' => 'marcus@work.example', 'phone' => '(555) 012-3400', 'other_phones' => '(555) 012-3401',
                 'address_line1' => '219 Oak Hill Drive', 'address_line2' => 'Unit 2', 'city' => 'Springfield', 'region' => 'OR', 'postal_code' => '97478', 'country' => 'US',
             ],
             [
-                'legacy_id' => '1001-2', 'type' => 'individual', 'prefix' => 'Mrs.', 'first_name' => 'Elena', 'last_name' => 'Castellano', 'household_key' => '1001',
+                'legacy_id' => '1001-2', 'type' => 'individual', 'prefix' => 'Mrs.', 'first_name' => 'Elena', 'last_name' => 'Castellano', 'household_key' => '1001', 'household_role' => 'spouse',
                 'address_line1' => '219 Oak Hill Drive', 'address_line2' => 'Unit 2', 'city' => 'Springfield', 'region' => 'OR', 'postal_code' => '97478', 'country' => 'US',
             ],
             [

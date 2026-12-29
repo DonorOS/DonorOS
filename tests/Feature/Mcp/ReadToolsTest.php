@@ -296,6 +296,7 @@ it('counts what each check of the records on file found, with where a person rev
             'cannot-be-receipted' => 0,
             'deceased-with-open-items' => 0,
             'no-way-to-reach' => 1,
+            'household-role-not-set' => 0,
             'incomplete-name' => 1,
             'dormant' => 0,
         ])
@@ -304,7 +305,7 @@ it('counts what each check of the records on file found, with where a person rev
             'counted_in' => 'pairs',
             'review_url' => route('filament.app.pages.data-health.duplicates'),
         ])
-        ->and($health['checks'][4])->toMatchArray([
+        ->and($health['checks'][5])->toMatchArray([
             'label' => 'Incomplete name',
             'counted_in' => 'records',
             'review_url' => route('filament.app.pages.data-health', ['check' => 'incomplete-name']),

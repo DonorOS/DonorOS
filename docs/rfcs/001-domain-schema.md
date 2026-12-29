@@ -1339,7 +1339,7 @@ A row that matches a record on file leaves its legacy identifier with that recor
 
 The donor of a gift row is the constituent with its legacy identifier, or failing that the one with its email address. Constituents are therefore imported before their gifts. An email address shared by several constituents is narrowed by the row's first and last name, and a row that still fits more than one is an issue. A gift row names its fund and campaign by legacy identifier, or by name or code.
 
-Rows that share a household identifier join one household. A row that names two people is an issue: each person is a row of their own. One email address and one phone number are imported for a constituent: the row's own, or, when that is blank, the first of the others it gives. A row may give more, and the check counts the rows whose others are not the same, so that staff know what was left behind.
+Rows that share a household identifier join one household. A row may state its person's role in it. Whoever is stated as the primary member becomes so, in whatever order the rows come, unless the household had a primary member before the run. A person whose row states no role joins as another member, and a role that cannot be read is an issue. A row that names two people is an issue: each person is a row of their own. One email address and one phone number are imported for a constituent: the row's own, or, when that is blank, the first of the others it gives. A row may give more, and the check counts the rows whose others are not the same, so that staff know what was left behind.
 
 What happens to a match is chosen before the import starts:
 
