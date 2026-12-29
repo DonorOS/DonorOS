@@ -4,11 +4,12 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
-An assistant beside your work, and an example to build an extension from.
+An assistant beside your work, the people around a donor, and an example to build an extension from.
 
 ### Upgrading
 
-- This release adds four migrations: tables for the assistant, its settings, a third way for AI activity to arrive, and a table for Volunteer Hours, `ext_volunteer_hours_shifts`. The tables stay empty until the assistant or the extension is turned on.
+- This release adds five migrations: tables for the assistant, its settings, a third way for AI activity to arrive, a table for Volunteer Hours, `ext_volunteer_hours_shifts`, and a table for connections between people, `constituent_connections`. The tables for the assistant and the extension stay empty until each is turned on.
+- The last of them also changes two rules of `affiliations`. A person may return to a role they once held at an organization, and an organization has one primary contact. Where one already has more than one, the current one that was added first stays, and the others keep their affiliation without the mark.
 - The assistant is off, and nobody sees any part of it, until a provider's key is on the server and an admin turns it on. AI connections work as they did.
 
 ### Added
@@ -20,17 +21,25 @@ An assistant beside your work, and an example to build an extension from.
 - **An example to read before building an extension.** Volunteer Hours is also written to be read: a dozen short files, each showing one thing and saying why it is done that way. [Its README](extensions/volunteer_hours/README.md) gives the order, and the guide, the agent guidelines, and what `make:extension` writes all start from it.
 - `get_gift_detail`, a read tool for AI connections and the assistant: one gift with its designations, soft credits, reversals, and receipts.
 - For whoever builds an extension: `App\Casts\DateOnly`, a cast for a day with no time, joins the public seams, and an extension's AI tools are offered by the assistant on the pages the extension adds to. [RFC 004](docs/rfcs/004-assistant.md) records the assistant's design.
+- **Who works and serves where.** A person's profile lists their roles at organizations, and an organization's profile lists its people: staff, board members, owners, DAF advisors, and contacts, each with a title and dates. Add, edit, end, or remove one on either profile. An organization has one primary contact. A role that has ended stays as history. Admin and Development staff keep them.
+- **Connections between people.** A profile lists the people someone is connected to: a parent or a child in another household, a brother or a sister, other family, a friend, and whoever introduced them, each with a few words of your own. Add one on either profile and it shows on both. A connection is there to know someone by: no giving is added up through it, and no credit follows from it. A couple shares a household, as before.
+- **A suggested soft credit for a DAF advisor.** When the donor of a gift is an organization with a current DAF advisor, the gift form offers to credit that person. Choose their name to add the credit. Nothing is credited until someone does.
+- **An import can say where someone works or serves.** A file of constituents takes columns for a person's organization, their role there, and their title. A person whose organization is not found is still imported, and the page of the import says how many came without it. A migration source passes on the organization where the other system holds it. [Migrating to DonorOS](docs/migrating.md) says how.
 - **An import can say how a person belongs to their household.** A file of constituents takes a column for each person's role: primary, spouse, child, or other. A household's name and salutation, and so its joint year-end statement, name the primary member and their spouse, in whatever order their rows come. A word DonorOS does not know is a problem with that row, never a guess. [Migrating to DonorOS](docs/migrating.md) says how.
 - **Household role not set**, a check under Data Health. It lists the people an import placed in a household without a role, where no one is the primary member's spouse. It changes nothing: choose Spouse or Child on each profile. Or upload the file again with a role column and choose to fill in what is blank.
 - The page of an import, and of a migration, says how many households have someone whose role is not given.
+- An answer about a donor over an AI connection includes their roles at organizations and their connections. An AI connection reads them and changes neither.
 
 ### Changed
 
 - **Limit AI connections to reading**, under AI Connections, also stops the assistant from preparing anything to save.
 - Home and a donor's profile fit the space they are given, so that both stay readable beside the assistant.
+- **Matching Gifts** starts with the donor's employer filled in, when their profile names one.
+- In a file of constituents, an organization's name on a person's row is now read as the organization they belong to. It was ignored before.
 
 ### Fixed
 
+- Merging two records of one person kept only one record's title, dates, and mark as primary contact when both had the same role at an organization. What the other record held is now carried over where the kept one has nothing.
 - **A couple brought over by an import kept only one name on a joint statement.** Everyone after the first person of a household came in as another member, whom a statement does not name. A migration source now passes on what the other system says of a household: who its primary member is and who is their spouse, where it holds that. Each source's guide says what it reads.
 
 ### Security

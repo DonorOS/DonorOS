@@ -15,7 +15,7 @@ Try it at [demo.donoros.org](https://demo.donoros.org). The demo holds sample da
 
 ## What it does
 
-- **Constituents and households.** People, organizations, and the households they belong to, each with addresses, contact details, a timeline, and giving at a glance.
+- **Constituents and households.** People, organizations, and the households they belong to, each with addresses, contact details, a timeline, and giving at a glance. A profile also says who works or serves where, and who is family, a friend, or an introduction.
 - **An immutable gift ledger.** A posted gift is never edited or deleted. A correction is a new entry, and PostgreSQL refuses anything else. Every amount is stored in integer cents.
 - **Batch entry that loses nothing.** Key a day's checks in one screen. Each row is saved as it is completed, and the batch is posted against the totals you expected.
 - **Tax receipts and year-end statements.** IRS-ready PDF receipts for single gifts and annual statements, issued in bulk, emailed or printed as each donor prefers, and kept exactly as they were issued.
