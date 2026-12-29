@@ -67,9 +67,19 @@ final class AppLoginCommand extends Command
             return self::FAILURE;
         }
 
-        $this->components->info($demo->isEnabled()
-            ? "The running application connects as {$login}, which may rebuild the database, because a demo resets itself."
-            : "The running application connects as {$login}, which reads and writes records and cannot change the database's rules.");
+        if ($demo->isEnabled()) {
+            $this->components->info("The running application connects as {$login}, which may rebuild the database, because a demo resets itself.");
+
+            return self::SUCCESS;
+        }
+
+        if ($logins->ownsTables($login)) {
+            $this->components->warn("The running application connects as {$login}, which owns tables in this database and can still change them. That is so of a database a demo has rebuilt. Keep an organization's records in a database of their own.");
+
+            return self::SUCCESS;
+        }
+
+        $this->components->info("The running application connects as {$login}, which reads and writes records and cannot change the database's rules.");
 
         return self::SUCCESS;
     }

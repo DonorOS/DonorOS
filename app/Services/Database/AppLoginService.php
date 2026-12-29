@@ -70,6 +70,18 @@ final readonly class AppLoginService
     }
 
     /**
+     * Whether the login owns a table here, as it does in a database that
+     * a demo has rebuilt. What it owns it can alter, whatever it is granted.
+     */
+    public function ownsTables(string $login): bool
+    {
+        return $this->connection->table('pg_tables')
+            ->whereRaw('schemaname = current_schema()')
+            ->where('tableowner', $login)
+            ->exists();
+    }
+
+    /**
      * Creates the login, or brings an existing one back to what it may do,
      * in one transaction.
      *

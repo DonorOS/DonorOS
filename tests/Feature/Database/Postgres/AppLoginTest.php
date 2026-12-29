@@ -153,6 +153,17 @@ it('says what the database answered when it refuses, without the statement or th
         ->assertFailed();
 });
 
+it('says so when the login owns tables, as it does where a demo has rebuilt the database', function () {
+    setUpAppLogin();
+    DB::statement('CREATE TABLE made_by_a_demo_reset (id integer)');
+    DB::statement('ALTER TABLE made_by_a_demo_reset OWNER TO '.APP_LOGIN);
+
+    $this->artisan('donoros:app-login')
+        ->expectsOutputToContain('which owns tables in this database and can still change them.')
+        ->doesntExpectOutputToContain('cannot change the database\'s rules')
+        ->assertSuccessful();
+});
+
 it('leaves the owner, and a login with privileges over the server, as they are', function () {
     $owner = (string) DB::scalar('select current_user');
     config(['donoros.database.app_login' => ['username' => $owner, 'password' => 'a password for the application']]);
