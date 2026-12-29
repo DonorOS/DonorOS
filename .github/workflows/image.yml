@@ -1,0 +1,34 @@
+name: Image
+
+# Builds the production image as an operator would, with the latest server
+# software, and looks for known flaws in what it carries: Linux, PHP, and
+# the web server. It fails on a high or critical flaw that has a fix. Often
+# the fix arrives with the next build of the image DonorOS is built on.
+
+on:
+  schedule:
+    - cron: '47 6 * * *'
+  pull_request:
+    paths:
+      - Dockerfile
+      - .github/workflows/image.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    name: Server software
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - run: docker build --pull --tag donoros:scan .
+
+      - uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: donoros:scan
+          only-fixed: true
+          severity-cutoff: high
+          output-format: table

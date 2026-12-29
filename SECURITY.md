@@ -4,7 +4,7 @@ DonorOS holds personal and financial information about donors. This document sum
 
 ## Reporting a vulnerability
 
-Email **security@donoros.org**. Please do not open a public issue for a suspected vulnerability.
+Choose [**Report a vulnerability**](https://github.com/DonorOS/DonorOS/security/advisories/new) on GitHub, or email **security@donoros.org**. Both are private. Please do not open a public issue for a suspected vulnerability.
 
 Include:
 
@@ -82,7 +82,7 @@ Security fixes are released for the latest minor version of DonorOS, and are app
 | A visitor who poses as the proxy | DonorOS believes the `X-Forwarded-*` headers that carry a visitor's address and scheme only from the proxies named in `TRUSTED_PROXIES`, and from none while it is unset. The image's web server trusts no proxy of its own. |
 | Compromise of the deployment | The container runs as an unprivileged user that cannot change the application's code, and cannot gain privileges. Secrets are supplied through the environment and are never built into the image. The Compose stack listens only on the server itself until the operator chooses otherwise, and does not publish the database. |
 | Loss of the database | `scripts/backup.sh` writes a complete copy of the database that only its owner can read, and `scripts/restore.sh` replaces the database only once a backup has been read to the end. |
-| Vulnerable or malicious dependencies | Dependencies are locked, and are checked against published advisories each day and with every proposed change. Every change is checked by static analysis, automated tests, and architecture rules that reject unsafe functions. |
+| Vulnerable or malicious dependencies | Dependencies are locked, and are checked against published advisories each day and with every proposed change. The production image is built and scanned each day for a high or critical flaw, in the software it carries, that has a fix. The project's own workflows name each tool they use by its exact version. Every change is checked by static analysis, automated tests, and architecture rules that reject unsafe functions. |
 
 ### Limits
 

@@ -1,0 +1,17 @@
+# Each workflow names the actions it uses by their exact commit. This opens
+# one pull request a month that moves them to their latest releases, so that
+# they do not fall behind.
+
+version: 2
+
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns:
+          - '*'
