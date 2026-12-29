@@ -27,6 +27,18 @@ These are targets set by a small team of maintainers, not guarantees. We will ke
 
 Please keep the issue private until a fix is released, or until 90 days after we acknowledge your report, whichever comes first. If a fix needs longer, we will agree a date with you. We publish an advisory with each security fix.
 
+### When a flaw is found
+
+What maintainers do, in this order, whether the flaw is in DonorOS or in a package it is built on.
+
+1. **Find out who is exposed.** Which releases have the flaw, and what someone needs to use it: nothing, an account, or a role. A flaw that is not yet public is worked on in private until its fix is released.
+2. **Close what we run.** Take the public demo offline if the flaw can be reached there, before anything else.
+3. **Fix it alone.** The release holds the fix and nothing else, so that it is quick to check and safe to apply. It passes every check a release passes, and the check for published advisories.
+4. **Release it.** The changelog opens with who is affected, what someone could have done, and what to change if it was used.
+5. **Tell people.** Publish an advisory on GitHub, which emails whoever watches for security alerts, and add the fix to [Security and updates](https://donoros.org/docs/security) on the website.
+6. **Bring the demo back.** Look for signs of use, replace its secrets once any access it had given out has expired, and check it before it opens.
+7. **Learn from it.** Ask what would have found the flaw sooner, and change that.
+
 ## Supported versions
 
 Security fixes are released for the latest minor version of DonorOS, and are applied to the `main` branch.
