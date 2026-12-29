@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Imports;
 
+use App\Enums\AffiliationRole;
 use App\Enums\ConstituentType;
 use App\Enums\HouseholdRole;
 use App\Services\Constituents\MatchKeyService;
@@ -12,8 +13,8 @@ use App\Services\Organization\OrganizationSettingsService;
 use Closure;
 
 /**
- * Reads one row of a constituent file: who it is, how to reach them, and
- * what they have asked not to be sent.
+ * Reads one row of a constituent file: who it is, how to reach them, what
+ * they have asked not to be sent, and the organization they belong to.
  *
  * One email address and one phone number are imported: the row's own, or,
  * when that is blank, the first of the others it gives. A row that gives
@@ -32,6 +33,21 @@ final class ConstituentRowInterpreter
     private const array ORGANIZATION = [
         'organization', 'organisation', 'org', 'o', 'company', 'business', 'corporation', 'corporate', 'foundation', 'nonprofit',
         'church', 'group', 'government', 'school',
+    ];
+
+    /**
+     * What a file calls each role at an organization.
+     */
+    private const array AFFILIATION_ROLES = [
+        'employee' => AffiliationRole::Employee, 'staff' => AffiliationRole::Employee, 'staffmember' => AffiliationRole::Employee,
+        'employer' => AffiliationRole::Employee, 'employment' => AffiliationRole::Employee, 'worksat' => AffiliationRole::Employee,
+        'worksfor' => AffiliationRole::Employee,
+        'boardmember' => AffiliationRole::BoardMember, 'board' => AffiliationRole::BoardMember, 'trustee' => AffiliationRole::BoardMember,
+        'owner' => AffiliationRole::Owner, 'coowner' => AffiliationRole::Owner, 'founder' => AffiliationRole::Owner,
+        'dafadvisor' => AffiliationRole::DafAdvisor, 'donoradvisor' => AffiliationRole::DafAdvisor, 'fundadvisor' => AffiliationRole::DafAdvisor,
+        'contact' => AffiliationRole::Contact, 'contactperson' => AffiliationRole::Contact, 'maincontact' => AffiliationRole::Contact,
+        'primarycontact' => AffiliationRole::Contact,
+        'other' => AffiliationRole::Other,
     ];
 
     /**
@@ -69,6 +85,9 @@ final class ConstituentRowInterpreter
         'household_key' => ['The household ID', 255],
         'email' => ['The email address', 255],
         'phone' => ['The phone number', 32],
+        'affiliation_legacy_id' => ['The organization\'s legacy ID', 255],
+        'affiliation' => ['The organization\'s name', 255],
+        'affiliation_title' => ['The title', 255],
     ];
 
     private const array ADDRESS_LIMITS = [
@@ -95,7 +114,7 @@ final class ConstituentRowInterpreter
 
         $first = $field('first_name');
         $last = $field('last_name');
-        $organization = $field('organization_name');
+        $organization = $namedOrganization = $field('organization_name');
         $fullName = $field('full_name');
         $type = $this->type($field('type'), $first ?? $last ?? $fullName, $organization, $issues);
 
@@ -158,6 +177,9 @@ final class ConstituentRowInterpreter
             'do_not_mail' => $this->flag($field('do_not_mail'), 'Do not mail', $issues),
             'do_not_call' => $this->flag($field('do_not_call'), 'Do not call', $issues),
             'deceased' => $type === ConstituentType::Individual && $this->flag($field('deceased'), 'Deceased', $issues),
+            ...$type === ConstituentType::Individual
+                ? $this->affiliation($field, $namedOrganization, $issues)
+                : ['affiliation_legacy_id' => null, 'affiliation' => null, 'affiliation_role' => null, 'affiliation_title' => null],
         ];
 
         return new ParsedRow($values, [...$issues, ...$this->tooLong($values, self::LIMITS)]);
@@ -227,6 +249,42 @@ final class ConstituentRowInterpreter
         }
 
         return $role?->value;
+    }
+
+    /**
+     * The organization a person's row names, by its legacy ID or by its
+     * name, and what they are there. An organization's name on a person's
+     * row is theirs, as in a file with one column for both, unless it is
+     * the name of a household, which some systems keep in that column. A
+     * role or a title with no organization says nothing that can be kept.
+     *
+     * @param  callable(string): ?string  $field
+     * @param  list<string>  $issues
+     * @return array{affiliation_legacy_id: string|null, affiliation: string|null, affiliation_role: string|null, affiliation_title: string|null}
+     */
+    private function affiliation(callable $field, ?string $namedOrganization, array &$issues): array
+    {
+        $legacyId = $field('affiliation_legacy_id');
+        $isHousehold = $namedOrganization !== null && preg_match('/\b(household|family)$/i', $namedOrganization) === 1;
+        $name = $field('affiliation') ?? ($isHousehold ? null : $namedOrganization);
+
+        if ($legacyId === null && $name === null) {
+            return ['affiliation_legacy_id' => null, 'affiliation' => null, 'affiliation_role' => null, 'affiliation_title' => null];
+        }
+
+        $stated = $field('affiliation_role');
+        $role = $stated === null ? AffiliationRole::Contact : (self::AFFILIATION_ROLES[$this->parser->key($stated)] ?? null);
+
+        if ($role === null) {
+            $issues[] = "\"{$stated}\" is not a role at an organization DonorOS knows. Use employee, board member, owner, DAF advisor, contact, or other. A job title belongs in a title column.";
+        }
+
+        return [
+            'affiliation_legacy_id' => $legacyId,
+            'affiliation' => $name,
+            'affiliation_role' => $role?->value,
+            'affiliation_title' => $field('affiliation_title'),
+        ];
     }
 
     /**

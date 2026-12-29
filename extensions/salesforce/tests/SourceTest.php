@@ -119,20 +119,20 @@ describe('what each kind becomes', function () {
 
         expect(salesforceRows(ImportType::Constituents))->toBe([
             [
-                'legacy_id' => '003-1', 'type' => 'individual', 'prefix' => 'Ms.', 'first_name' => 'Marian', 'last_name' => 'Vale', 'household_key' => '001-1',
-                'email' => 'marian.vale@example.org', 'other_emails' => 'marian@larkfield.example', 'phone' => '(555) 555-0102', 'other_phones' => '(555) 555-0101', ...$home, 'do_not_call' => 'yes',
-            ],
-            // The address that bounced is left out, wherever it is kept.
-            ['legacy_id' => '003-2', 'type' => 'individual', 'first_name' => 'Theo', 'last_name' => 'Vale', 'household_key' => '001-1', 'email' => 'theo.vale@example.org', ...$home, 'do_not_email' => 'yes'],
-            ['legacy_id' => '003-3', 'type' => 'individual', 'first_name' => 'June', 'last_name' => 'Okafor', 'household_key' => '001-2', 'deceased' => 'yes'],
-            // A contact of an organization is in no household that Salesforce keeps.
-            ['legacy_id' => '003-4', 'type' => 'individual', 'first_name' => 'Dana', 'last_name' => 'Whitlock', 'email' => 'dana@larkfield.example', 'phone' => '(555) 555-0131'],
-            ['legacy_id' => '003-5', 'type' => 'individual', 'first_name' => 'Priya', 'last_name' => 'Anand', 'email' => 'priya.anand@example.org', 'do_not_email' => 'yes', 'do_not_call' => 'yes'],
-            [
                 'legacy_id' => '001-3', 'type' => 'organization', 'organization_name' => 'Larkfield Community Foundation', 'phone' => '(555) 555-0130',
                 'address_line1' => '1 Larkfield Plaza', 'address_line2' => 'Suite 400', 'city' => 'Eugene', 'region' => 'OR', 'postal_code' => '97401', 'country' => 'United States',
             ],
             ['legacy_id' => '001-5', 'type' => 'organization', 'organization_name' => 'Brightwater Hardware'],
+            [
+                'legacy_id' => '003-1', 'type' => 'individual', 'prefix' => 'Ms.', 'first_name' => 'Marian', 'last_name' => 'Vale', 'household_key' => '001-1',
+                'email' => 'marian.vale@example.org', 'other_emails' => 'marian@larkfield.example', 'phone' => '(555) 555-0102', 'other_phones' => '(555) 555-0101', ...$home, 'do_not_call' => 'yes',
+            ],
+            // The address that bounced is left out, wherever it is kept.
+            ['legacy_id' => '003-2', 'type' => 'individual', 'first_name' => 'Theo', 'last_name' => 'Vale', 'household_key' => '001-1', 'email' => 'theo.vale@example.org', ...$home, 'do_not_email' => 'yes', 'affiliation_legacy_id' => '001-5'],
+            ['legacy_id' => '003-3', 'type' => 'individual', 'first_name' => 'June', 'last_name' => 'Okafor', 'household_key' => '001-2', 'deceased' => 'yes'],
+            // A contact of an organization is in no household that Salesforce keeps, and belongs to it. An account NPSP made for one person is no organization.
+            ['legacy_id' => '003-4', 'type' => 'individual', 'first_name' => 'Dana', 'last_name' => 'Whitlock', 'email' => 'dana@larkfield.example', 'phone' => '(555) 555-0131', 'affiliation_legacy_id' => '001-3'],
+            ['legacy_id' => '003-5', 'type' => 'individual', 'first_name' => 'Priya', 'last_name' => 'Anand', 'email' => 'priya.anand@example.org', 'do_not_email' => 'yes', 'do_not_call' => 'yes'],
         ]);
     });
 
@@ -149,7 +149,7 @@ describe('what each kind becomes', function () {
         $this->salesforce->change('Contact', SalesforceRecords::id('003', 1), [
             'npe01__HomeEmail__c' => 'none given', 'MobilePhone' => str_repeat('5', 33), 'MailingStreet' => null,
         ]);
-        $page = salesforce()->page(ImportType::Constituents, null);
+        $page = salesforcePages(ImportType::Constituents)[1];
 
         expect($page->rows[0]['email'])->toBe('marian.vale@example.org')
             ->and($page->rows[0]['other_emails'])->toBe('marian@larkfield.example')
@@ -246,7 +246,7 @@ describe('reading a page at a time', function () {
             }
         };
 
-        expect(array_column(salesforceRows(ImportType::Constituents), 'legacy_id'))->toBe(['003-1', '003-2', '003-3', '003-4', '003-5', '003-6', '001-3', '001-5']);
+        expect(array_column(salesforceRows(ImportType::Constituents), 'legacy_id'))->toBe(['001-3', '001-5', '003-1', '003-2', '003-3', '003-4', '003-5', '003-6']);
     });
 
     it('keeps two records apart whose IDs differ only in their capitals', function () {
@@ -275,6 +275,13 @@ describe('reading a page at a time', function () {
             ->and(fn () => salesforce()->page(ImportType::Funds, ['list' => 'units', 'after' => $value, 'has' => []]))->toThrow(LogicException::class)
             ->and($this->salesforce->queries)->toBe([]);
     })->with(["' OR Name != '", "0030000000000001AA'", "003000000000001AAA\n", '003000000000001', 'Vale']);
+
+    it('reads constituents again from the beginning when an upgrade changed the lists a cursor names', function () {
+        $page = salesforce()->page(ImportType::Constituents, ['list' => 'contacts', 'after' => SalesforceRecords::id('003', 2), 'has' => []]);
+
+        expect(array_column($page->rows, 'type'))->each->toBe('organization')
+            ->and($page->next)->toBe(['list' => 'people', 'after' => null, 'has' => null]);
+    });
 
     it('asks for no column a cursor names that the source does not know', function () {
         salesforce()->page(ImportType::Gifts, ['list' => 'opportunities', 'after' => null, 'has' => ['CurrencyIsoCode FROM User', 'Name']]);

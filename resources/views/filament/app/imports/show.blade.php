@@ -167,6 +167,17 @@
                     </p>
                 @endif
 
+                @if ($affiliationsLeftOut > 0)
+                    <p class="dos-card text-ink-soft max-w-3xl p-4 text-sm" role="note" data-import-affiliations-left-out>
+                        <span class="text-ink font-medium tabular-nums">{{ number_format($affiliationsLeftOut) }}</span>
+                        {{ $affiliationsLeftOut === 1 ? 'person names' : 'people name' }} an organization that DonorOS cannot find.
+                        They come in without it. An organization is found when it is on file, or on a row above its people, and when only one has its name.
+                        @if ($run->status === \App\Enums\ImportRunStatus::Ready && ! $run->isFromSource())
+                            To keep who belongs where, import the organizations first.
+                        @endif
+                    </p>
+                @endif
+
                 @if ($leftOut !== [])
                     <p class="dos-card text-ink-soft max-w-3xl p-4 text-sm" role="note" data-import-left-out>
                         Some records were read and are not brought over:

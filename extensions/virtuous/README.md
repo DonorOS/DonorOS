@@ -42,7 +42,7 @@ On a public demo no source is offered, whatever key is set.
 | Project | A fund, with its name, code, description, and whether it is active. Its external accounting code is the fund's GL code. A project within another becomes a fund of its own |
 | Campaign | A campaign, with its name, description, dates, giving goal, and whether it is archived. A goal of zero is no goal |
 | Household contact | A household, with each of its individuals as a person in it, at the contact's address |
-| Any other contact, such as an organization or a foundation | An organization at the contact's address, and each individual it lists as a person of their own, in a household of their own, with no address |
+| Any other contact, such as an organization or a foundation | An organization at the contact's address, and each individual it lists as a person of their own, in a household of their own, with no address. Each is a contact of the organization on both profiles |
 | Gift | A gift, split between funds as it was designated to projects |
 | Contact note | A note on the timeline of the constituent its contact's records go to |
 
@@ -79,7 +79,7 @@ On a public demo no source is offered, whatever key is set.
 
 - Pledges, recurring gift schedules, tributes, and premiums. A payment made toward a pledge or a recurring gift comes over as a gift.
 - Communications and segments, other than to find a gift's campaign.
-- Tags, custom fields, relationships between contacts, and events.
+- Tags, custom fields, relationships between contacts, and events. An individual listed under an organization is joined to it, as above.
 - The organization a gift passed through, as above.
 - Card and bank details. The source reads none into a row.
 

@@ -168,6 +168,58 @@ final class ImportMatcher
     }
 
     /**
+     * The organization a person's row says they belong to: the one its
+     * legacy ID names, or, when it gives none, the only one with its name.
+     * A reason comes back when there is no such organization, or no telling
+     * which. Null when the row names none.
+     *
+     * @param  array<string, mixed>  $values  A constituent row as `ConstituentRowInterpreter` read it.
+     * @param  string  $source  The name the run keeps identifiers under.
+     */
+    public function affiliatedOrganization(array $values, string $source): Constituent|string|null
+    {
+        $legacyId = $values['affiliation_legacy_id'] ?? null;
+        $name = $values['affiliation'] ?? null;
+
+        if (is_string($legacyId)) {
+            $organization = $this->constituentByLegacyId($legacyId, $source);
+
+            return $organization?->isOrganization() === true ? $organization : 'Their organization, '.(is_string($name) ? $name : "\"{$legacyId}\"").', is not on file.';
+        }
+
+        if (! is_string($name)) {
+            return null;
+        }
+
+        $organizations = Constituent::query()
+            ->where('type', ConstituentType::Organization)
+            ->whereRaw('lower(organization_name) = ?', [mb_strtolower($name)])
+            ->limit(2)
+            ->get();
+
+        return match ($organizations->count()) {
+            1 => $organizations->sole(),
+            0 => "Their organization, {$name}, is not on file.",
+            default => "More than one organization is named {$name}.",
+        };
+    }
+
+    /**
+     * What makes an earlier row of the file the organization a person's row
+     * names: a key `constituentKeys()` gives that row.
+     *
+     * @param  array<string, mixed>  $values
+     */
+    public function affiliatedOrganizationKey(array $values): ?string
+    {
+        return match (true) {
+            is_string($values['affiliation_legacy_id'] ?? null) => "id:{$values['affiliation_legacy_id']}",
+            is_string($values['affiliation'] ?? null) => 'organization:'.$this->nameKey(['organization_name' => $values['affiliation']]),
+            default => null,
+        };
+    }
+
+    /**
      * The household a legacy household ID names, if one has been imported.
      */
     public function household(string $legacyId, string $source): ?Household

@@ -119,7 +119,7 @@ final class SalesforceRecords
             [
                 'Id' => self::id('003', 2), 'AccountId' => self::id('001', 1), 'npsp__HHId__c' => self::id('001', 1), 'FirstName' => 'Theo', 'LastName' => 'Vale',
                 'Email' => 'theo.old@example.org', 'IsEmailBounced' => true, 'npe01__HomeEmail__c' => 'theo.old@example.org', 'npe01__AlternateEmail__c' => 'theo.vale@example.org',
-                ...$home, 'HasOptedOutOfEmail' => true,
+                ...$home, 'HasOptedOutOfEmail' => true, 'npsp__Primary_Affiliation__c' => self::id('001', 5),
             ],
             [
                 'Id' => self::id('003', 3), 'AccountId' => self::id('001', 2), 'npsp__HHId__c' => self::id('001', 2), 'FirstName' => 'June', 'LastName' => 'Okafor',

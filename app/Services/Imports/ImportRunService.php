@@ -204,6 +204,23 @@ final class ImportRunService
     }
 
     /**
+     * How many people a run brings in without their role at the organization
+     * their row names, because the organization is not on file and is on no
+     * earlier row. Once the rows are cleared there is nothing to count.
+     */
+    public function affiliationsLeftOutCount(ImportRun $run): int
+    {
+        if ($run->type !== ImportType::Constituents || $run->rowsAreCleared()) {
+            return 0;
+        }
+
+        return $run->rows()
+            ->whereIn('status', [ImportRowStatus::New, ImportRowStatus::Created])
+            ->where('parsed->affiliation_left_out', true)
+            ->count();
+    }
+
+    /**
      * @return list<string>
      */
     public function errorHeadings(ImportRun $run): array

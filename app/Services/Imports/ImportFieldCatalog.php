@@ -304,6 +304,18 @@ final class ImportFieldCatalog
                 'household role', 'role in household', 'household member role', 'household position', 'hh role', 'relationship to head of household',
                 'relationship to household', 'household relationship',
             ]),
+            new ImportField('affiliation_legacy_id', 'Their organization\'s legacy ID', [
+                'affiliation id', 'affiliated organization id', 'employer id', 'employer account id', 'parent organization id', 'parent account id',
+            ]),
+            new ImportField('affiliation', 'Their organization', [
+                'affiliation', 'affiliated organization', 'employer', 'employer name', 'workplace', 'place of work', 'works for', 'works at',
+            ]),
+            new ImportField('affiliation_role', 'Role at their organization', [
+                'affiliation role', 'affiliation type', 'organization role', 'role at organization',
+            ]),
+            new ImportField('affiliation_title', 'Title at their organization', [
+                'affiliation title', 'job title', 'position', 'occupation title', 'professional title', 'business title',
+            ]),
             new ImportField('email', 'Email', ['email', 'email address', 'primary email', 'home email', 'work email', 'email 1', 'email1']),
             new ImportField('phone', 'Phone', [
                 'phone', 'phone number', 'telephone', 'primary phone', 'main phone', 'home phone', 'mobile', 'mobile phone', 'cell', 'cell phone', 'work phone',

@@ -119,7 +119,7 @@ describe('what each kind becomes', function () {
                 'address_line1' => '1 Riverbend Plaza', 'address_line2' => 'Suite 400', 'city' => 'Eugene', 'region' => 'OR', 'postal_code' => '97401', 'country' => 'United States',
             ],
             // Someone an organization lists is a person of their own, in no household of the organization's and at no address of its.
-            ['legacy_id' => 'I-200300', 'type' => 'individual', 'first_name' => 'Priya', 'last_name' => 'Natarajan', 'email' => 'priya@riverbend.example', 'phone' => '(555) 019-4400'],
+            ['legacy_id' => 'I-200300', 'type' => 'individual', 'first_name' => 'Priya', 'last_name' => 'Natarajan', 'email' => 'priya@riverbend.example', 'phone' => '(555) 019-4400', 'affiliation_legacy_id' => 'C-100300'],
             [
                 'legacy_id' => 'I-200500', 'type' => 'individual', 'first_name' => 'June', 'last_name' => 'Okafor', 'deceased' => 'yes',
                 'household_key' => '100500', 'household_role' => 'primary', 'address_line1' => '88 Elm Street', 'city' => 'Salem', 'region' => 'OR', 'postal_code' => '97301', 'country' => 'United States',

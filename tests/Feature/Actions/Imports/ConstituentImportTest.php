@@ -8,6 +8,7 @@ use App\Enums\HouseholdRole;
 use App\Enums\ImportRunStatus;
 use App\Enums\ImportType;
 use App\Models\Address;
+use App\Models\Affiliation;
 use App\Models\Constituent;
 use App\Models\EmailAddress;
 use App\Models\ExternalReference;
@@ -176,6 +177,105 @@ it('counts the households with someone whose role in them is not given', functio
     'someone on their own' => [['Ada,Vale,H-1,', 'Ben,Vale,H-2,', 'Cy,Vale,,'], 0],
     'two households, one of three people' => [['Ada,Vale,H-1,', 'Ben,Vale,H-1,Spouse', 'Cy,Vale,H-1,', 'Dee,Hart,H-2,', 'Eli,Hart,H-2,'], 2],
 ]);
+
+it('gives a person their role at the organization their row names, by its ID or by its name', function () {
+    $onFile = Constituent::factory()->organization()->create(['organization_name' => 'Northside Bakery']);
+    $run = runImport(checkImport(ImportType::Constituents, <<<'CSV'
+        Donor ID,First Name,Last Name,Organization,Employer ID,Employer,Affiliation Role,Job Title
+        C-1,,,Harbor Fund,,,,
+        C-2,Ada,Vale,,C-1,,Board Member,Treasurer
+        C-3,Ben,Hart,,,northside bakery,Staff,
+        C-4,Cy,Lund,Harbor Fund,,,,Advisor
+        C-5,Dee,Moss,,,,Trustee,Chair
+        CSV));
+
+    $harbor = Constituent::query()->where('organization_name', 'Harbor Fund')->sole();
+
+    expect(importRows($run))->toBe([
+        2 => ['created', 'Imported as Harbor Fund.'],
+        3 => ['created', 'Imported as Ada Vale.'],
+        4 => ['created', 'Imported as Ben Hart.'],
+        5 => ['created', 'Imported as Cy Lund.'],
+        6 => ['created', 'Imported as Dee Moss.'],
+    ])
+        ->and(Affiliation::query()->with('constituent')->orderBy('id')->get()->map(fn (Affiliation $held): array => [
+            $held->constituent->display_name, $held->organization_id, $held->role->value, $held->title, $held->is_primary_contact, $held->ended_on,
+        ])->all())->toBe([
+            ['Ada Vale', $harbor->id, 'board_member', 'Treasurer', false, null],
+            ['Ben Hart', $onFile->id, 'employee', null, false, null],
+            ['Cy Lund', $harbor->id, 'contact', 'Advisor', false, null],
+        ])
+        ->and(app(ImportRunService::class)->affiliationsLeftOutCount($run))->toBe(0);
+});
+
+it('takes no household for the organization a person belongs to', function () {
+    $family = Constituent::factory()->organization()->create(['organization_name' => 'Vale Family Foundation']);
+    $run = runImport(checkImport(ImportType::Constituents, <<<'CSV'
+        Donor ID,First Name,Last Name,Organization
+        C-1,Ada,Vale,Vale Household
+        C-2,Ben,Vale,The Vale Family
+        C-3,Cy,Vale,Vale Family Foundation
+        CSV));
+
+    expect(importRows($run))->toBe([
+        2 => ['created', 'Imported as Ada Vale.'],
+        3 => ['created', 'Imported as Ben Vale.'],
+        4 => ['created', 'Imported as Cy Vale.'],
+    ])
+        ->and(Affiliation::query()->sole()->organization_id)->toBe($family->id);
+});
+
+it('brings a person in without an organization it cannot find, and says so', function () {
+    Constituent::factory()->organization()->count(2)->create(['organization_name' => 'Two Rivers']);
+    $run = checkImport(ImportType::Constituents, <<<'CSV'
+        Donor ID,First Name,Last Name,Organization,Employer ID,Employer
+        C-1,Ada,Vale,,,Unknown Works
+        C-2,Ben,Hart,,,Two Rivers
+        C-3,Cy,Lund,,C-2,
+        C-4,Dee,Moss,,C-5,Harbor Fund
+        C-5,,,Harbor Fund,,
+        CSV);
+
+    // Nothing about the rows needs a person's attention, and the count says what is left behind.
+    expect(importRows($run))->toBe(array_fill_keys(range(2, 6), ['new', null]))
+        ->and(app(ImportRunService::class)->affiliationsLeftOutCount($run))->toBe(4);
+
+    $run = runImport($run);
+
+    expect(importRows($run))->toBe([
+        2 => ['created', 'Imported as Ada Vale. Their organization, Unknown Works, is not on file. Nothing is kept of their role there.'],
+        3 => ['created', 'Imported as Ben Hart. More than one organization is named Two Rivers. Nothing is kept of their role there.'],
+        4 => ['created', 'Imported as Cy Lund. Their organization, "C-2", is not on file. Nothing is kept of their role there.'],
+        5 => ['created', 'Imported as Dee Moss. Their organization, Harbor Fund, is not on file. Nothing is kept of their role there.'],
+        6 => ['created', 'Imported as Harbor Fund.'],
+    ])
+        ->and(app(ImportRunService::class)->affiliationsLeftOutCount($run))->toBe(4)
+        ->and(Affiliation::query()->count())->toBe(0);
+});
+
+it('takes a role at an organization it does not know as a problem with the row', function () {
+    $run = checkImport(ImportType::Constituents, "First Name,Last Name,Employer,Affiliation Role\nAda,Vale,Harbor Fund,Volunteer Captain\n");
+
+    expect(importRows($run))->toBe([2 => ['issue', '"Volunteer Captain" is not a role at an organization DonorOS knows. Use employee, board member, owner, DAF advisor, contact, or other. A job title belongs in a title column.']]);
+});
+
+it('adds an organization to someone on file who has never had a role there, when asked to fill in what is blank', function () {
+    $people = "Donor ID,First Name,Last Name,Organization\nC-1,,,Harbor Fund\nC-2,Ada,Vale,\nC-3,Ben,Hart,\n";
+    runImport(checkImport(ImportType::Constituents, $people));
+    $harbor = Constituent::query()->where('organization_name', 'Harbor Fund')->sole();
+    $ben = Constituent::query()->where('first_name', 'Ben')->sole();
+    Affiliation::factory()->create(['constituent_id' => $ben->id, 'organization_id' => $harbor->id, 'ended_on' => '2024-01-31']);
+    $again = "Donor ID,First Name,Last Name,Employer ID,Job Title\nC-2,Ada,Vale,C-1,Controller\nC-3,Ben,Hart,C-1,Clerk\n";
+
+    runImport(checkImport(ImportType::Constituents, $again), DuplicatePolicy::Skip);
+    expect(Affiliation::query()->count())->toBe(1);
+
+    expect(importRows(runImport(checkImport(ImportType::Constituents, $again), DuplicatePolicy::UpdateBlanks)))->toBe([
+        2 => ['updated', 'Added to Ada Vale: role at their organization.'],
+        3 => ['skipped', 'Already on file as Ben Hart, with nothing blank to fill in.'],
+    ])
+        ->and($harbor->affiliates()->count())->toBe(2);
+});
 
 it('gives someone who joins a household at another address an address of their own', function () {
     runImport(checkImport(ImportType::Constituents, <<<'CSV'

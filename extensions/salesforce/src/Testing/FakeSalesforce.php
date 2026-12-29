@@ -54,6 +54,7 @@ final class FakeSalesforce
             'npe01__WorkEmail__c', 'npe01__AlternateEmail__c', 'npe01__Preferred_Email__c', 'Phone', 'HomePhone', 'npe01__WorkPhone__c',
             'MobilePhone', 'OtherPhone', 'npe01__PreferredPhone__c', 'MailingStreet', 'MailingCity', 'MailingState', 'MailingPostalCode',
             'MailingCountry', 'npsp__Undeliverable_Address__c', 'HasOptedOutOfEmail', 'DoNotCall', 'npsp__Do_Not_Contact__c', 'npsp__Deceased__c',
+            'npsp__Primary_Affiliation__c',
         ],
         'Opportunity' => [
             'Id', 'Amount', 'CloseDate', 'IsWon', 'CampaignId', 'Description', 'AccountId', 'npsp__Primary_Contact__c', 'npsp__Acknowledgment_Status__c',
@@ -78,6 +79,7 @@ final class FakeSalesforce
      */
     private const array RELATIONS = [
         'Campaign' => ['Parent' => ['ParentId', 'Campaign']],
+        'Contact' => ['Account' => ['AccountId', 'Account']],
         'Opportunity' => ['Account' => ['AccountId', 'Account']],
         'npsp__Account_Soft_Credit__c' => ['npsp__Account__r' => ['npsp__Account__c', 'Account']],
         'npsp__Allocation__c' => ['npsp__Payment__r' => ['npsp__Payment__c', 'npe01__OppPayment__c']],

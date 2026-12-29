@@ -119,6 +119,10 @@ Each row is one person or one organization. A row that names two people, such as
 
 To set the roles of people who are in DonorOS already, choose Spouse or Child on their profile. Data Health lists those an import left without one. You can also upload the file again with a role column and choose to fill in what is blank: a spouse or a child whose role nobody has set is given it, and no other role is changed.
 
+**Say where someone works or serves.** A person's row can name their organization, by its legacy ID or by its name, with their role there and their title. The role is employee, board member, owner, DAF advisor, contact, or other, and is contact when the row gives none. A person's row that has a name in the column for organizations, as in a file with one column for both, is read the same way, unless it is the name of a household, such as "Smith Household". The organization has to be on file, or on a row above its people, so put organizations first. When DonorOS cannot find it, or more than one has its name, the person comes in without it, the row says so, and the import's page counts them. No organization is ever made from a name on a person's row. A second organization for the same person is added on their profile.
+
+To add organizations to people who are in DonorOS already, upload the file again and choose to fill in what is blank. Someone who has or has had a role at the organization keeps what is on file.
+
 A constituent comes with a name, one email address, one phone number, one postal address, the opt-outs for email, mail, and calls, and whether they are deceased. An opt-out is never removed by an import.
 
 **One email address and one phone number are kept for a constituent.** Of two email or phone columns in a file, the one whose header names it more plainly is the main one, wherever it stands: `Email` before `Work Email`, and `Home Phone` before `Mobile`. The other is matched to the field of further ones. A row's main email address is imported, or, when that is blank, the first of the others, and the same goes for its phone number. The rest are left behind, and the import's page says how many constituents have more than one, so that you know what stayed in the other system. An address or a number given twice, such as `617-555-0100` and `(617) 555-0100`, is one.
@@ -145,7 +149,7 @@ Only a legacy ID makes two notes the same. A file whose notes have no IDs logs t
 - **More than one email address or phone number** for a constituent, as above.
 - **Pledges and recurring gifts.** A subscription cannot be moved from one payment processor to another by an import. The gifts a recurring plan produced come in as gifts. Donors start a new recurring gift from a giving page.
 - **Receipts.** A receipt issued by another system is not imported. Mark its gifts as already acknowledged, and DonorOS will not ask for one.
-- **Tributes, custom fields, tasks, relationships between constituents, and attached files.** A task is not a kind of note: leave open tasks out, or bring them in as notes.
+- **Tributes, custom fields, tasks, relationships between two people, and attached files.** A household and a person's organization are brought over, as above. A task is not a kind of note: leave open tasks out, or bring them in as notes.
 - **More than one soft credit for one row of a gift**, and more than one postal address for a constituent.
 - **Gifts in another currency** than your organization's. An import converts nothing, so such a gift is set aside.
 
@@ -193,9 +197,13 @@ These are the fields an import reads, by key. A source names each value by its k
 | `type` | Individual or organization. Without it, a row with an organization name and no person's name is an organization |
 | `prefix`, `first_name`, `middle_name`, `last_name`, `suffix` | A person's name |
 | `full_name` | A person's name in one value, where it is not in parts |
-| `organization_name` | An organization's name |
+| `organization_name` | An organization's name. On a person's row, their organization's |
 | `household_key` | The household's ID. Rows that share one join one household |
 | `household_role` | The person's role in it: primary, spouse, child, or other. Read only with a household ID |
+| `affiliation_legacy_id` | The legacy ID of the organization the person belongs to |
+| `affiliation` | That organization's name, where there is no ID |
+| `affiliation_role` | Their role there: employee, board member, owner, DAF advisor, contact, or other |
+| `affiliation_title` | Their title there |
 | `email`, `phone` | The one email address and the one phone number that are kept |
 | `other_emails`, `other_phones` | Further ones, several to a value when separated by commas, semicolons, or line breaks. The first is imported when `email` or `phone` is blank. The rest are counted and not imported |
 | `address_line1`, `address_line2`, `city`, `region`, `postal_code`, `country` | A postal address |

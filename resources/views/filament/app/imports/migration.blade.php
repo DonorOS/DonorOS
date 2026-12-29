@@ -107,6 +107,13 @@
                             </p>
                         @endif
 
+                        @if ($report->affiliationsLeftOut > 0)
+                            <p class="text-ink-soft" data-migration-affiliations-left-out>
+                                {{ number_format($report->affiliationsLeftOut) }} {{ $report->affiliationsLeftOut === 1 ? 'person names' : 'people name' }}
+                                an organization that is not among these records. They come in without it.
+                            </p>
+                        @endif
+
                         @if ($report->leftOut !== [])
                             <p class="text-ink-soft" data-migration-left-out>
                                 Some records in {{ $source }} were read and are not brought over:

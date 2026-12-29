@@ -21,6 +21,7 @@ final readonly class MigrationReport
      * @param  int  $moreContactDetails  The constituents with more than one email address or phone number where they come from.
      * @param  array<string, int>  $leftOut  How many records the source read and did not hand over, by what they are.
      * @param  int  $unstatedHouseholdRoles  The households with someone whose row does not say how they belong to it.
+     * @param  int  $affiliationsLeftOut  The people whose row names an organization that is not found.
      */
     public function __construct(
         public array $runs,
@@ -34,5 +35,6 @@ final readonly class MigrationReport
         public int $moreContactDetails = 0,
         public array $leftOut = [],
         public int $unstatedHouseholdRoles = 0,
+        public int $affiliationsLeftOut = 0,
     ) {}
 }

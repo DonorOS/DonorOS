@@ -417,6 +417,17 @@ it('says how many constituents have more email addresses or phone numbers than D
         ->assertDontSeeHtml('data-import-more-contact-details');
 });
 
+it('says how many people name an organization that cannot be found', function () {
+    $run = checkImport(ImportType::Constituents, "First Name,Last Name,Organization,Employer\n,,Harbor Fund,\nAda,Vale,,Harbor Fund\nBen,Hart,,Unknown Works\n", by: $this->admin);
+
+    importPage($run, $this->admin)
+        ->assertSeeHtml('data-import-affiliations-left-out')
+        ->assertSeeInOrder(['1', 'person names', 'an organization that DonorOS cannot find.', 'import the organizations first.']);
+
+    importPage(checkImport(ImportType::Constituents, "First Name,Last Name\nCy,Lund\n", by: $this->admin), $this->admin)
+        ->assertDontSeeHtml('data-import-affiliations-left-out');
+});
+
 it('says how many households have someone whose role in them is not given', function () {
     $couples = "First Name,Last Name,Household ID,Household Role\nAda,Vale,H-1,\nBen,Vale,H-1,\nCy,Hart,H-2,Primary\nDee,Hart,H-2,Spouse\n";
     $run = checkImport(ImportType::Constituents, $couples, by: $this->admin);

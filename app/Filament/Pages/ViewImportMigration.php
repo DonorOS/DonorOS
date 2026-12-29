@@ -248,6 +248,10 @@ final class ViewImportMigration extends Page
             $notes[] = number_format($report->unstatedHouseholdRoles).' '.($report->unstatedHouseholdRoles === 1 ? 'household' : 'households').' with a role to set';
         }
 
+        if ($report->affiliationsLeftOut > 0) {
+            $notes[] = number_format($report->affiliationsLeftOut).' without the organization they name';
+        }
+
         if ($report->amountCents !== null) {
             $amount = app(MoneyService::class)->format($report->amountCents, app(OrganizationSettingsService::class)->currency());
             $notes[] = $hasBeenImported ? "{$amount} recorded" : "{$amount} to import";

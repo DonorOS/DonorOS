@@ -64,7 +64,7 @@ When a field or an object is hidden, reading stops and names it, so that it can 
 | --- | --- |
 | General Accounting Unit | A fund, with its name, description, and whether it is active |
 | Campaign | A campaign, with its name, dates, whether it is active, and the campaign it is part of |
-| Contact | A person, in the household NPSP keeps them in |
+| Contact | A person, in the household NPSP keeps them in, and joined to their organization |
 | Account of an organization | An organization |
 | Opportunity | A gift for each payment received, split between funds as it was allocated |
 | Payment | A gift of its own, or a refund |
@@ -75,6 +75,7 @@ Each record keeps its Salesforce ID, so a later migration finds it again. A gift
 ### Constituents
 
 - **Households.** A household account, or a household record in the older model, is not a constituent: the people in it are, together in one household. An account NPSP made for one person, or to hold everyone without another, is not a constituent either. A contact kept under an organization is a person in a household of their own.
+- **Organizations.** A person is joined to their primary affiliation in NPSP, or, when they have none, to the organization they are kept under, as a contact there. NPSP's other affiliations, and the role and dates of each, are not read: add those that matter on the person's profile.
 - **Email addresses and phone numbers.** DonorOS keeps one of each: the one Salesforce shows as the contact's email or phone, then the one NPSP prefers, then the first of the others. The import page counts the people who have more. An address Salesforce marks as bounced is left out and counted, as is one that is not an email address. A fax number is not a phone.
 - **Postal address.** The mailing address comes over for a contact, and the billing address for an organization. One marked as undeliverable, or with no street, is left out and counted. NPSP's list of other and seasonal addresses is not read.
 - **Preferences.** Email Opt Out in Salesforce does not tell a newsletter from any other email, so it is taken for no email at all: that person's receipts are printed and not emailed. Do Not Contact asks for no call and no email. Do Not Call comes over as it is. Salesforce has no preference about mail.
@@ -104,7 +105,7 @@ Each record keeps its Salesforce ID, so a later migration finds it again. A gift
 ## What is not brought over
 
 - Pledges and their schedules, recurring donations, and engagement plans. The payments made toward them come over as gifts.
-- Custom fields, campaign members, relationships, affiliations, tributes, tags, and levels.
+- Custom fields, campaign members, relationships, affiliations other than the primary one, tributes, tags, and levels.
 - Notes and files attached to a record, email messages, leads, cases, reports, and dashboards.
 - A campaign's expected revenue, which is a forecast and not its goal.
 - Person accounts. This source reads contacts and the accounts NPSP makes for them.

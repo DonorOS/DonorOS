@@ -10,8 +10,8 @@ namespace DonorOS\Virtuous\Mapping;
  * A household contact is a household in DonorOS, and each individual in it
  * a person, with the contact's address. Any other contact, such as an
  * organization or a foundation, is an organization, and each individual
- * listed in it a person of their own, so that their email addresses and
- * phone numbers come along. A contact merged into another is left out: the
+ * listed in it a person of their own who belongs to it, so that their email
+ * addresses and phone numbers come along. A contact merged into another is left out: the
  * one it was merged into is read in its place.
  *
  * Their legacy IDs keep the two kinds apart, as Virtuous numbers contacts
@@ -26,7 +26,7 @@ final class ContactRows
     public const array FIELDS = [
         'legacy_id', 'type', 'prefix', 'first_name', 'middle_name', 'last_name', 'suffix', 'organization_name', 'household_key', 'household_role',
         'email', 'other_emails', 'phone', 'other_phones', 'address_line1', 'address_line2', 'city', 'region', 'postal_code', 'country',
-        'do_not_email', 'deceased',
+        'do_not_email', 'deceased', 'affiliation_legacy_id',
     ];
 
     public const string MERGED = 'merged contacts';
@@ -59,14 +59,16 @@ final class ContactRows
             ], $individuals));
         }
 
+        $legacyId = 'C-'.$contact->id('id');
+
         return new Mapped([
             [
-                'legacy_id' => 'C-'.$contact->id('id'),
+                'legacy_id' => $legacyId,
                 'type' => 'organization',
                 'organization_name' => $contact->text('name'),
                 ...$this->address($contact),
             ],
-            ...array_map($this->person(...), $individuals),
+            ...array_map(fn (Record $individual): array => [...$this->person($individual), 'affiliation_legacy_id' => $legacyId], $individuals),
         ]);
     }
 

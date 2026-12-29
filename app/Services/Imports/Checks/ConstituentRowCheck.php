@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Imports\Checks;
 
+use App\Enums\ConstituentType;
 use App\Models\ImportRun;
 use App\Models\ImportRunRow;
 use App\Services\Imports\ConstituentRowInterpreter;
@@ -13,7 +14,9 @@ use App\Services\Imports\ImportRowKeys;
 
 /**
  * Checks one row of a constituent import: whether it can be read, and
- * whether it describes a constituent on file or an earlier row.
+ * whether it describes a constituent on file or an earlier row. A person's
+ * row that names an organization the import will not find says so, to be
+ * counted. The person is imported all the same.
  */
 final class ConstituentRowCheck
 {
@@ -34,12 +37,14 @@ final class ConstituentRowCheck
             return RowFinding::issue(implode(' ', $parsed->issues), $parsed->values);
         }
 
+        $values = [...$parsed->values, 'affiliation_left_out' => $this->leavesAffiliationOut($run, $row, $parsed->values) ? true : null];
+
         if ($run->belongsToMigration()) {
-            return $this->inMigration($run, $row, $parsed->values);
+            return $this->inMigration($run, $row, $values);
         }
 
-        $match = $this->matcher->constituent($parsed->values, $run->reference_source);
-        $keys = $this->matcher->constituentKeys($parsed->values);
+        $match = $this->matcher->constituent($values, $run->reference_source);
+        $keys = $this->matcher->constituentKeys($values);
         $earlierRow = $this->rows->earlierRow($run, $row->row_number, ...$keys);
 
         $this->rows->remember($run, $row->row_number, ...$keys);
@@ -47,12 +52,33 @@ final class ConstituentRowCheck
         return match (true) {
             $match !== null => RowFinding::onFile(
                 "Already on file as {$match->constituent->display_name}, with the same {$match->by}.",
-                $parsed->values,
+                $values,
                 $match->constituent,
             ),
-            $earlierRow !== null => RowFinding::onFile("The same as row {$earlierRow} of this file.", $parsed->values),
-            default => RowFinding::fresh($parsed->values),
+            $earlierRow !== null => RowFinding::onFile("The same as row {$earlierRow} of this file.", $values),
+            default => RowFinding::fresh($values),
         };
+    }
+
+    /**
+     * Whether a person's row names an organization that is neither on file
+     * nor on an earlier row, which will be on file when the import reaches
+     * this one.
+     *
+     * @param  array<string, mixed>  $values
+     */
+    private function leavesAffiliationOut(ImportRun $run, ImportRunRow $row, array $values): bool
+    {
+        if (! is_string($this->matcher->affiliatedOrganization($values, $run->reference_source))) {
+            return false;
+        }
+
+        $earlierRow = $this->rows->earlierRow($run, $row->row_number, (string) $this->matcher->affiliatedOrganizationKey($values));
+
+        return $earlierRow === null || $run->rows()
+            ->where('row_number', $earlierRow)
+            ->where('parsed->type', ConstituentType::Organization->value)
+            ->doesntExist();
     }
 
     /**
@@ -75,7 +101,7 @@ final class ConstituentRowCheck
         $match = $this->matcher->constituent($values, $run->reference_source);
         $earlierRow = $this->rows->earlierRow($run, $row->row_number, "id:{$legacyId}");
 
-        $this->rows->remember($run, $row->row_number, "id:{$legacyId}");
+        $this->rows->remember($run, $row->row_number, ...$this->matcher->constituentKeys($values));
 
         return match (true) {
             $match?->isCertain === true => RowFinding::onFile("Already on file as {$match->constituent->display_name}, with the same legacy ID.", $values, $match->constituent),

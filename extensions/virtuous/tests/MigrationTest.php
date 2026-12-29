@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Actions\Imports\Migrations\ConfirmImportMigrationAction;
 use App\Actions\Imports\Migrations\StartImportMigrationAction;
+use App\Enums\AffiliationRole;
 use App\Enums\HouseholdRole;
 use App\Enums\ImportMigrationStatus;
 use App\Enums\ImportType;
@@ -82,6 +83,7 @@ it('keeps a household together, and an organization\'s people apart from it', fu
         ->and($marcus->household?->formal_salutation)->toBe('Mr. Marcus Castellano and Mrs. Elena Castellano')
         ->and($priya->household_id)->not->toBe($marcus->household_id)
         ->and($riverbend->household_id)->toBeNull()
+        ->and($riverbend->affiliates()->sole()->only(['constituent_id', 'role', 'is_primary_contact']))->toBe(['constituent_id' => $priya->id, 'role' => AffiliationRole::Contact, 'is_primary_contact' => false])
         ->and($riverbend->organization_name)->toBe('Riverbend Community Foundation')
         ->and($marcus->primaryEmail?->email)->toBe('mcastellano@work.example')
         ->and([$elena->do_not_email, $marcus->do_not_email])->toBe([true, false])

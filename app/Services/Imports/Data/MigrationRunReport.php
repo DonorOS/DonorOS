@@ -17,6 +17,7 @@ final readonly class MigrationRunReport
      * @param  int|null  $amountCents  For gifts, the total of the rows to import, and once it has ended, of the gifts it recorded. Refunds are taken off.
      * @param  int  $moreContactDetails  The constituents with more than one email address or phone number where they come from. One of each is imported.
      * @param  int  $unstatedHouseholdRoles  The households with someone whose row does not say how they belong to it.
+     * @param  int  $affiliationsLeftOut  The people whose row names an organization that is not found.
      */
     public function __construct(
         public ImportRun $run,
@@ -26,5 +27,6 @@ final readonly class MigrationRunReport
         public ?int $amountCents,
         public int $moreContactDetails = 0,
         public int $unstatedHouseholdRoles = 0,
+        public int $affiliationsLeftOut = 0,
     ) {}
 }

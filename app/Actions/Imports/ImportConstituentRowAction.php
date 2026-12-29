@@ -6,12 +6,15 @@ namespace App\Actions\Imports;
 
 use App\Actions\Addresses\Data\AddressData;
 use App\Actions\Addresses\ManageAddressesAction;
+use App\Actions\Affiliations\Data\AffiliationData;
+use App\Actions\Affiliations\ManageAffiliationsAction;
 use App\Actions\Constituents\CreateConstituentAction;
 use App\Actions\Constituents\Data\ConstituentData;
 use App\Actions\Constituents\SyncPrimaryContactAction;
 use App\Actions\Constituents\UpdateConstituentAction;
 use App\Actions\Households\ManageHouseholdMembersAction;
 use App\Actions\Imports\Data\ImportRowOutcome;
+use App\Enums\AffiliationRole;
 use App\Enums\ConstituentType;
 use App\Enums\DuplicatePolicy;
 use App\Enums\HouseholdRole;
@@ -42,6 +45,11 @@ use Illuminate\Support\Facades\DB;
  * The people of a household arrive in whatever order the rows are in. The
  * one whose row says they are its primary member becomes so when they
  * arrive, and a person whose row gives no role comes in as another member.
+ *
+ * A person whose row names an organization is given their role there when
+ * the organization is on file. When it is not, they are imported without
+ * it, and what became of the row says so. No organization is made of a
+ * name on a person's row.
  */
 final class ImportConstituentRowAction
 {
@@ -53,6 +61,7 @@ final class ImportConstituentRowAction
         private readonly SyncPrimaryContactAction $contact,
         private readonly ManageAddressesAction $addresses,
         private readonly ManageHouseholdMembersAction $householdMembers,
+        private readonly ManageAffiliationsAction $affiliations,
         private readonly KeepLegacyIdAction $legacyId,
     ) {}
 
@@ -151,7 +160,29 @@ final class ImportConstituentRowAction
 
         $this->legacyId->handle($constituent, $source, $values['legacy_id']);
 
-        return ImportRowOutcome::created("Imported as {$constituent->display_name}.", $constituent);
+        $organization = $this->matcher->affiliatedOrganization($values, $source);
+
+        if ($organization instanceof Constituent) {
+            $this->affiliate($constituent, $organization, $values);
+        }
+
+        return ImportRowOutcome::created(
+            "Imported as {$constituent->display_name}.".(is_string($organization) ? " {$organization} Nothing is kept of their role there." : ''),
+            $constituent,
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $values
+     *
+     * @throws InvariantViolationException
+     */
+    private function affiliate(Constituent $person, Constituent $organization, array $values): void
+    {
+        $this->affiliations->add($person, $organization, new AffiliationData(
+            role: AffiliationRole::tryFrom((string) ($values['affiliation_role'] ?? '')) ?? AffiliationRole::Contact,
+            title: $values['affiliation_title'] ?? null,
+        ));
     }
 
     /**
@@ -226,9 +257,10 @@ final class ImportConstituentRowAction
 
     /**
      * Add what the row has and the record lacks: a name part, an email, a
-     * phone, an address, a legacy ID, and whether someone an earlier import
-     * left as another member of the household is the spouse or a child. An
-     * opt-out in the row is added too. One on file is never taken away.
+     * phone, an address, a legacy ID, whether someone an earlier import left
+     * as another member of the household is the spouse or a child, and the
+     * organization they belong to. An opt-out in the row is added too. One
+     * on file is never taken away.
      *
      * @param  array<string, mixed>  $values
      *
@@ -259,6 +291,10 @@ final class ImportConstituentRowAction
 
         if ($this->fillHouseholdRole($existing, $values, $source)) {
             $filled[] = 'role in the household';
+        }
+
+        if ($this->fillAffiliation($existing, $values, $source)) {
+            $filled[] = 'role at their organization';
         }
 
         if ($this->legacyId->handle($existing, $source, $values['legacy_id'])) {
@@ -350,6 +386,27 @@ final class ImportConstituentRowAction
         }
 
         $this->householdMembers->changeRole($existing, $stated);
+
+        return true;
+    }
+
+    /**
+     * Give someone their role at the organization the row names, when they
+     * have never had one there.
+     *
+     * @param  array<string, mixed>  $values
+     *
+     * @throws InvariantViolationException
+     */
+    private function fillAffiliation(Constituent $existing, array $values, string $source): bool
+    {
+        $organization = $existing->isIndividual() ? $this->matcher->affiliatedOrganization($values, $source) : null;
+
+        if (! $organization instanceof Constituent || $existing->affiliations()->where('organization_id', $organization->id)->exists()) {
+            return false;
+        }
+
+        $this->affiliate($existing, $organization, $values);
 
         return true;
     }

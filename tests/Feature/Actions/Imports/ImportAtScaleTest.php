@@ -14,6 +14,7 @@ use App\Enums\DuplicatePolicy;
 use App\Enums\ImportRunStatus;
 use App\Enums\ImportType;
 use App\Jobs\ProcessImportRun;
+use App\Models\Affiliation;
 use App\Models\Constituent;
 use App\Models\Fund;
 use App\Models\Gift;
@@ -111,6 +112,23 @@ it('imports a slice of a long run by reading its own rows and no others', functi
             'created_count' => 9,
         ])
         ->and(Constituent::query()->count())->toBe(9);
+});
+
+it('finds each person\'s organization without reading the rest of the run', function () {
+    Queue::fake();
+    $rows = array_map(fn (int $number): string => "C-{$number}o,,,Works {$number},\nC-{$number}p,Ada{$number},Vale,,C-{$number}o", range(1, 12));
+    $run = app(StartImportAction::class)->handle(ImportType::Constituents, 'staff.csv', "Donor ID,First Name,Last Name,Organization,Employer ID\n".implode("\n", $rows)."\n");
+    $run = app(SaveImportMappingAction::class)->handle($run, $run->mapping, new ImportOptionsData);
+
+    $check = workOfThreeSlices(fn () => app(CheckImportRunAction::class)->handle($run, 6));
+
+    expect($check[3]['queries'])->toBe($check[2]['queries']);
+
+    $run = app(ConfirmImportAction::class)->handle(app(CheckImportRunAction::class)->handle($run), DuplicatePolicy::Skip);
+    $work = workOfThreeSlices(fn () => app(ProcessImportRunAction::class)->handle($run, 6));
+
+    expect($work[3]['queries'])->toBe($work[2]['queries'])
+        ->and(Affiliation::query()->count())->toBe(9);
 });
 
 it('settles who is the primary member of each household without reading the rest of the run', function () {

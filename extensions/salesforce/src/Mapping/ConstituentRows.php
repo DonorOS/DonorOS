@@ -13,6 +13,9 @@ namespace DonorOS\Salesforce\Mapping;
  * neither, such as one kept under the organization they work for, has a
  * household of their own.
  *
+ * The organization a contact belongs to is their primary affiliation in
+ * NPSP, or, failing that, the organization they are kept under.
+ *
  * An email address that bounced, an address marked as undeliverable, and a
  * detail that an import would refuse the whole person for are left out,
  * and counted.
@@ -25,7 +28,7 @@ final class ConstituentRows
     public const array FIELDS = [
         'legacy_id', 'type', 'prefix', 'first_name', 'middle_name', 'last_name', 'suffix', 'organization_name', 'household_key',
         'email', 'other_emails', 'phone', 'other_phones', 'address_line1', 'address_line2', 'city', 'region', 'postal_code', 'country',
-        'do_not_email', 'do_not_call', 'deceased',
+        'do_not_email', 'do_not_call', 'deceased', 'affiliation_legacy_id',
     ];
 
     /**
@@ -37,6 +40,7 @@ final class ConstituentRows
         'Phone', 'HomePhone', 'npe01__WorkPhone__c', 'MobilePhone', 'OtherPhone', 'npe01__PreferredPhone__c',
         'MailingStreet', 'MailingCity', 'MailingState', 'MailingPostalCode', 'MailingCountry', 'npsp__Undeliverable_Address__c',
         'HasOptedOutOfEmail', 'DoNotCall', 'npsp__Do_Not_Contact__c', 'npsp__Deceased__c',
+        'npsp__Primary_Affiliation__c', 'AccountId', 'Account.npe01__SYSTEMIsIndividual__c', 'Account.npe01__SYSTEM_AccountType__c',
     ];
 
     /**
@@ -106,6 +110,7 @@ final class ConstituentRows
             'do_not_email' => $asksForNothing || $contact->flag('HasOptedOutOfEmail') === true ? 'yes' : '',
             'do_not_call' => $asksForNothing || $contact->flag('DoNotCall') === true ? 'yes' : '',
             'deceased' => $contact->flag('npsp__Deceased__c') === true ? 'yes' : '',
+            'affiliation_legacy_id' => $this->affiliation($contact),
         ]], $this->counted([$emailsLeftOut, $phonesLeftOut, $addressLeftOut]));
     }
 
@@ -125,6 +130,13 @@ final class ConstituentRows
             'phone' => $phone,
             ...$address,
         ]], $this->counted([$phonesLeftOut, $addressLeftOut]));
+    }
+
+    private function affiliation(Record $contact): string
+    {
+        $primary = $contact->id('npsp__Primary_Affiliation__c');
+
+        return $primary !== '' || Accounts::isOfPeople($contact, 'Account.') ? $primary : $contact->id('AccountId');
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Actions\Imports\Migrations\ConfirmImportMigrationAction;
 use App\Actions\Imports\Migrations\StartImportMigrationAction;
+use App\Enums\AffiliationRole;
 use App\Enums\ImportMigrationStatus;
 use App\Enums\ImportType;
 use App\Models\Campaign;
@@ -83,10 +84,13 @@ it('keeps each person apart, in the household they share', function () {
     $all = Constituent::query()->with(['primaryEmail', 'household'])->orderBy('id')->get()->mapWithKeys(fn (Constituent $constituent): array => [salesforceId($constituent) => $constituent]);
     [$marian, $theo, $june, $dana, $priya, $larkfield] = [$all['003-1'], $all['003-2'], $all['003-3'], $all['003-4'], $all['003-5'], $all['001-3']];
 
-    expect($all->keys()->all())->toBe(['003-1', '003-2', '003-3', '003-4', '003-5', '001-3', '001-5'])
+    expect($all->keys()->all())->toBe(['001-3', '001-5', '003-1', '003-2', '003-3', '003-4', '003-5'])
         ->and($marian->household_id)->toBe($theo->household_id)
         ->and(collect([$marian, $june, $dana, $priya])->pluck('household_id')->filter()->unique())->toHaveCount(4)
         ->and($larkfield->household_id)->toBeNull()
+        ->and($larkfield->affiliates()->sole()->only(['constituent_id', 'role']))->toBe(['constituent_id' => $dana->id, 'role' => AffiliationRole::Contact])
+        ->and($theo->affiliations()->sole()->organization_id)->toBe($all['001-5']->id)
+        ->and($marian->affiliations()->count() + $priya->affiliations()->count())->toBe(0)
         ->and($larkfield->organization_name)->toBe('Larkfield Community Foundation')
         ->and([$marian->primaryEmail?->email, $theo->primaryEmail?->email])->toBe(['marian.vale@example.org', 'theo.vale@example.org'])
         ->and([$marian->do_not_call, $theo->do_not_email, $june->is_deceased, $priya->do_not_email, $priya->do_not_call])->toBe([true, true, true, true, true])

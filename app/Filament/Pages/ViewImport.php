@@ -401,6 +401,7 @@ final class ViewImport extends Page implements HasTable
             // Counted from the rows once the queue has done with them, and not while it is at work.
             'moreContactDetails' => $run->status->isWorking() ? 0 : $imports->moreContactDetailsCount($run),
             'unstatedHouseholdRoles' => $run->status->isWorking() ? 0 : $imports->unstatedHouseholdRolesCount($run),
+            'affiliationsLeftOut' => $run->status->isWorking() ? 0 : $imports->affiliationsLeftOutCount($run),
             'leftOut' => $run->leftOut(),
             'rowsKeptUntil' => $run->rowsKeptUntil(),
             'rowsClearedAt' => $run->rows_cleared_at,

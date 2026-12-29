@@ -137,7 +137,12 @@ final class SalesforceSource implements ImportSource
         $lists = $this->lists($type);
         $names = array_keys($lists);
         $at = array_search($cursor['list'] ?? null, $names, true);
-        $at = $at === false ? 0 : $at;
+
+        // A kind is read from its beginning, and so is one whose cursor names a list of an earlier release. What was read before is found again by its ID.
+        if ($at === false) {
+            $at = 0;
+            $cursor = null;
+        }
 
         ['query' => $query, 'optional' => $optional, 'map' => $map] = $lists[$names[$at]];
 
@@ -177,9 +182,10 @@ final class SalesforceSource implements ImportSource
         return match ($type) {
             ImportType::Funds => ['units' => $list('npsp__General_Accounting_Unit__c', FundRows::COLUMNS, $each($this->funds->map(...)))],
             ImportType::Campaigns => $this->campaignLists(fn (array $where): array => $list('Campaign', CampaignRows::COLUMNS, $each($this->campaigns->map(...)), where: $where)),
+            // Organizations first: a person is joined to theirs once it is on file.
             ImportType::Constituents => [
-                'contacts' => $list('Contact', ConstituentRows::CONTACT_COLUMNS, $each($this->constituents->person(...)), ConstituentRows::CONTACT_OPTIONAL),
-                'organizations' => $list('Account', ConstituentRows::ORGANIZATION_COLUMNS, $each($this->constituents->organization(...)), ConstituentRows::ORGANIZATION_OPTIONAL, ['npe01__SYSTEMIsIndividual__c = false']),
+                'accounts' => $list('Account', ConstituentRows::ORGANIZATION_COLUMNS, $each($this->constituents->organization(...)), ConstituentRows::ORGANIZATION_OPTIONAL, ['npe01__SYSTEMIsIndividual__c = false']),
+                'people' => $list('Contact', ConstituentRows::CONTACT_COLUMNS, $each($this->constituents->person(...)), ConstituentRows::CONTACT_OPTIONAL),
             ],
             ImportType::Gifts => ['opportunities' => $list('Opportunity', GiftRows::COLUMNS, $this->withDetails(...), GiftRows::OPTIONAL)],
             // Salesforce archives activities after a year, and gives them only to a query that asks for what is archived or deleted.
