@@ -8,6 +8,7 @@ use App\Enums\ProfileScope;
 use App\Models\Address;
 use App\Models\Affiliation;
 use App\Models\Constituent;
+use App\Models\ConstituentConnection;
 use App\Models\Household;
 use App\Models\RecurringPlan;
 use App\Models\Tag;
@@ -23,7 +24,10 @@ final readonly class ConstituentProfile
     /**
      * @param  bool  $hasHouseholdView  Whether the household has two or more members, so that a household view means something.
      * @param  Collection<int, Constituent>  $members  The household's members, the primary member first. Empty for an organization.
-     * @param  Collection<int, Affiliation>  $affiliations  A person's organizations, or an organization's people.
+     * @param  Collection<int, Affiliation>  $affiliations  A person's organizations, or an organization's people: the current ones first, and no more than were asked for.
+     * @param  int  $affiliationCount  How many there are in all.
+     * @param  Collection<int, ConstituentConnection>  $connections  The people a person is connected to, no more than were asked for. Empty for an organization.
+     * @param  int  $connectionCount  How many there are in all.
      * @param  GivingSummary  $lifetime  In the organization's base currency.
      * @param  GivingSummary  $yearToDate  The current fiscal year so far, in the base currency.
      * @param  Collection<int, GivingSummary>  $otherCurrencies  Lifetime giving in any other currency.
@@ -39,6 +43,9 @@ final readonly class ConstituentProfile
         public ?Household $household,
         public Collection $members,
         public Collection $affiliations,
+        public int $affiliationCount,
+        public Collection $connections,
+        public int $connectionCount,
         public string $currency,
         public GivingSummary $lifetime,
         public GivingSummary $yearToDate,

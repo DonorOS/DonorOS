@@ -119,7 +119,7 @@ Sixteen tools: few enough that a model chooses among them well, and each one doi
 | Tool | Tier | Ability | What it does |
 | --- | --- | --- | --- |
 | `search_donors` | Read | View constituents | Finds constituents by name, email, or household, optionally those missing an email, a phone, or a mailing address, or above a lifetime total |
-| `get_donor_profile` | Read | View constituents | One constituent: contact details, wishes, household, giving, fund affinity, recent gifts, open pledges, and recent notes |
+| `get_donor_profile` | Read | View constituents | One constituent: contact details, wishes, household, affiliations, connections, giving, fund affinity, recent gifts, open pledges, and recent notes |
 | `list_gifts` | Read | Manage gifts | Gifts by donor, fund, campaign, dates, status, or without a receipt |
 | `get_gift_detail` | Read | Manage gifts | One gift with its credits, reversals, and receipts, and how a receipt could reach the donor. Added in 1.9 |
 | `get_giving_summary` | Read | View reports | Revenue, gifts, and donors for a period by fund and campaign, beside the same period a year earlier, with retention |

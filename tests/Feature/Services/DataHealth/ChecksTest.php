@@ -3,11 +3,13 @@
 declare(strict_types=1);
 
 use App\Actions\Gifts\Data\SoftCreditData;
+use App\Enums\ConnectionType;
 use App\Enums\HouseholdRole;
 use App\Enums\PledgeStatus;
 use App\Enums\SoftCreditType;
 use App\Models\Address;
 use App\Models\Constituent;
+use App\Models\ConstituentConnection;
 use App\Models\EmailAddress;
 use App\Models\Interaction;
 use App\Models\PhoneNumber;
@@ -83,6 +85,19 @@ it('lists the people an import left in a household without a role, until someone
     $second->update(['household_role' => HouseholdRole::Spouse]);
 
     expect(listedBy(HouseholdRoleNotSetCheck::class)['ids'])->toBe([$beside->id, $living->id, $inUse->id]);
+});
+
+it('leaves out someone who is connected to another member of their household', function () {
+    [$primary, $brother, $grown] = importedHousehold();
+    ConstituentConnection::factory()->between($primary, $brother)->type(ConnectionType::Sibling)->create();
+    ConstituentConnection::factory()->between($grown, $primary)->type(ConnectionType::ParentChild)->create();
+
+    // Someone connected to a person elsewhere, or who only introduced another member, is still to be told apart.
+    [$other, $second, $third] = importedHousehold();
+    ConstituentConnection::factory()->between($second, Constituent::factory()->create())->type(ConnectionType::Sibling)->create();
+    ConstituentConnection::factory()->between($third, $other)->type(ConnectionType::Introduction)->create();
+
+    expect(listedBy(HouseholdRoleNotSetCheck::class))->toBe(['ids' => [$second->id, $third->id], 'count' => 2]);
 });
 
 it('lists the donors of this year whom a receipt could reach by neither email nor mail', function () {

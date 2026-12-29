@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Profiles;
 
-use App\Enums\ConstituentType;
 use App\Enums\HouseholdRole;
 use App\Enums\PledgeStatus;
 use App\Enums\ProfileScope;
@@ -12,6 +11,7 @@ use App\Enums\RecurringPlanStatus;
 use App\Models\Address;
 use App\Models\Affiliation;
 use App\Models\Constituent;
+use App\Models\ConstituentConnection;
 use App\Models\Pledge;
 use App\Models\RecurringPlan;
 use App\Services\Giving\Data\GivingSummary;
@@ -21,6 +21,7 @@ use App\Services\Money\MoneyService;
 use App\Services\Organization\OrganizationSettingsService;
 use App\Services\Profiles\Data\ConstituentProfile;
 use App\Services\Profiles\Data\PledgeProgress;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 
@@ -33,6 +34,13 @@ use Illuminate\Support\Collection;
  */
 final class ConstituentProfileService
 {
+    /**
+     * How many of a constituent's affiliations and connections a profile
+     * lists until more are asked for. An organization can have thousands of
+     * people.
+     */
+    public const int LISTED = 8;
+
     public function __construct(
         private readonly GivingSummaryService $giving,
         private readonly PledgeBalanceService $pledgeBalances,
@@ -40,8 +48,16 @@ final class ConstituentProfileService
         private readonly MoneyService $money,
     ) {}
 
-    public function for(Constituent $constituent, ProfileScope $scope = ProfileScope::Individual): ConstituentProfile
-    {
+    /**
+     * @param  int  $affiliationLimit  The most affiliations to list.
+     * @param  int  $connectionLimit  The most connections to list.
+     */
+    public function for(
+        Constituent $constituent,
+        ProfileScope $scope = ProfileScope::Individual,
+        int $affiliationLimit = self::LISTED,
+        int $connectionLimit = self::LISTED,
+    ): ConstituentProfile {
         $constituent->loadMissing(['household', 'primaryEmail', 'primaryPhone', 'tags']);
 
         $members = $this->members($constituent);
@@ -73,7 +89,10 @@ final class ConstituentProfileService
             hasHouseholdView: $hasHouseholdView,
             household: $household,
             members: $members->toBase(),
-            affiliations: $this->affiliations($constituent),
+            affiliations: $this->affiliations($constituent, $affiliationLimit),
+            affiliationCount: $constituent->isOrganization() ? $constituent->affiliates()->count() : $constituent->affiliations()->count(),
+            connections: $this->connections($constituent, $connectionLimit),
+            connectionCount: $constituent->isOrganization() ? 0 : ConstituentConnection::query()->involving($constituent->id)->count(),
             currency: $currency,
             lifetime: $lifetime->get($currency) ?? $this->nothing($currency),
             yearToDate: $yearToDate->get($currency) ?? $this->nothing($currency),
@@ -114,13 +133,47 @@ final class ConstituentProfileService
     }
 
     /**
+     * The current ones first: an organization's primary contact, and then
+     * everyone by name.
+     *
      * @return Collection<int, Affiliation>
      */
-    private function affiliations(Constituent $constituent): Collection
+    private function affiliations(Constituent $constituent, int $limit): Collection
     {
-        return $constituent->type === ConstituentType::Organization
-            ? $constituent->affiliates()->with('constituent')->orderByDesc('is_primary_contact')->orderBy('id')->get()->toBase()
-            : $constituent->affiliations()->with('organization')->orderBy('id')->get()->toBase();
+        [$own, $other, $relation] = $constituent->isOrganization()
+            ? ['organization_id', 'constituent_id', 'constituent']
+            : ['constituent_id', 'organization_id', 'organization'];
+
+        return Affiliation::query()
+            ->where("affiliations.{$own}", $constituent->id)
+            ->join('constituents as others', 'others.id', '=', "affiliations.{$other}")
+            ->select('affiliations.*')
+            ->orderByRaw('case when affiliations.ended_on is null then 0 else 1 end')
+            ->when($constituent->isOrganization(), fn (Builder $query) => $query->orderByDesc('affiliations.is_primary_contact'))
+            ->orderBy('others.sort_name')
+            ->orderBy('affiliations.id')
+            ->limit($limit)
+            ->with($relation)
+            ->get()
+            ->toBase();
+    }
+
+    /**
+     * @return Collection<int, ConstituentConnection>
+     */
+    private function connections(Constituent $constituent, int $limit): Collection
+    {
+        if ($constituent->isOrganization()) {
+            return new Collection;
+        }
+
+        return ConstituentConnection::query()
+            ->involving($constituent->id)
+            ->orderBy('id')
+            ->limit($limit)
+            ->with(['from', 'to'])
+            ->get()
+            ->toBase();
     }
 
     /**

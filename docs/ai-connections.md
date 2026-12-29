@@ -125,7 +125,7 @@ An AI chooses among these itself. The tab's reference lists each with its argume
 | Tool | What it does | Tier | Roles |
 | --- | --- | --- | --- |
 | `search_donors` | Finds constituents by name, email, or household, or those missing contact details | Read | Admin, Development, Finance |
-| `get_donor_profile` | One constituent's record: contact details and wishes, household, giving, pledges, plans, and latest notes | Read | Admin, Development, Finance |
+| `get_donor_profile` | One constituent's record: contact details and wishes, household, roles at organizations, connections to other people, giving, pledges, plans, and latest notes | Read | Admin, Development, Finance |
 | `list_donor_notes` | A constituent's calls, emails, meetings, notes, and tasks | Read | Admin, Development, Finance |
 | `list_gifts` | Gifts in the ledger by donor, fund, campaign, batch, dates, or amount, with their sum | Read | Admin, Development, Finance |
 | `get_gift_detail` | One gift: its designations, soft credits, reversals, and receipts, and how a receipt could reach the donor | Read | Admin, Development, Finance |

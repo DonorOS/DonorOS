@@ -10,6 +10,7 @@ use App\Enums\SoftCreditType;
 use App\Models\Address;
 use App\Models\Affiliation;
 use App\Models\Constituent;
+use App\Models\ConstituentConnection;
 use App\Models\Fund;
 use App\Models\Pledge;
 use App\Models\RecurringPlan;
@@ -121,6 +122,22 @@ it('lists the household\'s members with the primary member first, and a person\'
     expect($service->for($spouse)->members->pluck('id')->all())->toBe([$primary->id, $spouse->id])
         ->and($service->for($spouse)->affiliations->sole()->organization_id)->toBe($employer->id)
         ->and($service->for($employer)->affiliations->sole()->constituent_id)->toBe($spouse->id);
+});
+
+it('lists no more affiliations and connections than were asked for, with how many there are', function () {
+    $organization = Constituent::factory()->organization()->create();
+    Affiliation::factory()->count(10)->create(['organization_id' => $organization->id]);
+    $person = Constituent::factory()->create();
+    ConstituentConnection::factory()->count(5)->create(['from_constituent_id' => $person->id]);
+    ConstituentConnection::factory()->count(5)->create(['to_constituent_id' => $person->id]);
+
+    $service = app(ConstituentProfileService::class);
+    $people = $service->for($organization);
+    $connected = $service->for($person, connectionLimit: 9);
+
+    expect([$people->affiliations->count(), $people->affiliationCount, $people->connections->count(), $people->connectionCount])->toBe([8, 10, 0, 0])
+        ->and([$connected->connections->count(), $connected->connectionCount])->toBe([9, 10])
+        ->and($service->for($organization, affiliationLimit: 33)->affiliations)->toHaveCount(10);
 });
 
 it('lists a person\'s own addresses before the household\'s, and the household\'s alone in its view', function () {

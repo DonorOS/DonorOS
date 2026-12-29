@@ -8,7 +8,9 @@ use App\Enums\ConstituentType;
 use App\Enums\LedgerStatus;
 use App\Mcp\Concerns\PresentsRecords;
 use App\Models\Address;
+use App\Models\Affiliation;
 use App\Models\Constituent;
+use App\Models\ConstituentConnection;
 use App\Models\Gift;
 use App\Models\GiftBatch;
 use App\Models\GiftDesignation;
@@ -160,6 +162,11 @@ final class RecordPresenter
                     ->values()
                     ->all(),
             ],
+            // An organization's people, or the organizations a person belongs to, the current ones first.
+            'affiliations' => $profile->affiliations->map(fn (Affiliation $affiliation): array => $this->affiliationRow($affiliation, $donor))->values()->all(),
+            'affiliations_in_all' => $profile->affiliationCount,
+            'connections' => $profile->connections->map(fn (ConstituentConnection $connection): array => $this->connectionRow($connection, $donor))->values()->all(),
+            'connections_in_all' => $profile->connectionCount,
             'contact' => [
                 'email' => $donor->primaryEmail?->email,
                 'phone' => $donor->primaryPhone?->number,
@@ -380,6 +387,46 @@ final class RecordPresenter
             'body' => $this->untrusted($note->body),
             'author' => $note->author?->name,
             'created_via' => $note->created_via,
+        ];
+    }
+
+    /**
+     * A person's role at an organization, naming whichever of the two is not
+     * the one being shown.
+     *
+     * @return array<string, mixed>
+     */
+    private function affiliationRow(Affiliation $affiliation, Constituent $donor): array
+    {
+        $other = $donor->isOrganization() ? $affiliation->constituent : $affiliation->organization;
+
+        return [
+            'id' => $other->id,
+            'name' => $other->display_name,
+            'url' => $this->donorUrl($other->id),
+            'role' => $affiliation->role->value,
+            'title' => $this->untrusted($affiliation->title),
+            'primary_contact' => $affiliation->is_primary_contact,
+            'started_on' => $this->date($affiliation->started_on),
+            'ended_on' => $this->date($affiliation->ended_on),
+        ];
+    }
+
+    /**
+     * Someone a person is connected to, and what they are to them.
+     *
+     * @return array<string, mixed>
+     */
+    private function connectionRow(ConstituentConnection $connection, Constituent $donor): array
+    {
+        $other = $connection->other($donor);
+
+        return [
+            'id' => $other->id,
+            'name' => $other->display_name,
+            'url' => $this->donorUrl($other->id),
+            'they_are' => $connection->roleFor($donor)->value,
+            'description' => $this->untrusted($connection->description),
         ];
     }
 

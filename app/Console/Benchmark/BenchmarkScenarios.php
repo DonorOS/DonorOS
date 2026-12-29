@@ -11,7 +11,9 @@ use App\Filament\Pages\Home;
 use App\Filament\Pages\ViewsAndReports;
 use App\Filament\Resources\Constituents\ConstituentResource;
 use App\Filament\Resources\Gifts\GiftResource;
+use App\Models\Affiliation;
 use App\Models\Constituent;
+use App\Models\ConstituentConnection;
 use App\Models\EmailAddress;
 use App\Models\Gift;
 use App\Models\User;
@@ -24,6 +26,7 @@ use App\Services\Receipts\ReceiptPreflightService;
 use App\Services\Stewardship\StewardshipCuesService;
 use App\Services\Stewardship\StewardshipQueueService;
 use Carbon\CarbonImmutable;
+use Closure;
 use Filament\Facades\Filament;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Connection;
@@ -75,7 +78,7 @@ final readonly class BenchmarkScenarios
             new BenchmarkScenario('home.figures', "Home's figures: raised, retention, sustainers, unacknowledged gifts", fn () => $this->dashboard->kpis()),
             new BenchmarkScenario('home.queue', 'The stewardship queue', fn () => $this->queue->items()),
             new BenchmarkScenario('home.cues', 'The four stewardship cues, counted', fn () => $this->cues->cues()),
-            new BenchmarkScenario('home.data-health', 'The six data health checks, counted', fn () => $this->dataHealth->summary()),
+            new BenchmarkScenario('home.data-health', 'The data health checks, counted', fn () => $this->dataHealth->summary()),
         ];
 
         foreach (StewardshipCueType::cases() as $type) {
@@ -109,6 +112,7 @@ final readonly class BenchmarkScenarios
         return [
             ...$scenarios,
             $page('profile', 'The profile of the donor with the most gifts', ConstituentResource::getUrl('view', ['record' => $heaviest])),
+            ...$this->ties($page),
             $page('duplicates', 'Duplicates, likely pairs', Duplicates::getUrl()),
             $page('data-health', 'Data Health, the first check', DataHealth::getUrl()),
             new BenchmarkScenario('search.global', 'Search in the top bar for one email address', fn () => $search->getResults($rare)),
@@ -116,6 +120,27 @@ final readonly class BenchmarkScenarios
             new BenchmarkScenario('receipts.statements', "Who would be sent last year's statement", fn () => $this->preflight->forYear($lastYear)),
             ...$this->reporting(),
         ];
+    }
+
+    /**
+     * The profiles that list the most people: the organization with the
+     * most, and the person with the most connections.
+     *
+     * @param  Closure(string, string, string): BenchmarkScenario  $page
+     * @return list<BenchmarkScenario>
+     */
+    private function ties(Closure $page): array
+    {
+        $most = fn (string $model, string $column): mixed => $model::query()->toBase()->select($column)->groupBy($column)->orderByRaw('count(*) desc')->orderBy($column)->value($column);
+        $profiles = [
+            ['profile.organization', 'The profile of the organization with the most people', $most(Affiliation::class, 'organization_id')],
+            ['profile.connections', 'The profile of the person with the most connections', $most(ConstituentConnection::class, 'from_constituent_id')],
+        ];
+
+        return array_values(array_map(
+            fn (array $profile): BenchmarkScenario => $page($profile[0], $profile[1], ConstituentResource::getUrl('view', ['record' => $profile[2]])),
+            array_filter($profiles, fn (array $profile): bool => $profile[2] !== null),
+        ));
     }
 
     /**

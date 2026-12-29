@@ -14,8 +14,10 @@ use App\Filament\Resources\Constituents\Pages\ListConstituents;
 use App\Filament\Resources\Constituents\Pages\ViewConstituent;
 use App\Filament\Resources\GiftBatches\Pages\EnterGiftBatch;
 use App\Livewire\QuickGift;
+use App\Models\Affiliation;
 use App\Models\Campaign;
 use App\Models\Constituent;
+use App\Models\ConstituentConnection;
 use App\Models\Fund;
 use App\Models\Gift;
 use App\Models\GiftBatch;
@@ -112,17 +114,23 @@ it('lists in the sidebar only where a role may go', function (UserRole $role, ar
 it('shows finance a profile without the means to change it', function () {
     [$ada, $william] = couple();
     $task = Interaction::factory()->task()->create(['constituent_id' => $ada->id]);
+    $affiliation = Affiliation::factory()->create(['constituent_id' => $ada->id]);
+    $connection = ConstituentConnection::factory()->create(['from_constituent_id' => $ada->id]);
 
     $page = Livewire::actingAs(staff(UserRole::Finance))->test(ViewConstituent::class, ['record' => $ada->id]);
 
     $page->assertOk()->assertSee($ada->display_name)->assertDontSee('Add to timeline');
 
-    foreach (['edit', 'addHouseholdMember', 'merge', 'archive', 'addAddress'] as $action) {
+    foreach (['edit', 'addHouseholdMember', 'merge', 'archive', 'addAddress', 'addAffiliation', 'addConnection'] as $action) {
         $page->assertActionHidden($action);
     }
 
     $page->assertActionHidden('changeHouseholdRole', ['member' => $william->id])
         ->assertActionHidden('removeHouseholdMember', ['member' => $william->id])
+        ->assertActionHidden('editAffiliation', ['affiliation' => $affiliation->id])
+        ->assertActionHidden('removeAffiliation', ['affiliation' => $affiliation->id])
+        ->assertActionHidden('editConnection', ['connection' => $connection->id])
+        ->assertActionHidden('removeConnection', ['connection' => $connection->id])
         ->assertActionHidden('completeTask', ['task' => $task->id])
         ->assertActionHidden('reopenTask', ['task' => $task->id])
         ->assertActionVisible('annualStatement');
@@ -197,7 +205,7 @@ it('offers development staff every change to a person', function () {
 
     $page->assertSee('Add to timeline');
 
-    foreach (['edit', 'addHouseholdMember', 'merge', 'archive', 'addAddress', 'annualStatement'] as $action) {
+    foreach (['edit', 'addHouseholdMember', 'merge', 'archive', 'addAddress', 'addAffiliation', 'addConnection', 'annualStatement'] as $action) {
         $page->assertActionVisible($action);
     }
 });

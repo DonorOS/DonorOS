@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Services\Benchmark;
 
 use App\Enums\AddressType;
+use App\Enums\AffiliationRole;
+use App\Enums\ConnectionType;
 use App\Enums\ConstituentType;
 use App\Enums\DeliveryMethod;
 use App\Enums\EmailType;
@@ -41,7 +43,8 @@ use Random\Randomizer;
  * A nonprofit made up at random, for measuring DonorOS at a size no test
  * reaches: households of one to four, organizations, years of giving with
  * a December peak and a long tail of large donors, monthly gifts, refunds,
- * receipts, notes and tasks, and a few of the gaps the data health checks
+ * receipts, notes and tasks, people with a role at an organization or a
+ * connection to one another, and a few of the gaps the data health checks
  * look for.
  *
  * It gives rows, a few thousand constituents at a time, and writes nothing.
@@ -66,6 +69,8 @@ final class SyntheticNonprofit
     public const array COLUMNS = [
         'households' => ['id', 'name', 'formal_salutation', 'informal_salutation', 'created_at', 'updated_at'],
         'constituents' => ['id', 'type', 'household_id', 'household_role', 'first_name', 'last_name', 'organization_name', 'display_name', 'sort_name', 'is_deceased', 'do_not_email', 'do_not_mail', 'do_not_call', 'email_receipts_only', 'anonymous_donor', 'archived_at', 'created_at', 'updated_at'],
+        'affiliations' => ['id', 'constituent_id', 'organization_id', 'role', 'title', 'started_on', 'ended_on', 'is_primary_contact', 'created_at', 'updated_at'],
+        'constituent_connections' => ['id', 'from_constituent_id', 'to_constituent_id', 'type', 'description', 'created_at', 'updated_at'],
         'email_addresses' => ['id', 'constituent_id', 'email', 'type', 'is_primary', 'created_at', 'updated_at'],
         'phone_numbers' => ['id', 'constituent_id', 'number', 'type', 'is_primary', 'created_at', 'updated_at'],
         'addresses' => ['id', 'household_id', 'constituent_id', 'type', 'line1', 'line2', 'city', 'region', 'postal_code', 'country', 'is_primary', 'created_at', 'updated_at'],
@@ -84,7 +89,7 @@ final class SyntheticNonprofit
      * The tables whose rows carry an id of their own.
      */
     public const array TABLES_WITH_IDS = [
-        'households', 'constituents', 'email_addresses', 'phone_numbers', 'addresses', 'constituent_match_keys',
+        'households', 'constituents', 'affiliations', 'constituent_connections', 'email_addresses', 'phone_numbers', 'addresses', 'constituent_match_keys',
         'recurring_plans', 'pledges', 'gifts', 'gift_designations', 'soft_credits', 'receipts', 'interactions',
     ];
 
@@ -93,9 +98,34 @@ final class SyntheticNonprofit
      */
     private const int KEPT_FOR_DUPLICATES = 2_000;
 
+    /**
+     * How many organizations, the first that are met, have people.
+     */
+    private const int ORGANIZATIONS_WITH_PEOPLE = 2_000;
+
     private const string PROCESSOR = 'stripe';
 
     private Randomizer $random;
+
+    /**
+     * What decides who belongs where and who knows whom. It is apart from
+     * the rest, so that a plan gives the gifts it always gave.
+     */
+    private Randomizer $ties;
+
+    /**
+     * @var list<int>
+     */
+    private array $organizations = [];
+
+    private int $firstPerson = 0;
+
+    /**
+     * The organizations that have a primary contact.
+     *
+     * @var array<int, true>
+     */
+    private array $reached = [];
 
     /**
      * @var array<string, int>
@@ -149,6 +179,7 @@ final class SyntheticNonprofit
         $this->firstDay = intdiv($plan->asOf->startOfDay()->subYears($plan->years)->getTimestamp(), 86_400);
         $this->thisYear = $plan->asOf->year;
         $this->random = new Randomizer(new Mt19937($plan->seed));
+        $this->ties = new Randomizer(new Mt19937($plan->seed + 2));
     }
 
     /**
@@ -162,6 +193,10 @@ final class SyntheticNonprofit
     {
         $this->giftCounts = $this->population->giftCounts();
         $this->random = new Randomizer(new Mt19937($this->plan->seed + 1));
+        $this->ties = new Randomizer(new Mt19937($this->plan->seed + 2));
+        $this->organizations = [];
+        $this->reached = [];
+        $this->firstPerson = 0;
         $this->next = $this->context->firstIds;
         $this->receiptNumber = $this->context->firstReceiptNumber;
         $this->giver = 0;
@@ -253,6 +288,14 @@ final class SyntheticNonprofit
             $member->setRelation('household', $household);
             $members->push($member);
 
+            if ($shape['role'] !== HouseholdRole::Child) {
+                $this->affiliate($member, $joined);
+            }
+
+            if ($i === 0) {
+                $this->connect($id, $joined);
+            }
+
             if ($i === 0 && $original === null) {
                 $this->keep([
                     'id' => $id, 'first' => $first, 'last' => $last, 'email' => $email, 'phone' => $phone, 'place' => $place,
@@ -333,10 +376,68 @@ final class SyntheticNonprofit
             ->setRelation('addresses', $addresses)
             ->setRelation('household', null);
 
+        if (count($this->organizations) < self::ORGANIZATIONS_WITH_PEOPLE) {
+            $this->organizations[] = $id;
+        }
+
         $this->keysOf($organization);
         $this->give($organization, $shape, null);
 
         return 1;
+    }
+
+    /**
+     * Give about one adult in seven a role at an organization met before
+     * them. One in five of those is at the first, which comes to have the
+     * most people by far.
+     */
+    private function affiliate(Constituent $person, int $joined): void
+    {
+        if ($this->organizations === [] || $this->ties->getInt(1, 100) > 15) {
+            return;
+        }
+
+        $organization = $this->ties->getInt(1, 5) === 1 ? $this->organizations[0] : $this->organizations[$this->ties->getInt(0, count($this->organizations) - 1)];
+        $role = match (true) {
+            $this->ties->getInt(1, 10) <= 7 => AffiliationRole::Employee,
+            $this->ties->getInt(1, 2) === 1 => AffiliationRole::BoardMember,
+            default => AffiliationRole::DafAdvisor,
+        };
+        $ended = $this->ties->getInt(1, 6) === 1 ? $this->date($joined) : null;
+        $isPrimaryContact = $ended === null && ! $person->is_deceased && ! isset($this->reached[$organization]);
+
+        if ($isPrimaryContact) {
+            $this->reached[$organization] = true;
+        }
+
+        $this->rows['affiliations'][] = [
+            $this->id('affiliations'), $person->id, $organization, $role->value, $role === AffiliationRole::Employee ? 'Program Manager' : null,
+            $this->date($joined), $ended, $isPrimaryContact, $this->stamp($joined), $this->stamp($joined),
+        ];
+    }
+
+    /**
+     * Connect about one household in ten to someone met before it. One in
+     * ten of those was introduced by the first person, who comes to have
+     * the most connections by far.
+     */
+    private function connect(int $id, int $joined): void
+    {
+        if ($this->firstPerson === 0) {
+            $this->firstPerson = $id;
+
+            return;
+        }
+
+        if ($this->kept === [] || $this->ties->getInt(1, 10) !== 1) {
+            return;
+        }
+
+        $isIntroduced = $this->ties->getInt(1, 10) === 1;
+        $other = $isIntroduced ? $this->firstPerson : $this->kept[$this->ties->getInt(0, count($this->kept) - 1)]['id'];
+        $type = $isIntroduced ? ConnectionType::Introduction : ConnectionType::cases()[$this->ties->getInt(0, 3)];
+
+        $this->rows['constituent_connections'][] = [$this->id('constituent_connections'), $other, $id, $type->value, null, $this->stamp($joined), $this->stamp($joined)];
     }
 
     /**

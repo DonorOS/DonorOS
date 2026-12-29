@@ -5,6 +5,8 @@ declare(strict_types=1);
 use App\Actions\Gifts\Data\SoftCreditData;
 use App\Enums\AddressOwner;
 use App\Enums\AddressType;
+use App\Enums\AffiliationRole;
+use App\Enums\ConnectionRole;
 use App\Enums\HouseholdRole;
 use App\Enums\InteractionType;
 use App\Enums\ProfileScope;
@@ -13,7 +15,9 @@ use App\Enums\TimelineFilter;
 use App\Filament\Resources\Constituents\ConstituentResource;
 use App\Filament\Resources\Constituents\Pages\ViewConstituent;
 use App\Models\Address;
+use App\Models\Affiliation;
 use App\Models\Constituent;
+use App\Models\ConstituentConnection;
 use App\Models\EmailAddress;
 use App\Models\Gift;
 use App\Models\Household;
@@ -603,4 +607,143 @@ it('marks a note logged through an AI connection, beside its author', function (
     $html = viewProfile($ada)->assertSeeInOrder(['Coffee', 'by Dana Reyes', 'via Claude'])->html();
 
     expect(substr_count($html, 'via Claude'))->toBe(1);
+});
+
+it('lists an organization\'s people, the primary contact first and those who have left last', function () {
+    $bakery = Constituent::factory()->organization()->create(['organization_name' => 'Northside Bakery']);
+    $at = fn (string $name, array $attributes = []): Affiliation => Affiliation::factory()->create([
+        'constituent_id' => Constituent::factory()->create(['first_name' => $name, 'last_name' => 'Vale', 'display_name' => "{$name} Vale", 'sort_name' => "Vale, {$name}"])->id,
+        'organization_id' => $bakery->id,
+        ...$attributes,
+    ]);
+    $at('Abel', ['ended_on' => '2024-03-31', 'title' => 'Baker']);
+    $at('Cora');
+    $at('Bea', ['role' => AffiliationRole::BoardMember, 'title' => 'Board Member']);
+    $at('Dov', ['role' => AffiliationRole::Owner, 'title' => 'Founder', 'is_primary_contact' => true]);
+
+    viewProfile($bakery)
+        ->assertSeeInOrder(['People', 'Dov Vale', 'Founder · Owner · Primary contact', 'Bea Vale', 'Board member', 'Cora Vale', 'Employee', 'Abel Vale', 'Baker · Employee · Ended Mar 31, 2024'])
+        ->assertDontSee('Board Member · Board member')
+        ->assertDontSeeHtml('data-connections')
+        ->assertActionHidden('addConnection');
+});
+
+it('lists a few of an organization\'s people, and more on request', function () {
+    $bakery = Constituent::factory()->organization()->create();
+
+    foreach (range(1, 40) as $number) {
+        $name = sprintf('Person %02d', $number);
+        Affiliation::factory()->create(['constituent_id' => Constituent::factory()->create(['display_name' => $name, 'sort_name' => $name])->id, 'organization_id' => $bakery->id]);
+    }
+
+    viewProfile($bakery)
+        ->assertSee('Person 08')
+        ->assertDontSee('Person 09')
+        ->assertSee('Show more of 40')
+        ->call('showMoreAffiliations')
+        ->assertSee('Person 33')
+        ->assertDontSee('Person 34')
+        ->call('showMoreAffiliations')
+        ->assertSee('Person 40')
+        ->assertDontSee('Show more of');
+});
+
+it('adds a role from a person\'s profile, edits it, ends it, and removes it', function () {
+    $ada = Constituent::factory()->create(['first_name' => 'Ada', 'last_name' => 'Lovelace']);
+    $bakery = Constituent::factory()->organization()->create(['organization_name' => 'Northside Bakery', 'display_name' => 'Northside Bakery']);
+    $profile = ConstituentResource::getUrl('view', ['record' => $ada, 'scope' => 'individual']);
+
+    viewProfile($ada)
+        ->assertSee('No organizations added')
+        ->callAction('addAffiliation', data: ['other_id' => $bakery->id, 'role' => AffiliationRole::Employee->value, 'title' => 'Controller', 'started_on' => '2021-02-01', 'is_primary_contact' => true])
+        ->assertHasNoErrors()
+        ->assertNotified('Northside Bakery added')
+        ->assertRedirect($profile);
+
+    $affiliation = Affiliation::query()->sole();
+    expect($affiliation->only(['constituent_id', 'organization_id', 'role', 'title', 'is_primary_contact']))->toBe([
+        'constituent_id' => $ada->id, 'organization_id' => $bakery->id, 'role' => AffiliationRole::Employee, 'title' => 'Controller', 'is_primary_contact' => true,
+    ]);
+
+    viewProfile($ada)
+        ->mountAction('editAffiliation', ['affiliation' => $affiliation->id])
+        ->assertSchemaStateSet(['role' => AffiliationRole::Employee, 'title' => 'Controller', 'started_on' => '2021-02-01', 'ended_on' => null, 'is_primary_contact' => true])
+        ->fillForm(['ended_on' => '2023-06-30'])
+        ->callMountedAction()
+        ->assertHasNoErrors()
+        ->assertNotified('Role saved');
+
+    expect($affiliation->refresh()->ended_on?->toDateString())->toBe('2023-06-30')
+        ->and($affiliation->is_primary_contact)->toBeFalse();
+
+    viewProfile($ada)->assertSee('Ended Jun 30, 2023')->callAction('removeAffiliation', arguments: ['affiliation' => $affiliation->id])->assertNotified('Role removed');
+
+    $this->assertDatabaseCount('affiliations', 0);
+});
+
+it('adds a person from an organization\'s profile, and offers no organization there', function () {
+    $bakery = Constituent::factory()->organization()->create();
+    $ada = Constituent::factory()->create();
+    $other = Constituent::factory()->organization()->create();
+
+    viewProfile($bakery)->callAction('addAffiliation', data: ['other_id' => $other->id, 'role' => AffiliationRole::Contact->value])->assertHasActionErrors(['other_id']);
+    viewProfile($bakery)->callAction('addAffiliation', data: ['other_id' => $ada->id, 'role' => AffiliationRole::Contact->value])->assertHasNoErrors();
+
+    expect(Affiliation::query()->sole()->only(['constituent_id', 'organization_id']))->toBe(['constituent_id' => $ada->id, 'organization_id' => $bakery->id]);
+});
+
+it('shows why a role was refused', function () {
+    $affiliation = Affiliation::factory()->create();
+
+    viewProfile($affiliation->constituent)
+        ->callAction('addAffiliation', data: ['other_id' => $affiliation->organization_id, 'role' => AffiliationRole::Employee->value])
+        ->assertNotified('That could not be saved')
+        ->assertActionHalted('addAffiliation');
+
+    $this->assertDatabaseCount('affiliations', 1);
+});
+
+it('connects two people, and shows each what the other is to them', function () {
+    $ada = Constituent::factory()->create(['first_name' => 'Ada', 'last_name' => 'Lovelace', 'display_name' => 'Ada Lovelace']);
+    $byron = Constituent::factory()->create(['first_name' => 'Byron', 'last_name' => 'King', 'display_name' => 'Byron King']);
+
+    viewProfile($ada)
+        ->assertSee('No family, friends, or introductions added')
+        ->callAction('addConnection', data: ['other_id' => $byron->id, 'role' => ConnectionRole::Child->value, 'description' => 'Eldest'])
+        ->assertHasNoErrors()
+        ->assertNotified('Byron King connected');
+
+    $connection = ConstituentConnection::query()->sole();
+
+    viewProfile($ada)->assertSeeInOrder(['Connections', 'Byron King', 'Child · Eldest']);
+    viewProfile($byron)
+        ->assertSeeInOrder(['Connections', 'Ada Lovelace', 'Parent · Eldest'])
+        ->mountAction('editConnection', ['connection' => $connection->id])
+        ->assertSchemaStateSet(['role' => ConnectionRole::Parent, 'description' => 'Eldest'])
+        ->fillForm(['role' => ConnectionRole::Introducer->value, 'description' => null])
+        ->callMountedAction()
+        ->assertHasNoErrors()
+        ->assertNotified('Connection saved');
+
+    viewProfile($ada)->assertSeeInOrder(['Byron King', 'Introduced by this person']);
+    viewProfile($byron)
+        ->assertSeeInOrder(['Ada Lovelace', 'Introduced this person'])
+        ->callAction('removeConnection', arguments: ['connection' => $connection->id])
+        ->assertNotified('Connection removed');
+
+    $this->assertDatabaseCount('constituent_connections', 0);
+});
+
+it('does not act on a role or a connection of someone else', function () {
+    $ada = Constituent::factory()->create();
+    $affiliation = Affiliation::factory()->create();
+    $connection = ConstituentConnection::factory()->create();
+
+    viewProfile($ada)->mountAction('editAffiliation', ['affiliation' => $affiliation->id]);
+    viewProfile($ada)->mountAction('editConnection', ['connection' => $connection->id]);
+    viewProfile($ada)->callAction('removeAffiliation', arguments: ['affiliation' => $affiliation->id]);
+    viewProfile($ada)->callAction('removeConnection', arguments: ['connection' => $connection->id]);
+
+    $this->assertModelExists($affiliation);
+    $this->assertModelExists($connection);
 });

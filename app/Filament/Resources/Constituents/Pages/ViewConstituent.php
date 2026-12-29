@@ -26,6 +26,7 @@ use App\Filament\Concerns\CompletesTasks;
 use App\Filament\Concerns\ManagesReceipts;
 use App\Filament\Extensions\ExtensionParts;
 use App\Filament\Forms\ConstituentSelect;
+use App\Filament\Resources\Constituents\Concerns\ManagesRelationships;
 use App\Filament\Resources\Constituents\ConstituentResource;
 use App\Filament\Resources\Constituents\Schemas\AddressForm;
 use App\Filament\Resources\Constituents\Schemas\AddressFormState;
@@ -82,6 +83,7 @@ final class ViewConstituent extends Page
     use CompletesTasks;
     use InteractsWithRecord;
     use ManagesReceipts;
+    use ManagesRelationships;
 
     private const int PAGE_SIZE = 25;
 
@@ -579,7 +581,7 @@ final class ViewConstituent extends Page
             ->visible(fn (): bool => ! $this->constituent()->isArchived())
             ->modalWidth(Width::Large)
             ->modalHeading(fn (): string => "Merge a duplicate into {$this->constituent()->display_name}")
-            ->modalDescription('Contact details, notes, pledges, and soft credits move to this record. The duplicate\'s posted gifts are reversed and recorded again for this donor, so totals do not change. This cannot be undone.')
+            ->modalDescription('Contact details, notes, pledges, soft credits, roles at organizations, and connections move to this record. The duplicate\'s posted gifts are reversed and recorded again for this donor, so totals do not change. This cannot be undone.')
             ->modalSubmitActionLabel('Merge')
             ->schema(fn (): array => [
                 ConstituentSelect::make('duplicate_id')
@@ -635,6 +637,8 @@ final class ViewConstituent extends Page
         return $this->profiles[$this->scope] ??= app(ConstituentProfileService::class)->for(
             $this->constituent(),
             ProfileScope::tryFrom($this->scope) ?? ProfileScope::Individual,
+            $this->affiliationLimit,
+            $this->connectionLimit,
         );
     }
 

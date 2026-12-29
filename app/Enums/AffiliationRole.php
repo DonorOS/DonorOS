@@ -12,6 +12,7 @@ enum AffiliationRole: string implements HasLabel
     case Employee = 'employee';
     case DafAdvisor = 'daf_advisor';
     case Owner = 'owner';
+    case Contact = 'contact';
     case Other = 'other';
 
     public function getLabel(): string
@@ -21,6 +22,7 @@ enum AffiliationRole: string implements HasLabel
             self::Employee => 'Employee',
             self::DafAdvisor => 'DAF advisor',
             self::Owner => 'Owner',
+            self::Contact => 'Contact',
             self::Other => 'Other',
         };
     }

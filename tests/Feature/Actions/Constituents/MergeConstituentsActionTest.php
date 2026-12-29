@@ -7,6 +7,7 @@ use App\Actions\Gifts\Data\DesignationData;
 use App\Actions\Gifts\Data\SoftCreditData;
 use App\Actions\Gifts\ReverseGiftAction;
 use App\Enums\AffiliationRole;
+use App\Enums\ConnectionType;
 use App\Enums\GiftEntryType;
 use App\Enums\HouseholdRole;
 use App\Enums\InteractionType;
@@ -16,6 +17,7 @@ use App\Exceptions\InvariantViolationException;
 use App\Models\Address;
 use App\Models\Affiliation;
 use App\Models\Constituent;
+use App\Models\ConstituentConnection;
 use App\Models\EmailAddress;
 use App\Models\ExternalReference;
 use App\Models\Fund;
@@ -208,6 +210,70 @@ it('moves pledges, recurring plans, receipts, interactions, tags, external refer
         ->and($survivor->affiliations()->orderBy('id')->pluck('role')->all())->toBe([AffiliationRole::Employee, AffiliationRole::BoardMember]);
     $this->assertDatabaseCount('taggables', 2);
     $this->assertDatabaseCount('affiliations', 2);
+});
+
+it('keeps a title, a start, and the primary contact that only the duplicate\'s role held', function () {
+    $survivor = Constituent::factory()->create();
+    $duplicate = Constituent::factory()->create();
+    $employer = Constituent::factory()->organization()->create();
+    $kept = Affiliation::factory()->create(['constituent_id' => $survivor->id, 'organization_id' => $employer->id]);
+    Affiliation::factory()->create(['constituent_id' => $duplicate->id, 'organization_id' => $employer->id, 'title' => 'Controller', 'started_on' => '2019-06-01', 'is_primary_contact' => true]);
+
+    app(MergeConstituentsAction::class)->handle($survivor, $duplicate);
+
+    expect(Affiliation::query()->sole()->only(['id', 'title', 'is_primary_contact']))->toBe(['id' => $kept->id, 'title' => 'Controller', 'is_primary_contact' => true])
+        ->and($kept->refresh()->started_on?->toDateString())->toBe('2019-06-01');
+});
+
+it('keeps the survivor\'s own words about a role, and a role that ended beside one that is current', function () {
+    $survivor = Constituent::factory()->create();
+    $duplicate = Constituent::factory()->create();
+    $board = Constituent::factory()->organization()->create();
+    $role = ['organization_id' => $board->id, 'role' => AffiliationRole::BoardMember];
+    $current = Affiliation::factory()->create([...$role, 'constituent_id' => $survivor->id, 'title' => 'Chair', 'started_on' => '2025-01-01']);
+    $same = Affiliation::factory()->create([...$role, 'constituent_id' => $survivor->id, 'started_on' => '2016-01-01', 'ended_on' => '2020-12-31']);
+    Affiliation::factory()->create([...$role, 'constituent_id' => $duplicate->id, 'title' => 'Trustee', 'started_on' => '2024-01-01']);
+    Affiliation::factory()->create([...$role, 'constituent_id' => $duplicate->id, 'title' => 'Treasurer', 'started_on' => '2016-01-01', 'ended_on' => '2020-12-31']);
+    $earlier = Affiliation::factory()->create([...$role, 'constituent_id' => $duplicate->id, 'started_on' => '2010-01-01', 'ended_on' => '2012-12-31']);
+
+    app(MergeConstituentsAction::class)->handle($survivor, $duplicate);
+
+    expect($survivor->affiliations()->orderBy('id')->get()->map(fn (Affiliation $held): array => [$held->id, $held->title, $held->started_on?->toDateString()])->all())->toBe([
+        [$current->id, 'Chair', '2025-01-01'],
+        [$same->id, 'Treasurer', '2016-01-01'],
+        [$earlier->id, null, '2010-01-01'],
+    ]);
+});
+
+it('leaves a merged organization one primary contact, the survivor\'s if it had one', function (bool $survivorHasOne) {
+    $survivor = Constituent::factory()->organization()->create();
+    $duplicate = Constituent::factory()->organization()->create();
+    $first = Affiliation::factory()->create(['organization_id' => $survivor->id, 'is_primary_contact' => $survivorHasOne]);
+    $second = Affiliation::factory()->create(['organization_id' => $duplicate->id, 'is_primary_contact' => true]);
+
+    app(MergeConstituentsAction::class)->handle($survivor, $duplicate);
+
+    expect($survivor->affiliates()->count())->toBe(2)
+        ->and([$first->refresh()->is_primary_contact, $second->refresh()->is_primary_contact])->toBe([$survivorHasOne, ! $survivorHasOne]);
+})->with(['the survivor had one' => true, 'only the duplicate had one' => false]);
+
+it('moves connections, keeps one of each kind, and drops the one between the two records', function () {
+    $survivor = Constituent::factory()->create();
+    $duplicate = Constituent::factory()->create();
+    [$parent, $friend, $introduced] = Constituent::factory()->count(3)->create()->all();
+    ConstituentConnection::factory()->between($survivor, $duplicate)->type(ConnectionType::Sibling)->create();
+    $moved = ConstituentConnection::factory()->between($parent, $duplicate)->type(ConnectionType::ParentChild)->create();
+    $kept = ConstituentConnection::factory()->between($friend, $survivor)->create();
+    ConstituentConnection::factory()->between($duplicate, $friend)->create(['description' => 'From the choir']);
+    $made = ConstituentConnection::factory()->between($duplicate, $introduced)->type(ConnectionType::Introduction)->create();
+
+    app(MergeConstituentsAction::class)->handle($survivor, $duplicate);
+
+    expect(ConstituentConnection::query()->orderBy('id')->get()->map(fn (ConstituentConnection $held): array => [$held->id, $held->from_constituent_id, $held->to_constituent_id, $held->description])->all())->toBe([
+        [$moved->id, $parent->id, $survivor->id, null],
+        [$kept->id, $friend->id, $survivor->id, 'From the choir'],
+        [$made->id, $survivor->id, $introduced->id, null],
+    ]);
 });
 
 it('honors every contact restriction either record carried and fills gaps in the name', function () {

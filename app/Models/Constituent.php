@@ -57,6 +57,8 @@ use Illuminate\Support\Carbon;
  * @property-read Collection<int, Address> $addresses
  * @property-read Collection<int, Affiliation> $affiliations
  * @property-read Collection<int, Affiliation> $affiliates
+ * @property-read Collection<int, ConstituentConnection> $connectionsFrom
+ * @property-read Collection<int, ConstituentConnection> $connectionsTo
  * @property-read Collection<int, Gift> $gifts
  * @property-read Collection<int, SoftCredit> $softCredits
  * @property-read Collection<int, Pledge> $pledges
@@ -279,6 +281,27 @@ class Constituent extends Model
     public function affiliates(): HasMany
     {
         return $this->hasMany(Affiliation::class, 'organization_id');
+    }
+
+    /**
+     * The connections in which this person comes first: as the parent, or
+     * as who made the introduction.
+     *
+     * @return HasMany<ConstituentConnection, $this>
+     */
+    public function connectionsFrom(): HasMany
+    {
+        return $this->hasMany(ConstituentConnection::class, 'from_constituent_id');
+    }
+
+    /**
+     * The connections in which this person comes second.
+     *
+     * @return HasMany<ConstituentConnection, $this>
+     */
+    public function connectionsTo(): HasMany
+    {
+        return $this->hasMany(ConstituentConnection::class, 'to_constituent_id');
     }
 
     /**

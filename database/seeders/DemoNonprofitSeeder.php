@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
+use App\Actions\Connections\ManageConnectionsAction;
 use App\Actions\Constituents\BuildMatchKeysAction;
 use App\Actions\Constituents\CreateConstituentAction;
 use App\Actions\Constituents\Data\ConstituentData;
@@ -33,6 +34,7 @@ use App\Actions\Users\CreateUserAction;
 use App\Contracts\Extensions\ProvidesDemoData;
 use App\Enums\AddressType;
 use App\Enums\AffiliationRole;
+use App\Enums\ConnectionRole;
 use App\Enums\CustomFieldEntity;
 use App\Enums\CustomFieldType;
 use App\Enums\DeliveryMethod;
@@ -266,6 +268,7 @@ class DemoNonprofitSeeder extends Seeder
 
     public function __construct(
         private readonly CreateConstituentAction $createConstituent,
+        private readonly ManageConnectionsAction $manageConnections,
         private readonly BuildMatchKeysAction $buildMatchKeys,
         private readonly MatchKeyService $matchKeys,
         private readonly RecordGiftAction $recordGift,
@@ -326,6 +329,7 @@ class DemoNonprofitSeeder extends Seeder
             $this->seedWebhookActivity();
             $this->seedImports();
             $this->seedDataHealthExamples();
+            $this->seedConnections();
             $this->seedMatchKeys();
         });
 
@@ -2163,6 +2167,28 @@ class DemoNonprofitSeeder extends Seeder
 
         // A monthly donor who has died. The gift still runs, which is what the check is for.
         $this->solos[4]->forceFill(['is_deceased' => true])->save();
+    }
+
+    /**
+     * People who know one another across households: a parent and grown
+     * children, a brother, cousins, friends, and a donor who brings others
+     * along.
+     */
+    private function seedConnections(): void
+    {
+        $connections = [
+            [$this->couples[25][0], $this->couples[26][1], ConnectionRole::Child, null],
+            [$this->couples[17][0], $this->solos[38], ConnectionRole::Child, null],
+            [$this->couples[21][0], $this->couples[22][0], ConnectionRole::Sibling, 'Twins'],
+            [$this->solos[19], $this->solos[21], ConnectionRole::Family, 'Cousins'],
+            [$this->solos[1], $this->solos[3], ConnectionRole::Friend, 'Volunteer in the pantry together'],
+            [$this->couples[20][0], $this->solos[0], ConnectionRole::Introduced, 'Brought along to the spring open house'],
+            [$this->couples[20][0], $this->solos[5], ConnectionRole::Introduced, null],
+        ];
+
+        foreach ($connections as [$person, $other, $role, $description]) {
+            $this->manageConnections->add($person, $other, $role, $description);
+        }
     }
 
     /**

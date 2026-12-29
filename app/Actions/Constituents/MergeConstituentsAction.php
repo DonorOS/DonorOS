@@ -14,6 +14,7 @@ use App\Exceptions\InvariantViolationException;
 use App\Models\Address;
 use App\Models\Affiliation;
 use App\Models\Constituent;
+use App\Models\ConstituentConnection;
 use App\Models\EmailAddress;
 use App\Models\Gift;
 use App\Models\GiftTribute;
@@ -28,14 +29,16 @@ use App\Services\Constituents\ConstituentNameService;
 use App\Services\Constituents\MatchKeyService;
 use App\Services\Events\DomainEventDispatcher;
 use App\Services\Households\HouseholdNamingService;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Merges a duplicate constituent into the record that is kept.
  *
  * Everything that can be edited moves to the surviving record: contact
- * points, affiliations, soft credits, pledges, recurring plans, receipts,
- * interactions, tags, and external references. Posted gifts cannot be edited,
+ * points, affiliations, connections, soft credits, pledges, recurring plans,
+ * receipts, interactions, tags, and external references. Posted gifts cannot be edited,
  * so each is corrected through the ledger: what remains of it is reversed and
  * a replacement is recorded for the surviving donor. Totals do not change.
  *
@@ -90,6 +93,7 @@ final class MergeConstituentsAction
 
             $this->moveContactPoints($survivor, $duplicate);
             $this->moveAffiliations($survivor, $duplicate);
+            $this->moveConnections($survivor, $duplicate);
             $this->moveSoftCredits($survivor, $duplicate);
             $this->moveGifts($survivor, $duplicate, $mergedBy);
             $this->moveRecords($survivor, $duplicate);
@@ -160,20 +164,86 @@ final class MergeConstituentsAction
         }
     }
 
+    /**
+     * Move the duplicate's affiliations. Where the survivor holds the same
+     * role with the same constituent at the same time, one is kept: the
+     * survivor's, with what it lacks filled in from the duplicate's. An
+     * organization keeps one primary contact, the survivor's when both
+     * records had one.
+     */
     private function moveAffiliations(Constituent $survivor, Constituent $duplicate): void
     {
         [$own, $other] = $survivor->isIndividual()
             ? ['constituent_id', 'organization_id']
             : ['organization_id', 'constituent_id'];
 
-        foreach (Affiliation::query()->where($own, $duplicate->id)->get() as $affiliation) {
-            $alreadyHeld = Affiliation::query()
+        foreach (Affiliation::query()->where($own, $duplicate->id)->orderBy('id')->get() as $affiliation) {
+            $held = Affiliation::query()
                 ->where($own, $survivor->id)
                 ->where($other, $affiliation->getAttribute($other))
                 ->where('role', $affiliation->role)
-                ->exists();
+                ->when(
+                    $affiliation->isCurrent(),
+                    fn (Builder $query) => $query->whereNull('ended_on'),
+                    fn (Builder $query) => $query->whereDate('ended_on', (string) $affiliation->ended_on?->toDateString()),
+                )
+                ->first();
 
-            $alreadyHeld ? $affiliation->delete() : $affiliation->update([$own => $survivor->id]);
+            $isPrimaryContact = $affiliation->is_primary_contact;
+            $organizationId = $survivor->isIndividual() ? $affiliation->organization_id : $survivor->id;
+
+            // Taken away before it is given, so the one-primary index never sees two at once.
+            $held === null ? $affiliation->update([$own => $survivor->id, 'is_primary_contact' => false]) : $affiliation->delete();
+
+            $kept = $held ?? $affiliation;
+            $hasPrimaryContact = Affiliation::query()->where('organization_id', $organizationId)->where('is_primary_contact', true)->exists();
+
+            $kept->update([
+                'title' => $kept->title ?? $affiliation->title,
+                'started_on' => $kept->started_on ?? $this->startThatFits($affiliation, $kept),
+                'is_primary_contact' => $kept->is_primary_contact || ($isPrimaryContact && ! $hasPrimaryContact && ! $survivor->is_deceased),
+            ]);
+        }
+    }
+
+    /**
+     * When the duplicate's affiliation began, if the one that is kept could
+     * have begun then.
+     */
+    private function startThatFits(Affiliation $affiliation, Affiliation $kept): ?CarbonImmutable
+    {
+        return $affiliation->started_on !== null && $kept->ended_on !== null && $affiliation->started_on->greaterThan($kept->ended_on)
+            ? null
+            : $affiliation->started_on;
+    }
+
+    /**
+     * Move the duplicate's connections to other people. The two records are
+     * one person, so a connection between them goes. Where the survivor has
+     * the same connection already, theirs is kept, with the duplicate's
+     * description if it has none.
+     */
+    private function moveConnections(Constituent $survivor, Constituent $duplicate): void
+    {
+        ConstituentConnection::query()->between($survivor->id, $duplicate->id)->delete();
+
+        foreach (ConstituentConnection::query()->involving($duplicate->id)->orderBy('id')->get() as $connection) {
+            $isFrom = $connection->from_constituent_id === $duplicate->id;
+            $otherId = $isFrom ? $connection->to_constituent_id : $connection->from_constituent_id;
+
+            $held = ConstituentConnection::query()
+                ->between($survivor->id, $otherId)
+                ->where('type', $connection->type)
+                ->first();
+
+            if ($held === null) {
+                $connection->update([$isFrom ? 'from_constituent_id' : 'to_constituent_id' => $survivor->id]);
+
+                continue;
+            }
+
+            $held->update(['description' => $held->description ?? $connection->description]);
+            $connection->delete();
         }
     }
 

@@ -17,7 +17,9 @@ use App\Enums\PaymentMethod;
 use App\Enums\PledgeStatus;
 use App\Enums\RecurringPlanStatus;
 use App\Enums\SoftCreditType;
+use App\Models\Affiliation;
 use App\Models\Constituent;
+use App\Models\ConstituentConnection;
 use App\Models\ConstituentMatchKey;
 use App\Models\EmailAddress;
 use App\Models\Fund;
@@ -60,7 +62,9 @@ it('seeds 167 constituents: people on their own, families, and organizations', f
     expect(Constituent::query()->where('type', ConstituentType::Individual)->count())->toBe(151)
         ->and(Constituent::query()->where('type', ConstituentType::Organization)->count())->toBe(16)
         ->and($householdsBySize->all())->toBe([1 => 53, 2 => 37, 3 => 8])
-        ->and(Constituent::query()->active()->count())->toBe(164);
+        ->and(Constituent::query()->active()->count())->toBe(164)
+        ->and(ConstituentConnection::query()->count())->toBe(7)
+        ->and(Affiliation::query()->current()->count())->toBe(17);
 });
 
 it('seeds one example of everything Data Health finds, and donors for every cue', function () {

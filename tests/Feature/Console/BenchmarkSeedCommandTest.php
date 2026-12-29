@@ -6,7 +6,9 @@ use App\Enums\ConstituentType;
 use App\Enums\GiftEntryType;
 use App\Enums\GiftStatus;
 use App\Enums\HouseholdRole;
+use App\Models\Affiliation;
 use App\Models\Constituent;
+use App\Models\ConstituentConnection;
 use App\Models\ConstituentMatchKey;
 use App\Models\Gift;
 use App\Models\Household;
@@ -123,6 +125,19 @@ it('writes notes, tasks, receipts, soft credits, and monthly gifts beside the gi
 
     expect(Gift::query()->whereNotNull('recurring_plan_id')->exists())->toBeTrue()
         ->and(DB::table('interactions')->where('type', 'task')->whereNull('completed_at')->exists())->toBeTrue();
+});
+
+it('gives people roles at organizations and connections to one another, by the rules the actions keep', function () {
+    seedBenchmark(400, 1_000);
+    $affiliations = Affiliation::query()->with(['constituent', 'organization'])->get();
+    $connections = ConstituentConnection::query()->with(['from', 'to'])->get();
+
+    expect($affiliations)->not->toBeEmpty()
+        ->and($affiliations->every(fn (Affiliation $held): bool => $held->constituent->isIndividual() && $held->organization->isOrganization()))->toBeTrue()
+        ->and($affiliations->where('is_primary_contact', true)->every(fn (Affiliation $held): bool => $held->isCurrent() && ! $held->constituent->is_deceased))->toBeTrue()
+        ->and($affiliations->where('is_primary_contact', true)->countBy('organization_id')->unique()->values()->all())->toBe([1])
+        ->and($connections)->not->toBeEmpty()
+        ->and($connections->every(fn (ConstituentConnection $held): bool => $held->from->isIndividual() && $held->to->isIndividual() && ! $held->from->is($held->to)))->toBeTrue();
 });
 
 it('refuses a database that holds a constituent or a gift, and writes nothing', function (Closure $existing) {

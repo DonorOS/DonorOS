@@ -1,8 +1,8 @@
 @php
     use App\Enums\Ability;
-    use App\Enums\ConstituentType;
     use App\Enums\ProfileScope;
     use App\Filament\Resources\Constituents\ConstituentResource;
+    use Illuminate\Support\Facades\Gate;
 
     $constituent = $profile->constituent;
     $isHouseholdView = $profile->scope === ProfileScope::Household;
@@ -190,21 +190,89 @@
                 </section>
             @endif
 
-            @if ($profile->affiliations->isNotEmpty())
-                <section class="dos-card flex flex-col gap-3 p-5">
-                    <h2 class="dos-eyebrow">{{ $constituent->type === ConstituentType::Organization ? 'People' : 'Organizations' }}</h2>
+            {{-- An organization's people, or the organizations a person belongs to --}}
+            @if ($profile->affiliationCount > 0 || Gate::allows(Ability::ManageConstituents))
+                <section class="dos-card flex flex-col gap-3 p-5" aria-labelledby="affiliations-heading" data-affiliations>
+                    <div class="flex items-baseline justify-between gap-3">
+                        <h2 id="affiliations-heading" class="dos-eyebrow">{{ $constituent->isOrganization() ? 'People' : 'Organizations' }}</h2>
+                        @can(Ability::ManageConstituents)
+                            {{ $this->addAffiliationAction }}
+                        @endcan
+                    </div>
 
-                    <ul class="flex flex-col gap-2 text-sm">
-                        @foreach ($profile->affiliations as $affiliation)
-                            @php($other = $constituent->type === ConstituentType::Organization ? $affiliation->constituent : $affiliation->organization)
-                            <li class="flex min-w-0 flex-col">
-                                <a class="dos-link truncate" href="{{ ConstituentResource::getUrl('view', ['record' => $other]) }}">{{ $other->display_name }}</a>
-                                <span class="text-ink-muted text-xs">
-                                    {{ $affiliation->title ?? $affiliation->role->getLabel() }}{{ $affiliation->is_primary_contact ? ' · Primary contact' : '' }}
-                                </span>
-                            </li>
-                        @endforeach
-                    </ul>
+                    @if ($profile->affiliationCount === 0)
+                        <p class="text-ink-muted text-sm">{{ $constituent->isOrganization() ? 'No people added' : 'No organizations added' }}</p>
+                    @else
+                        <ul class="flex flex-col gap-2 text-sm">
+                            @foreach ($profile->affiliations as $affiliation)
+                                @php($other = $constituent->isOrganization() ? $affiliation->constituent : $affiliation->organization)
+                                <li wire:key="affiliation-{{ $affiliation->id }}" class="flex items-center justify-between gap-3">
+                                    <div class="flex min-w-0 flex-col">
+                                        <a class="dos-link truncate" href="{{ ConstituentResource::getUrl('view', ['record' => $other]) }}">{{ $other->display_name }}</a>
+                                        <span class="text-ink-muted text-xs">
+                                            {{ $affiliation->inWords() }}{{ $affiliation->is_primary_contact ? ' · Primary contact' : '' }}{{ $affiliation->ended_on === null ? '' : ' · Ended '.$affiliation->ended_on->format('M j, Y') }}
+                                        </span>
+                                    </div>
+
+                                    @can(Ability::ManageConstituents)
+                                        <div class="flex shrink-0 items-center gap-2">
+                                            {{ ($this->editAffiliationAction)(['affiliation' => $affiliation->id]) }}
+                                            {{ ($this->removeAffiliationAction)(['affiliation' => $affiliation->id]) }}
+                                        </div>
+                                    @endcan
+                                </li>
+                            @endforeach
+                        </ul>
+
+                        @if ($profile->affiliationCount > $profile->affiliations->count())
+                            <button type="button" class="dos-link self-start text-sm" wire:click="showMoreAffiliations">
+                                Show more of {{ number_format($profile->affiliationCount) }}
+                            </button>
+                        @endif
+                    @endif
+                </section>
+            @endif
+
+            {{-- The people a person is connected to outside their household --}}
+            @if ($constituent->isIndividual() && ($profile->connectionCount > 0 || Gate::allows(Ability::ManageConstituents)))
+                <section class="dos-card flex flex-col gap-3 p-5" aria-labelledby="connections-heading" data-connections>
+                    <div class="flex items-baseline justify-between gap-3">
+                        <h2 id="connections-heading" class="dos-eyebrow">Connections</h2>
+                        @can(Ability::ManageConstituents)
+                            {{ $this->addConnectionAction }}
+                        @endcan
+                    </div>
+
+                    @if ($profile->connectionCount === 0)
+                        <p class="text-ink-muted text-sm">No family, friends, or introductions added</p>
+                    @else
+                        <ul class="flex flex-col gap-2 text-sm">
+                            @foreach ($profile->connections as $connection)
+                                @php($other = $connection->other($constituent))
+                                <li wire:key="connection-{{ $connection->id }}" class="flex items-center justify-between gap-3">
+                                    <div class="flex min-w-0 flex-col">
+                                        <a class="dos-link truncate" href="{{ ConstituentResource::getUrl('view', ['record' => $other]) }}">{{ $other->display_name }}</a>
+                                        <span class="text-ink-muted text-xs">
+                                            {{ $connection->roleFor($constituent)->getLabel() }}{{ $connection->description === null ? '' : ' · '.$connection->description }}
+                                        </span>
+                                    </div>
+
+                                    @can(Ability::ManageConstituents)
+                                        <div class="flex shrink-0 items-center gap-2">
+                                            {{ ($this->editConnectionAction)(['connection' => $connection->id]) }}
+                                            {{ ($this->removeConnectionAction)(['connection' => $connection->id]) }}
+                                        </div>
+                                    @endcan
+                                </li>
+                            @endforeach
+                        </ul>
+
+                        @if ($profile->connectionCount > $profile->connections->count())
+                            <button type="button" class="dos-link self-start text-sm" wire:click="showMoreConnections">
+                                Show more of {{ number_format($profile->connectionCount) }}
+                            </button>
+                        @endif
+                    @endif
                 </section>
             @endif
 

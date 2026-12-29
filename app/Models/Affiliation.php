@@ -9,6 +9,8 @@ use App\Enums\AffiliationRole;
 use Carbon\CarbonImmutable;
 use Database\Factories\AffiliationFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,7 +18,8 @@ use Illuminate\Support\Carbon;
 
 /**
  * Links an individual to an organization: a board seat, a job, or an advisory
- * role over a donor-advised fund.
+ * role over a donor-advised fund. It is current until it has an end date, and
+ * stays as history once it has.
  *
  * @property int $id
  * @property int $constituent_id
@@ -68,6 +71,30 @@ class Affiliation extends Model
     public function organization(): BelongsTo
     {
         return $this->belongsTo(Constituent::class, 'organization_id');
+    }
+
+    /**
+     * The title and the role, or the role alone when the title says no more.
+     */
+    public function inWords(): string
+    {
+        $role = $this->role->getLabel();
+
+        return $this->title === null || mb_strtolower($this->title) === mb_strtolower($role) ? $role : "{$this->title} · {$role}";
+    }
+
+    public function isCurrent(): bool
+    {
+        return $this->ended_on === null;
+    }
+
+    /**
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function current(Builder $query): void
+    {
+        $query->whereNull('ended_on');
     }
 
     /**

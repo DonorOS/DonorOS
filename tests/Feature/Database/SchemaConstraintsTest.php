@@ -13,6 +13,7 @@ use App\Models\Address;
 use App\Models\Affiliation;
 use App\Models\Campaign;
 use App\Models\Constituent;
+use App\Models\ConstituentConnection;
 use App\Models\CustomFieldDefinition;
 use App\Models\EmailAddress;
 use App\Models\ExternalReference;
@@ -80,12 +81,25 @@ it('allows only one of something that must be unique', function (Closure $first)
 
         return fn () => Address::factory()->primary()->ownedBy($constituent)->create();
     }],
-    'an affiliation in one role with one organization' => [function () {
+    'a current affiliation in one role with one organization' => [function () {
         $affiliation = Affiliation::factory()->create();
 
         return fn () => Affiliation::factory()->create([
             'constituent_id' => $affiliation->constituent_id,
             'organization_id' => $affiliation->organization_id,
+        ]);
+    }],
+    'an organization\'s primary contact' => [function () {
+        $affiliation = Affiliation::factory()->create(['is_primary_contact' => true]);
+
+        return fn () => Affiliation::factory()->create(['organization_id' => $affiliation->organization_id, 'is_primary_contact' => true]);
+    }],
+    'a connection of one type between two people, whichever comes first' => [function () {
+        $connection = ConstituentConnection::factory()->create();
+
+        return fn () => ConstituentConnection::factory()->create([
+            'from_constituent_id' => $connection->to_constituent_id,
+            'to_constituent_id' => $connection->from_constituent_id,
         ]);
     }],
     'a soft credit for a constituent on a gift' => [function () {

@@ -12,6 +12,7 @@ use App\Models\Address;
 use App\Models\Affiliation;
 use App\Models\Campaign;
 use App\Models\Constituent;
+use App\Models\ConstituentConnection;
 use App\Models\Gift;
 use App\Models\GiftBatch;
 use App\Models\GiftDesignation;
@@ -72,6 +73,20 @@ it('refuses a row that breaks a rule of the schema', function (string $constrain
         'started_on' => '2026-02-01',
         'ended_on' => '2026-01-31',
     ])],
+    'a primary contact whose role has ended' => ['affiliations_primary_contact_current', fn () => Affiliation::factory()->create([
+        'ended_on' => '2026-01-31',
+        'is_primary_contact' => true,
+    ])],
+    'a role no one can have' => ['affiliations_role_known', function () {
+        $affiliation = Affiliation::factory()->create();
+
+        DB::table('affiliations')->where('id', $affiliation->id)->update(['role' => 'mascot']);
+    }],
+    'a person connected to themselves' => ['constituent_connections_distinct_people', function () {
+        $person = Constituent::factory()->create();
+
+        ConstituentConnection::factory()->between($person, $person)->create();
+    }],
     'a campaign that is its own parent' => ['campaigns_not_own_parent', function () {
         $campaign = Campaign::factory()->create();
 
