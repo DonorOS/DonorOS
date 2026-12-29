@@ -12,6 +12,7 @@ use App\Filament\Pages\Reports\ActiveDonors;
 use App\Filament\Pages\Reports\UnacknowledgedGifts;
 use App\Filament\Resources\Constituents\Pages\ListConstituents;
 use App\Filament\Resources\Constituents\Pages\ViewConstituent;
+use App\Filament\Resources\GiftBatches\Pages\EnterGiftBatch;
 use App\Livewire\QuickGift;
 use App\Models\Campaign;
 use App\Models\Constituent;
@@ -171,6 +172,22 @@ it('shows finance the possible duplicates without the means to merge them or set
 
     $this->assertDatabaseCount('duplicate_dismissals', 0);
     $this->assertDatabaseCount('constituents', 2);
+});
+
+it('lets finance add the donor of a gift it is entering, with a name and an email address', function () {
+    $page = Livewire::actingAs(staff(UserRole::Finance))
+        ->test(EnterGiftBatch::class, ['record' => GiftBatch::factory()->create()->getRouteKey()])
+        ->call('startNewDonor')
+        ->set('newDonor.first_name', 'Grace')
+        ->set('newDonor.last_name', 'Hopper')
+        ->set('newDonor.email', 'grace@navy.example')
+        ->call('createDonor')
+        ->assertHasNoErrors();
+
+    $grace = Constituent::query()->where('last_name', 'Hopper')->sole();
+
+    expect($grace->primaryEmail?->email)->toBe('grace@navy.example');
+    $page->assertSet('entry.donor_id', $grace->id);
 });
 
 it('offers development staff every change to a person', function () {

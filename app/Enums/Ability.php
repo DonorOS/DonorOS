@@ -19,7 +19,7 @@ enum Ability: string
     /** Add, edit, merge, and archive people, and keep their addresses, households, and outreach. */
     case ManageConstituents = 'manage-constituents';
 
-    /** See and work with gifts, batches, and receipts. */
+    /** See and work with gifts, batches, and receipts, and add the donor of a gift that is being entered. */
     case ManageGifts = 'manage-gifts';
 
     /** See campaigns and funds, and what each has raised. */

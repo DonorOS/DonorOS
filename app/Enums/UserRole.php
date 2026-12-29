@@ -34,7 +34,7 @@ enum UserRole: string implements HasColor, HasDescription, HasLabel
         return match ($this) {
             self::Admin => 'Everything, including settings, payments, imports, and the team.',
             self::Development => 'People, gifts, batches, receipts, campaigns, funds, and reports. No settings, imports, or team.',
-            self::Finance => 'Gifts, batches, receipts, and reports. People, campaigns, and funds are read-only.',
+            self::Finance => 'Gifts, batches, receipts, and reports. Adds a new donor while entering a batch. Otherwise people, campaigns, and funds are read-only.',
             self::Viewer => 'The Home page, campaigns, funds, and reports, read-only. For board members.',
         };
     }

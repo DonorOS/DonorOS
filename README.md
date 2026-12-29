@@ -54,7 +54,7 @@ Each person has one of four roles. An admin invites the others from Settings, un
 | --- | --- |
 | Admin | Everything, including settings, the payment gateway, imports, extensions, and the team |
 | Development | Constituents, gifts, batches, receipts, campaigns, funds, giving pages, and reports |
-| Finance | Gifts, batches, receipts, and reports. Constituents, campaigns, and funds can be read and not changed |
+| Finance | Gifts, batches, receipts, and reports. A new donor can be added while a batch is entered. Otherwise constituents, campaigns, and funds can be read and not changed |
 | Viewer | The Home page, campaigns and funds, and reports with their exports. Nothing can be changed |
 
 A user who has forgotten their password asks for a link from the sign-in page. DonorOS always keeps one admin who can sign in.

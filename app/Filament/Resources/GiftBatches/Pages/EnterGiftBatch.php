@@ -11,6 +11,7 @@ use App\Actions\Gifts\DiscardDraftGiftAction;
 use App\Actions\Gifts\ManageGiftBatchAction;
 use App\Actions\Gifts\PostGiftBatchAction;
 use App\Actions\Gifts\RecordGiftAction;
+use App\Enums\Ability;
 use App\Enums\ConstituentType;
 use App\Enums\GiftBatchStatus;
 use App\Enums\PaymentMethod;
@@ -53,6 +54,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -173,9 +175,15 @@ final class EnterGiftBatch extends Page
 
     /**
      * Create the donor and choose them, without leaving the batch.
+     *
+     * Whoever may key a gift may add the donor it came from: a name and an
+     * email address, and nothing more. That includes Finance, who cannot
+     * otherwise change a person's record.
      */
     public function createDonor(CreateConstituentAction $create, SyncPrimaryContactAction $syncContact): void
     {
+        Gate::authorize(Ability::ManageGifts);
+
         $isOrganization = ($this->newDonor['type'] ?? null) === ConstituentType::Organization->value;
 
         $this->validate([
