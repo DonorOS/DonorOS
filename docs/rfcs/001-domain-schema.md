@@ -60,7 +60,7 @@ Twenty-eight tables in five groups:
 
 | Group | Tables |
 | --- | --- |
-| Identity | `households`, `constituents`, `email_addresses`, `phone_numbers`, `addresses`, `affiliations`, `constituent_match_keys`, `duplicate_dismissals` |
+| Identity | `households`, `constituents`, `email_addresses`, `phone_numbers`, `addresses`, `affiliations`, `constituent_connections`, `constituent_match_keys`, `duplicate_dismissals` |
 | Ledger | `funds`, `campaigns`, `gifts`, `gift_designations`, `soft_credits`, `gift_tributes` |
 | Commitments | `pledges`, `recurring_plans`, `gift_batches` |
 | Records | `receipts`, `gift_receipt`, `receipt_runs`, `number_sequences`, `interactions` |
@@ -77,6 +77,8 @@ erDiagram
     constituents ||--o{ phone_numbers : has
     constituents ||--o{ affiliations : "as individual"
     constituents ||--o{ affiliations : "as organization"
+    constituents ||--o{ constituent_connections : "from one person"
+    constituents ||--o{ constituent_connections : "to another"
     constituents |o--o{ interactions : about
     households |o--o{ interactions : about
     tags ||--o{ taggables : "applied through"
@@ -105,6 +107,12 @@ erDiagram
         bigint constituent_id FK
         bigint organization_id FK
         string role
+    }
+    constituent_connections {
+        bigint id PK
+        bigint from_constituent_id FK
+        bigint to_constituent_id FK
+        string type
     }
 ```
 
@@ -180,9 +188,15 @@ Not drawn: gift interactions, attribution links to `users`, receipt runs and the
 
 **Consent flags are columns.** Every mailing, call list, and receipt run filters on them, so they sit on the constituent row as booleans. `is_deceased` is kept apart from consent: it removes a person from generated salutations and mailings while their gifts stay in the household's history.
 
-**Duplicates are merged through the ledger.** Merging moves everything that can be edited to the record that is kept: contact points, affiliations, soft credits, pledges, recurring plans, receipts, interactions, tags, and external references. A posted gift cannot be edited, so what remains of it is reversed and a replacement is recorded for the surviving donor. Totals do not change. A duplicate that leaves ledger entries behind is archived, and one that leaves none is deleted.
+**Duplicates are merged through the ledger.** Merging moves everything that can be edited to the record that is kept: contact points, affiliations, connections, soft credits, pledges, recurring plans, receipts, interactions, tags, and external references. A posted gift cannot be edited, so what remains of it is reversed and a replacement is recorded for the surviving donor. Totals do not change. A duplicate that leaves ledger entries behind is archived, and one that leaves none is deleted.
 
-**Affiliations link a person to an organization.** A board seat, a job, or an advisory role over a donor-advised fund is one row with a role and optional dates. This is what ties corporate and foundation giving back to people, and it supplies the suggested soft credit when a gift arrives from the organization.
+**Affiliations link a person to an organization.** A board seat, a job, or an advisory role over a donor-advised fund is one row with a role and optional dates. This is what ties corporate and foundation giving back to people, and it supplies the suggested soft credit when a gift arrives from the organization. An affiliation is current until it has an end date, and one that has ended stays as history. A person holds a role at an organization once at a time, and may return to it. An organization has at most one primary contact, whose affiliation is current. Naming another replaces them.
+
+**A suggested soft credit is offered and never added.** When the donor of a gift is an organization with a current advisor to a donor-advised fund, the form for one gift offers to credit that advisor. A person takes the suggestion or leaves it. Nothing is suggested in a batch's entry row, which is kept to what is keyed for every gift, or in an import or on a giving page, where no one is asked, and no affiliation or connection creates a credit by itself.
+
+**Connections link one person to another.** A donor's sister, a grown child in a household of their own, a friend, and whoever introduced a donor are worth knowing, and a household cannot say them. A connection is one row between two people on file, with a type and a few words. It is read from both sides: the parent's profile says child, and the child's says parent. It is a fact to know someone by, and nothing more. No giving is added up through one, no credit follows from one, and no mail is addressed by one. Spouses have no type, because a couple shares a household, and that is what names and addresses them together. A connection has no dates and no status: one that no longer holds is removed. Someone who is not on file is named in a note, not in a connection.
+
+**Two tables, and not one table of relationships.** An affiliation has a role at an organization, a title, dates, and a primary contact, and only ever joins a person to an organization. A connection has none of these. One table for both would leave most columns empty on most rows, and the rules each kind keeps would have to be conditional on its type. A household is neither: it is a membership that giving, mail, and statements depend on.
 
 ### `households`
 
@@ -274,16 +288,30 @@ Two nullable foreign keys are used instead of a polymorphic pair so that both ow
 | --- | --- | --- | --- | --- |
 | `constituent_id` | `bigint` | no | | FK `constituents`, cascade. The individual |
 | `organization_id` | `bigint` | no | | FK `constituents`, cascade. The organization |
-| `role` | `enum` | no | | `board_member`, `employee`, `daf_advisor`, `owner`, `other` |
+| `role` | `enum` | no | | `board_member`, `employee`, `daf_advisor`, `owner`, `contact`, `other` |
 | `title` | `varchar(255)` | yes | | Job title, board office, or the name of the advised fund |
 | `is_primary_contact` | `boolean` | no | `false` | The person to address the organization's mail to |
 | `started_on` | `date` | yes | | |
-| `ended_on` | `date` | yes | | Null while current |
+| `ended_on` | `date` | yes | | Null while current. The last day, which is never later than the day it is entered |
 
-- Checks: the two constituents differ; `ended_on` is not before `started_on`.
-- Indexes: unique `(constituent_id, organization_id, role)`; `(organization_id)`.
+- Checks: the two constituents differ; `ended_on` is not before `started_on`; one that has ended is not the primary contact.
+- Indexes: unique `(constituent_id, organization_id, role) WHERE ended_on IS NULL`; unique `(organization_id) WHERE is_primary_contact`; `(constituent_id)`; `(organization_id)`.
 
-The database cannot check that `constituent_id` is an individual and `organization_id` an organization without extra columns, so the action that saves an affiliation does.
+The database cannot check that `constituent_id` is an individual and `organization_id` an organization without extra columns, so the action that saves an affiliation does. It also refuses someone who has died as a primary contact.
+
+### `constituent_connections`
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `from_constituent_id` | `bigint` | no | | FK `constituents`, cascade. The parent, or who made the introduction |
+| `to_constituent_id` | `bigint` | no | | FK `constituents`, cascade. The child, or who was introduced |
+| `type` | `enum` | no | | `parent_child`, `sibling`, `family`, `friend`, `introduction` |
+| `description` | `varchar(255)` | yes | | A few words, such as "Stepmother" or "Met on the gala committee" |
+
+- Check: the two constituents differ.
+- Indexes: unique `(least(from_constituent_id, to_constituent_id), greatest(from_constituent_id, to_constituent_id), type)`, which allows two people one connection of a type whichever is named first; `(from_constituent_id)`; `(to_constituent_id)`.
+
+Siblings, other family, and friends have no direction, and either order means the same. Both constituents are individuals, which the action that saves a connection checks.
 
 ### `constituent_match_keys`
 
@@ -1343,12 +1371,14 @@ The donor of a gift row is the constituent with its legacy identifier, or failin
 
 Rows that share a household identifier join one household. A row may state its person's role in it. Whoever is stated as the primary member becomes so, in whatever order the rows come, unless the household had a primary member before the run. A person whose row states no role joins as another member, and a role that cannot be read is an issue. A row that names two people is an issue: each person is a row of their own. One email address and one phone number are imported for a constituent: the row's own, or, when that is blank, the first of the others it gives. A row may give more, and the check counts the rows whose others are not the same, so that staff know what was left behind.
 
+A row for a person may name one organization they belong to, by its legacy identifier or by its name, with their role there and a title. The organization is on file or on an earlier row, and the affiliation is saved with the person. A role that cannot be read is an issue, and a row that gives none makes the person a contact. An organization that is not found, or a name that more than one has, does not hold the person back: they are imported without the affiliation, the row says so, and the check counts such rows. Connections between people are not imported.
+
 What happens to a match is chosen before the import starts:
 
 | Policy | Constituents | Gifts |
 | --- | --- | --- |
 | `skip` | The record on file is left as it is | The gift on file is left as it is |
-| `update_blanks` | A blank name part, email, phone, address, or legacy identifier is filled in. An opt-out in the file is added. Nothing on file is replaced or removed | Not offered: a gift on file is never changed |
+| `update_blanks` | A blank name part, email, phone, address, or legacy identifier is filled in, and so is the role in the household of someone who has none, and an affiliation they do not have. An opt-out in the file is added. Nothing on file is replaced or removed | Not offered: a gift on file is never changed |
 | `create_new` | The row is imported as a new record beside the match | The row is recorded as a new gift |
 
 Funds, campaigns, and notes offer no choice: one on file is used as it is.
@@ -1410,11 +1440,13 @@ Models live in `App\Models`, one per table except the two pivots and `number_seq
 | | `emailAddresses`, `phoneNumbers`, `addresses` | HasMany | `EmailAddress`, `PhoneNumber`, `Address` |
 | | `affiliations` | HasMany | `Affiliation` (`constituent_id`) |
 | | `affiliates` | HasMany | `Affiliation` (`organization_id`) |
+| | `connectionsFrom`, `connectionsTo` | HasMany | `ConstituentConnection` |
 | | `gifts` | HasMany | `Gift` (`donor_id`) |
 | | `softCredits`, `pledges`, `recurringPlans`, `receipts`, `interactions` | HasMany | `SoftCredit`, `Pledge`, `RecurringPlan`, `Receipt`, `Interaction` |
 | `EmailAddress`, `PhoneNumber` | `constituent` | BelongsTo | `Constituent` |
 | `Address` | `household`, `constituent` | BelongsTo | `Household`, `Constituent` |
 | `Affiliation` | `constituent`, `organization` | BelongsTo | `Constituent` |
+| `ConstituentConnection` | `from`, `to` | BelongsTo | `Constituent` |
 | `ConstituentMatchKey` | `constituent` | BelongsTo | `Constituent`, which has `matchKeys` |
 | `DuplicateDismissal` | `constituent`, `otherConstituent` | BelongsTo | `Constituent` |
 | | `dismissedBy` | BelongsTo | `User` |
@@ -1476,7 +1508,8 @@ Each is a string-backed enum in `App\Enums`, cast on its model.
 | `EmailType` | `personal`, `work`, `other` |
 | `PhoneType` | `mobile`, `home`, `work`, `other` |
 | `AddressType` | `home`, `work`, `seasonal`, `other` |
-| `AffiliationRole` | `board_member`, `employee`, `daf_advisor`, `owner`, `other` |
+| `AffiliationRole` | `board_member`, `employee`, `daf_advisor`, `owner`, `contact`, `other` |
+| `ConnectionType` | `parent_child`, `sibling`, `family`, `friend`, `introduction` |
 | `FundRestriction` | `unrestricted`, `restricted` |
 | `GiftEntryType` | `gift`, `reversal` |
 | `GiftStatus` | `draft`, `posted` |
@@ -1621,7 +1654,7 @@ These belong to version 1 or soon after, and each needs its own design. None req
 - Import of two people from one row, of more than one email address or phone number for a constituent, and of pledges and recurring plans.
 - A history of changes to records outside the ledger, such as who changed an address.
 - A stored installment schedule for pledges, and pledges as receivables.
-- Relationships between two people outside a household.
+- Import of connections between people, and connections and affiliations in the reporting views.
 - Deliverability of contact points: bounced email, returned mail, and seasonal date ranges for addresses.
 - A history of each attempt to charge a recurring plan, with the gateway's decline code.
 - Receipts from an organization that has no EIN, and receipt wording for donors outside the United States.
@@ -1712,3 +1745,6 @@ Changes made to the accepted design after it was implemented. The sections above
 | 2026-12-16 | A constituent row whose email address or phone number is blank brings over the first of the others it gives, and only another that is not the same is counted as left behind. | A record kept in a second column, or a work address only, was left behind and counted, though nothing on file held it. |
 | 2026-12-17 | A gift row may give its currency, and a gift in another currency than the organization's is an issue. A source may say that its records changed while it read them, which lets go of what was staged, and may count what it read and left out. | An amount written as `EUR 100.00` was read as 100.00 in the organization's currency. A source that reads by position can miss a record that is deleted while it reads, and one that leaves records out has to be able to say so. |
 | 2026-12-29 | Added `assistant_enabled` and `assistant_monthly_limit_cents` to `organization_settings`. The assistant and its tables, `assistant_conversations`, `assistant_messages`, and `assistant_usage`, are the subject of [RFC 004](004-assistant.md). | An assistant inside the workspace reads and drafts through the same actions as an AI connection, and no table of the core's records changes. |
+| 2026-12-29 | Affiliations are kept by an action. `affiliations` gains the role `contact`, is unique only while current, and has one primary contact for an organization. A merge carries a title, dates, and the primary contact over to the affiliation that is kept. | The table was there and nothing a person used wrote to it. Its index let no one return to a role, its flag let an organization have two primary contacts, and a merge of two records with the same role lost what the second one held. |
+| 2026-12-29 | Added `constituent_connections`, a link between two people. This leaves the deferred list. | Family across households, friends, and who introduced whom are what a fundraiser knows about a donor, and there was no place for them but a note. |
+| 2026-12-29 | A constituent row may give a person's role in their household, and an organization they belong to. | An import left the second person of a couple out of a joint statement, and dropped who works where. |
