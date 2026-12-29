@@ -290,7 +290,7 @@ final class ImportFieldCatalog
             ]),
             new ImportField('type', 'Individual or organization', ['type', 'constituent type', 'record type', 'donor type', 'account type', 'contact type']),
             new ImportField('prefix', 'Prefix', ['prefix', 'title', 'name prefix', 'honorific']),
-            new ImportField('first_name', 'First name', ['first name', 'first', 'fname', 'given name', 'forename']),
+            new ImportField('first_name', 'First name', ['first name', 'first', 'fname', 'given name', 'forename', 'forenames', 'first names', 'given names']),
             new ImportField('middle_name', 'Middle name', ['middle name', 'middle', 'mname', 'middle initial', 'mi']),
             new ImportField('last_name', 'Last name', ['last name', 'last', 'lname', 'surname', 'family name']),
             new ImportField('suffix', 'Suffix', ['suffix', 'name suffix']),
@@ -319,7 +319,7 @@ final class ImportFieldCatalog
             new ImportField('email', 'Email', ['email', 'email address', 'primary email', 'home email', 'work email', 'email 1', 'email1']),
             new ImportField('phone', 'Phone', [
                 'phone', 'phone number', 'telephone', 'primary phone', 'main phone', 'home phone', 'mobile', 'mobile phone', 'cell', 'cell phone', 'work phone',
-                'phone 1', 'phone1',
+                'phone 1', 'phone1', 'tel', 'tel no', 'tel number', 'telephone number', 'telephone no',
             ]),
             new ImportField('other_emails', 'More email addresses (imported only when Email is blank)', [
                 'email 2', 'email2', 'second email', 'secondary email', 'other email', 'other emails', 'alternate email', 'alt email',
@@ -363,6 +363,7 @@ final class ImportFieldCatalog
             new ImportField('last_name', 'Last name', ['last name', 'last', 'lname', 'surname']),
             new ImportField('legacy_gift_id', 'Gift\'s legacy ID', [
                 'gift id', 'gift number', 'gift no', 'donation id', 'donation number', 'transaction id', 'transaction number', 'record id', 'id',
+                'transaction no', 'transaction ref', 'transaction reference', 'txn id', 'txn number', 'txn no', 'txn ref',
             ]),
             new ImportField('amount', 'Amount', [
                 'amount', 'gift amount', 'gift amt', 'amt', 'donation', 'donation amount', 'total', 'total amount', 'gift', 'amount received',
@@ -371,14 +372,14 @@ final class ImportFieldCatalog
             new ImportField('currency', 'Currency', ['currency', 'currency code', 'gift currency', 'transaction currency']),
             new ImportField('gift_date', 'Gift date', [
                 'date', 'gift date', 'donation date', 'contribution date', 'date received', 'received date', 'received', 'transaction date',
-                'date of gift', 'payment date', 'donated at', 'close date',
+                'date of gift', 'payment date', 'donated at', 'close date', 'txn date', 'trans date',
             ]),
             new ImportField('payment_method', 'Payment method', [
                 'payment method', 'method', 'payment type', 'pay method', 'tender', 'tender type', 'gift type', 'type', 'payment',
             ]),
             new ImportField('check_number', 'Check or reference number', [
                 'check number', 'check no', 'check num', 'check', 'cheque number', 'reference', 'reference number', 'ref', 'ref number',
-                'check reference number',
+                'check reference number', 'cheque no', 'cheque num', 'cheque',
             ]),
             new ImportField('fund', 'Fund', ['fund', 'fund name', 'fund code', 'gl code', 'gl', 'gl account', 'general ledger', 'designation']),
             new ImportField('fund_legacy_id', 'Fund\'s legacy ID', ['fund id', 'fund number', 'fund no', 'fund legacy id']),

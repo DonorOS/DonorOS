@@ -36,6 +36,8 @@ it('knows the headers that other systems write', function (ImportType $type, arr
     'a closed deal' => [ImportType::Gifts, ['Close Date' => 'gift_date', 'Amount' => 'amount']],
     'a contribution' => [ImportType::Gifts, ['Contribution Date' => 'gift_date', 'Campaign Title' => 'campaign', 'Internal Note' => 'memo']],
     'a donation' => [ImportType::Gifts, ['Donated At' => 'gift_date']],
+    'a transaction' => [ImportType::Gifts, ['Txn Ref' => 'legacy_gift_id', 'Txn Date' => 'gift_date', 'Cheque No' => 'check_number', 'Donor No' => 'constituent_legacy_id']],
+    'a person, in British English' => [ImportType::Constituents, ['Forenames' => 'first_name', 'Surname' => 'last_name', 'Tel' => 'phone', 'Postcode' => 'postal_code', 'Organisation' => 'organization_name']],
     'a campaign' => [ImportType::Campaigns, ['Campaign Title' => 'name']],
 ]);
 

@@ -28,12 +28,45 @@ it('reads an amount as whole cents', function (string $typed, ?int $cents) {
     ['-50.00', -5_000],
     ['($50.00)', -5_000],
     ['50.00-', -5_000],
+    ['-$50.00', -5_000],
+    ['$-50.00', -5_000],
+    ['$(50.00)', -5_000],
+    ['$50.00-', -5_000],
+    ['- $ 50.00', -5_000],
+    ["\u{2212}50.00", -5_000],
+    ['USD -50.00', -5_000],
+    ['-50.00 USD', -5_000],
+    ['£50.00', 5_000],
+    ['€1,250', 125_000],
+    ['-£50.00', -5_000],
+    ['(€50.00)', -5_000],
+    ['(50.00', null],
+    ['50.00)', null],
+    ['(-50.00)', null],
+    ['--50.00', null],
+    ['-50.00-', null],
+    ['50-00', null],
+    ['$$50', null],
+    ['£$50', null],
     ['', null],
     ['fifty', null],
     ['12.345', null],
     ['1,25', null],
     ['1.250,00', null],
     ['$', null],
+]);
+
+it('names the currency a code or a sign beside an amount stands for', function (string $typed, array $currencies) {
+    expect(importParser()->currenciesBeside($typed))->toBe($currencies);
+})->with([
+    ['100.00', []],
+    ['$100.00', []],
+    ['¥100', []],
+    ['EUR 100.00', ['EUR']],
+    ['100.00 cad', ['CAD']],
+    ['£100.00', ['GBP']],
+    ['-€100.00', ['EUR']],
+    ['USD £100.00', ['USD', 'GBP']],
 ]);
 
 it('reads a date in the shapes spreadsheets write them', function (string $typed, ?string $date) {

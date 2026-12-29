@@ -60,25 +60,68 @@ final class ImportValueParser
         'brazil' => 'BR', 'puertorico' => 'PR',
     ];
 
+    /**
+     * The signs written beside an amount, and the currency each stands for.
+     * A dollar sign and a yen sign are written by more than one currency,
+     * and so name none.
+     */
+    private const array CURRENCY_SIGNS = [
+        '$' => null, '¥' => null, '£' => 'GBP', '€' => 'EUR', '₹' => 'INR', '₪' => 'ILS', '₩' => 'KRW', '₱' => 'PHP',
+        '₦' => 'NGN', '₺' => 'TRY', '₫' => 'VND', '฿' => 'THB', '₴' => 'UAH',
+    ];
+
     public function __construct(
         private readonly MoneyService $money,
     ) {}
 
     /**
-     * An amount in cents. "$1,250.00", "1250", and "$50" are all read, and
-     * a minus sign or accounting parentheses make the amount negative.
+     * An amount in cents. "$1,250.00", "1250", "£50", and "USD 50" are all
+     * read. A minus sign before or after the amount, on either side of its
+     * currency sign, or parentheses around it, make the amount negative.
+     * Anything else, such as one parenthesis without the other, is not an
+     * amount: whether it is negative decides whether a gift is a refund.
      */
     public function money(string $value): ?int
     {
-        $value = trim($value);
-        $isNegative = preg_match('/^\(.*\)$|^-|-$/', $value) === 1;
-        $value = (string) preg_replace('/^[A-Za-z]{3}\s+|\s+[A-Za-z]{3}$|[()\-\s]/', '', $value);
+        $value = (string) preg_replace('/^[A-Za-z]{3}\s+|\s+[A-Za-z]{3}$/', '', trim($value));
+        $value = (string) preg_replace(['/\s+/u', '/\x{2212}/u'], ['', '-'], $value);
+        $value = (string) preg_replace('/['.preg_quote(implode('', array_keys(self::CURRENCY_SIGNS)), '/').']/u', '', $value, 1);
 
-        if (! $this->money->isValid($value)) {
+        if (preg_match('/^(?:\((?<within>[\d.,]+)\)|-(?<after>[\d.,]+)|(?<before>[\d.,]+)-|(?<plain>[\d.,]+))$/', $value, $read, PREG_UNMATCHED_AS_NULL) !== 1) {
             return null;
         }
 
-        return $isNegative ? -$this->money->toCents($value) : $this->money->toCents($value);
+        $digits = $read['within'] ?? $read['after'] ?? $read['before'] ?? $read['plain'];
+
+        if (! $this->money->isValid($digits)) {
+            return null;
+        }
+
+        return $read['plain'] === null ? -$this->money->toCents($digits) : $this->money->toCents($digits);
+    }
+
+    /**
+     * The currencies an amount names beside its figure: a three-letter code
+     * before or after it, as in "EUR 100.00", and a sign that only one
+     * currency writes, as in "£100.00".
+     *
+     * @return list<string>
+     */
+    public function currenciesBeside(string $amount): array
+    {
+        $named = [];
+
+        if (preg_match('/^\s*([A-Za-z]{3})\s|\s([A-Za-z]{3})\s*$/', $amount, $code) === 1) {
+            $named[] = mb_strtoupper($code[1] !== '' ? $code[1] : $code[2]);
+        }
+
+        foreach (self::CURRENCY_SIGNS as $sign => $currency) {
+            if ($currency !== null && str_contains($amount, (string) $sign)) {
+                $named[] = $currency;
+            }
+        }
+
+        return $named;
     }
 
     /**

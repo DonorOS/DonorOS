@@ -306,7 +306,7 @@ final class GiftRowInterpreter
     /**
      * A gift is recorded in the organization's currency, and an import
      * converts nothing. A row that gives another, in a column of its own or
-     * as a code beside its amount, is an issue.
+     * as a code or a sign beside its amount, is an issue.
      *
      * @param  list<string>  $issues
      */
@@ -323,8 +323,8 @@ final class GiftRowInterpreter
             }
         }
 
-        if ($amount !== null && preg_match('/^\s*([A-Za-z]{3})\s|\s([A-Za-z]{3})\s*$/', $amount, $code) === 1) {
-            $given[] = mb_strtoupper($code[1] !== '' ? $code[1] : $code[2]);
+        if ($amount !== null) {
+            $given = [...$given, ...$this->parser->currenciesBeside($amount)];
         }
 
         foreach (array_unique($given) as $currency) {
