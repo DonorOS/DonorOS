@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Proposed. The seams and the official extensions, Outbound Webhooks and Authorize.net, implement it as written. Amended for DonorOS 1.2.0 and 1.3.0: see [Amendments](#amendments). |
+| Status | Proposed. The seams and the official extensions, Outbound Webhooks and Authorize.net, implement it as written. Amended for DonorOS 1.2.0 and later: see [Amendments](#amendments). |
 | Date | 2026-12-12 |
 | Scope | How work that does not belong in the core is added to DonorOS: the extension contract, discovery and enablement, the rules that protect the ledger, and the public seams an extension builds on |
 
@@ -220,6 +220,7 @@ An extension reads these, and never writes through them. Each is a seam.
 | `App\Services\Organization\OrganizationSettingsService` | The organization's name, currency, and fiscal year |
 | `App\Services\Money\MoneyService` | Parsing and formatting an amount in integer cents |
 | `App\Services\Search\LiteralSearchService` | A `LIKE` condition that matches text as it was typed |
+| `App\Casts\DateOnly` | A model's cast for a day with no time |
 
 They follow the giving rules of [RFC 001](001-domain-schema.md): revenue is posted hard credit, reversals net out, and soft credit is recognition that is never added to revenue.
 
@@ -569,6 +570,30 @@ With `matching_gifts` absent from `DONOROS_ENABLED_EXTENSIONS`, the extension ad
 
 It implements `ProvidesDemoData`. A public demo starts with four matches, one at each stage, made through the actions above from the sample nonprofit's latest gifts. Nothing is added anywhere else.
 
+## 8. Volunteer Hours
+
+`extensions/volunteer_hours` keeps the time people give beside what they give. It is the example to read first: the smallest extension that is complete, written so that each file shows one thing and says why it is done that way. Its `README.md` lists the files in the order to read them. Matching Gifts and Outbound Webhooks remain the models for an extension that works with the ledger and for one that sends something out.
+
+### Table
+
+`ext_volunteer_hours_shifts` holds one row for each shift.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `constituent_id` | bigint | The person who worked it. No foreign key, for the reason `ext_matching_gifts_matches.employer_id` has none. `ConstituentMerged` moves the shift to the record that was kept |
+| `worked_on` | date | Not a day that has yet to come |
+| `minutes` | integer | From 1 to 1,440. Whole minutes and never a fraction of an hour, for the reason money is kept in cents |
+| `activity` | string(120) | What was done, in a few words |
+| `created_by` | foreign key, nullable | Set to null on delete |
+
+### In the workspace
+
+A person's profile gains a card with their hours and an action, **Log volunteer hours**. Views & Reports gains a card that leads to every shift. The core's abilities draw the line it needs: `ViewConstituents` to see hours, and `ManageConstituents` to log or remove them. An AI connection and the assistant gain one tool, `volunteer_hours_list`. It raises no revenue, writes to no core table, and sends nothing out.
+
+### Disabled, and on a demo
+
+With `volunteer_hours` absent from `DONOROS_ENABLED_EXTENSIONS`, it adds nothing and listens for nothing. Its table stays. A public demo starts with a few shifts.
+
 ## Deferred
 
 - A catalog of extensions, and installing one from the workspace.
@@ -602,3 +627,6 @@ Changes made to the design after it was implemented. The sections above describe
 | 2026-12-29 | Added tools an extension offers an AI connection, for 1.8.0: `ContributesToAi` and `ExtensionTool`. They only read, and what one writes is rolled back. | An organization that follows something in an extension could ask an AI app about every record but those. Reading is safe to open, and writing through a connection stays the core's, where each tool was designed with its review. |
 | 2026-12-29 | Added the gift's page and Views & Reports to the panel hooks, for 1.8.0: `ContributesToGift`, `GiftSection`, `ContributesToReports`, `ReportCard`, `BelongsToViewsAndReports`, and `RecordLinks`. The giving pages stay closed. | An extension could add to a constituent's profile and to Home, and to nowhere else a day's work happens. What follows a gift belongs on the gift's page, and a list of it beside the other views. |
 | 2026-12-29 | Matching Gifts is an official extension, built on those seams. | The seams above were designed against a real feature, and a feature that is not a connector is the model the next one needs. |
+| 2026-12-29 | Volunteer Hours is an official extension, and the example to read first, for 1.9.0. | The extensions that existed were built to be used, and each is larger than a first example should be. One that is small, explained, tested, and kept working by the same checks as the rest shows a new author, or an AI assistant writing for one, what good looks like. |
+| 2026-12-29 | Added `App\Casts\DateOnly` to the seams, for 1.9.0. | Laravel's own `date` cast stores a time as well, so a period that ends on a day leaves that day out on SQLite. An extension with a date and a total by period needs the core's cast, or a mistake of its own. |
+| 2026-12-29 | An extension's tools are also offered by the assistant inside the workspace, on the pages the extension adds to. Nothing changes for the extension. | [RFC 004](004-assistant.md). |

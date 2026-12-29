@@ -16,6 +16,8 @@ This section is for helping someone install, deploy, run, back up, upgrade, or r
 
 Project guidelines for all coding agents are in [CLAUDE.md](CLAUDE.md).
 
+**Building an extension?** Read `extensions/volunteer_hours` first, in the order [its README](extensions/volunteer_hours/README.md) gives. It is the example to follow. Then read [Building an extension](docs/building-extensions.md), start yours with `php artisan make:extension <slug>`, and change nothing outside `extensions/<slug>`.
+
 ===
 
 <laravel-boost-guidelines>

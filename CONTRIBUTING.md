@@ -84,7 +84,7 @@ These are not style. A change that breaks one will not be merged.
 
 ## Building an extension
 
-Anything that is not for nearly every nonprofit is an extension: a package in a directory of its own, beside the core. [Building an extension](docs/building-extensions.md) is the guide, [RFC 002](docs/rfcs/002-extensions.md) is the design, and `extensions/webhooks` is a complete example to read.
+Anything that is not for nearly every nonprofit is an extension: a package in a directory of its own, beside the core. [Building an extension](docs/building-extensions.md) is the guide, [RFC 002](docs/rfcs/002-extensions.md) is the design, and [`extensions/volunteer_hours`](extensions/volunteer_hours/README.md) is the example to read first.
 
 Start one with `php artisan make:extension <slug>`, which writes a working extension and its tests into `extensions/<slug>`. Check it with `php artisan donoros:extension:check <slug>`.
 

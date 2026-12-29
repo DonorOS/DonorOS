@@ -2,7 +2,16 @@
 
 An extension adds something to DonorOS that not every nonprofit needs: event tickets, a volunteer roster, an export for your accounting system, a link to a service you already use. It lives in a directory of its own, keeps its data in tables of its own, and changes no file that DonorOS ships. An upgrade of DonorOS therefore never conflicts with it.
 
-This guide is for whoever builds one: a developer, a volunteer who writes code, or an AI assistant working for you. [RFC 002](rfcs/002-extensions.md) is the design behind it, and two complete extensions are there to read: `extensions/webhooks` reacts to what happens, and `extensions/matching_gifts` adds to a gift's page, to Views & Reports, and to an AI connection, with an ability of its own.
+This guide is for whoever builds one: a developer, a volunteer who writes code, or an AI assistant working for you. [RFC 002](rfcs/002-extensions.md) is the design behind it.
+
+## Start with the example
+
+**Read `extensions/volunteer_hours` before you write anything.** It is a working extension that DonorOS ships, kept as small as a complete one can be. Its [README](../extensions/volunteer_hours/README.md) lists a dozen short files in the order to read them, and each says what it shows and why it is done that way: a table, a record, a write, a section on a profile, a view, a tool for AI, a listener, and the tests. When you are unsure how something should look, do as it does.
+
+Two others go further:
+
+- `extensions/matching_gifts` works with the ledger: it records a gift through the core's action, adds to a gift's page, and has an ability of its own.
+- `extensions/webhooks` sends something out: it has a full settings page, work on the queue, and a schedule.
 
 ## Quick start
 
@@ -194,7 +203,7 @@ public function abilities(): array
 
 ## Adding to an AI connection
 
-An organization that has turned on [AI connections](ai-connections.md) lets an AI app read its records. An extension adds tools of its own by implementing `App\Contracts\Extensions\ContributesToAi` and returning the classes from `aiTools()`. Each extends `App\Mcp\Tools\ExtensionTool`:
+An organization that has turned on [AI connections](ai-connections.md) lets an AI app read its records. An extension adds tools of its own by implementing `App\Contracts\Extensions\ContributesToAi` and returning the classes from `aiTools()`. Each extends `App\Mcp\Tools\ExtensionTool`. Where an organization has turned on [the assistant](assistant.md), it is offered the same tools on your extension's own pages and on the pages it adds to, with nothing more for you to do.
 
 ```php
 #[Name('event_tickets_list')]
@@ -454,6 +463,7 @@ These are the public seams. A seam is not renamed or removed within a major vers
 | `App\Services\Json\ExactJsonReader` | Reading JSON with every number as exact text, never a float |
 | `App\Services\Money\MoneyService` | Parsing and formatting money |
 | `App\Services\Search\LiteralSearchService` | Searching for text as it was typed |
+| `App\Casts\DateOnly` | A model's cast for a day with no time, which compares the same on SQLite and PostgreSQL |
 | `App\Filament\Concerns\RequiresAbility` | Opens a page only to those with an ability |
 | `App\Filament\Concerns\ReportsInvariantViolations` | Shows a refused rule and keeps the form open |
 | `App\Filament\Concerns\HasSettingsSubNavigation` | Keeps the Settings tabs above a settings page |

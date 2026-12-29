@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Extensions;
 
+use App\Casts\DateOnly;
 use App\Enums\Ability;
 use App\Enums\DomainEventType;
 use App\Enums\ExtensionKind;
@@ -59,6 +60,7 @@ final class PublicSeams
      * @var list<class-string>
      */
     public const array CLASSES = [
+        DateOnly::class,
         Ability::class,
         DomainEventType::class,
         ExtensionKind::class,

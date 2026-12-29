@@ -73,3 +73,12 @@ it('names the two commands, and the file of rules, that make:extension writes of
         ->toContain('php artisan donoros:extension:check {{ slug }}')
         ->toContain('vendor/bin/pest extensions/{{ slug }}/tests');
 });
+
+it('sends a reader to the example first, and the example to files that are there', function () {
+    $example = dirname(__DIR__, 3).'/extensions/volunteer_hours';
+    preg_match_all('/^\| \d+ \| `([^`]+)` \|/m', (string) file_get_contents("{$example}/README.md"), $rows);
+
+    expect(buildingExtensionsGuide())->toContain('../extensions/volunteer_hours/README.md')
+        ->and($rows[1])->toHaveCount(12)
+        ->and(array_values(array_filter($rows[1], fn (string $path): bool => ! file_exists("{$example}/{$path}"))))->toBe([]);
+});

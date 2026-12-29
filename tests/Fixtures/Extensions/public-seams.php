@@ -15,6 +15,10 @@ declare(strict_types=1);
  */
 
 return [
+    'App\Casts\DateOnly' => [
+        'get(Illuminate\Database\Eloquent\Model $model, string $key, mixed $value, array $attributes): ?Carbon\CarbonImmutable',
+        'set(Illuminate\Database\Eloquent\Model $model, string $key, mixed $value, array $attributes): ?string',
+    ],
     'App\Contracts\Events\DomainEvent' => [
         'type(): App\Enums\DomainEventType',
         'payload(): array',

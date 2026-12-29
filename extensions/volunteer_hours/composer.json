@@ -1,0 +1,26 @@
+{
+    "name": "donoros/extension-volunteer-hours",
+    "description": "Volunteer Hours for DonorOS: keep the time people give beside what they give. The example to read before you build an extension.",
+    "type": "library",
+    "license": "MIT",
+    "version": "1.0.0",
+    "require": {
+        "php": "^8.4"
+    },
+    "autoload": {
+        "psr-4": {
+            "DonorOS\\VolunteerHours\\": "src/",
+            "DonorOS\\VolunteerHours\\Database\\Factories\\": "database/factories/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "DonorOS\\VolunteerHours\\VolunteerHoursServiceProvider"
+            ]
+        },
+        "donoros": {
+            "requires": "1.9"
+        }
+    }
+}

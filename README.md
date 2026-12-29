@@ -25,7 +25,7 @@ Try it at [demo.donoros.org](https://demo.donoros.org). The demo holds sample da
 - **Bring your own AI.** Connect Claude, ChatGPT, or another AI app you already use through the built-in MCP server. It reads and drafts as each person, within their role, and never posts, receipts, or charges. DonorOS adds no charge for AI.
 - **An assistant beside your work.** Turn it on with an API key of your organization's own, or a model on your own hardware, and ask about the donor, gift, or batch on your screen. It shows what it would save, and saves nothing until a person agrees. [The assistant](docs/assistant.md) says what it is sent and how to limit its cost.
 - **Roles for a nonprofit team.** Admin, Development, Finance, and Viewer, each checked on every page and every action.
-- **Extensions.** Work that only some organizations need is added beside the core, never inside it. Outbound Webhooks and Matching Gifts are included.
+- **Extensions.** Work that only some organizations need is added beside the core, never inside it. Outbound Webhooks, Matching Gifts, and Volunteer Hours are included.
 
 ## Quickstart
 
@@ -141,6 +141,10 @@ A request that is not answered with a status from 200 to 299 within ten seconds 
 ### Matching Gifts
 
 Many employers match what their staff give. This extension follows each match from the day it is expected to the day it arrives, so that none is forgotten. On a gift's page, choose **Expect an employer match** and name the employer. Note the day the request was sent, and when the employer's check arrives, record it from the same place: DonorOS adds the employer's gift to the ledger with a soft credit to the donor whose gift it matches. **Matching Gifts**, under Views & Reports, lists every match with what is still awaited first. Turn it on with `DONOROS_ENABLED_EXTENSIONS=matching_gifts`. Development and Finance staff follow matches, and an AI connection can list them.
+
+### Volunteer Hours
+
+Keeps the time people give beside what they give. Log a shift from a person's profile, see their total there, and see everyone's under Views & Reports. Turn it on with `DONOROS_ENABLED_EXTENSIONS=volunteer_hours`. It is also the example to read before building an extension: [its README](extensions/volunteer_hours/README.md) goes through it file by file.
 
 ### Authorize.net
 

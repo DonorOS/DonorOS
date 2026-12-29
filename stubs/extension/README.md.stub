@@ -35,4 +35,4 @@ vendor/bin/pest extensions/{{ slug }}/tests
 
 The first reads the files and reports any rule that is broken. The second runs the tests with the extension enabled.
 
-`AGENTS.md` states the rules in short. `docs/building-extensions.md` explains them, and lists everything an extension may build on.
+`extensions/volunteer_hours` is a complete, small extension to compare yours with: its `README.md` goes through it file by file. `AGENTS.md` states the rules in short. `docs/building-extensions.md` explains them, and lists everything an extension may build on.

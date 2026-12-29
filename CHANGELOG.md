@@ -4,11 +4,11 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
-An assistant beside your work.
+An assistant beside your work, and an example to build an extension from.
 
 ### Upgrading
 
-- This release adds three migrations: tables for the assistant, its settings, and a third way for AI activity to arrive. The tables stay empty until the assistant is turned on.
+- This release adds four migrations: tables for the assistant, its settings, a third way for AI activity to arrive, and a table for Volunteer Hours, `ext_volunteer_hours_shifts`. The tables stay empty until the assistant or the extension is turned on.
 - The assistant is off, and nobody sees any part of it, until a provider's key is on the server and an admin turns it on. AI connections work as they did.
 
 ### Added
@@ -16,8 +16,10 @@ An assistant beside your work.
 - **An assistant in the workspace.** Choose **Ask** at the top of any page and ask about what is on your screen. It knows which donor, gift, or batch you have open, starts with the tools that suit that screen, and can look further when it needs to. It sees what your role sees. It can prepare a note, a contact detail, a new donor, or gifts in a draft batch: you read exactly what would be saved, and nothing is saved until you agree. Posting, receipts, refunds, charges, users, and settings stay with people. [The assistant](docs/assistant.md) is the guide.
 - **Your choice of AI provider.** The assistant works with an API key of the organization's own from Anthropic or OpenAI, or with any server that speaks OpenAI's Chat Completions API, which may be a model on your own hardware. The key stays on the server. A Claude or ChatGPT subscription is used through [AI connections](docs/ai-connections.md) instead, as before.
 - **What it costs, in view.** AI Connections has an **Assistant** tab, where an admin turns it on, tests the connection, sees the month's estimated cost, and sets a monthly limit that stops it.
+- **Volunteer Hours**, an official extension. Log the time a person gives from their profile, see their total there, and see everyone's under Views & Reports. Turn it on with `DONOROS_ENABLED_EXTENSIONS=volunteer_hours`.
+- **An example to read before building an extension.** Volunteer Hours is also written to be read: a dozen short files, each showing one thing and saying why it is done that way. [Its README](extensions/volunteer_hours/README.md) gives the order, and the guide, the agent guidelines, and what `make:extension` writes all start from it.
 - `get_gift_detail`, a read tool for AI connections and the assistant: one gift with its designations, soft credits, reversals, and receipts.
-- For whoever builds an extension: an extension's AI tools are offered by the assistant on the pages the extension adds to. [RFC 004](docs/rfcs/004-assistant.md) records the assistant's design.
+- For whoever builds an extension: `App\Casts\DateOnly`, a cast for a day with no time, joins the public seams, and an extension's AI tools are offered by the assistant on the pages the extension adds to. [RFC 004](docs/rfcs/004-assistant.md) records the assistant's design.
 - **An import can say how a person belongs to their household.** A file of constituents takes a column for each person's role: primary, spouse, child, or other. A household's name and salutation, and so its joint year-end statement, name the primary member and their spouse, in whatever order their rows come. A word DonorOS does not know is a problem with that row, never a guess. [Migrating to DonorOS](docs/migrating.md) says how.
 - **Household role not set**, a check under Data Health. It lists the people an import placed in a household without a role, where no one is the primary member's spouse. It changes nothing: choose Spouse or Child on each profile. Or upload the file again with a role column and choose to fill in what is blank.
 - The page of an import, and of a migration, says how many households have someone whose role is not given.

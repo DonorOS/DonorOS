@@ -184,6 +184,10 @@ The first admits private and loopback addresses. The second admits `http://` add
 
 Matching Gifts follows an employer's match of a donor's gift, from the day it is expected to the day it arrives. Add `matching_gifts` to `DONOROS_ENABLED_EXTENSIONS` and run `docker compose up -d`. It needs no other setting, and sends nothing out. Development and Finance staff then find **Expect an employer match** under More on a gift's page, and **Matching Gifts** under Views & Reports.
 
+### Volunteer Hours
+
+Volunteer Hours keeps the time people give. Add `volunteer_hours` to `DONOROS_ENABLED_EXTENSIONS` and run `docker compose up -d`. It needs no other setting, and sends nothing out. **Log volunteer hours** is then under More on a person's profile, and **Volunteer Hours** under Views & Reports.
+
 ### Authorize.net
 
 > **Pending sandbox verification.** This gateway is written from Authorize.net's published API reference and is tested against a stand-in for its API. It has not yet been run against an Authorize.net sandbox account. Until this notice is removed, try it with a sandbox account of your own before you take a gift through it.
