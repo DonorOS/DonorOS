@@ -103,9 +103,9 @@
         </div>
     </section>
 
-    <div class="grid items-start gap-6 xl:grid-cols-5">
+    <div class="grid items-start gap-6 page-xl:grid-cols-5">
         {{-- Stewardship queue --}}
-        <section class="flex flex-col gap-3 xl:col-span-3" aria-labelledby="stewardship-heading">
+        <section class="flex flex-col gap-3 page-xl:col-span-3" aria-labelledby="stewardship-heading">
             <div class="flex items-baseline justify-between gap-3">
                 <h2 id="stewardship-heading" class="font-display text-ink text-lg font-semibold">Stewardship queue</h2>
                 <span class="text-ink-muted text-sm tabular-nums">{{ number_format($queueCount) }} {{ Str::plural('item', $queueCount) }}</span>
@@ -201,7 +201,7 @@
             @endif
         </section>
 
-        <div class="flex flex-col gap-6 xl:col-span-2">
+        <div class="flex flex-col gap-6 page-xl:col-span-2">
         @if ($canSeeCues)
             <livewire:stewardship-cues />
         @endif
@@ -233,7 +233,7 @@
 
                                 <div class="flex flex-wrap items-center gap-1.5">
                                     @foreach ($gift->designations as $designation)
-                                        <span class="dos-pill">{{ $designation->fund->name }}@if ($designation->campaign) · {{ $designation->campaign->name }}@endif</span>
+                                        <span class="dos-pill min-w-0 whitespace-normal">{{ $designation->fund->name }}@if ($designation->campaign) · {{ $designation->campaign->name }}@endif</span>
                                     @endforeach
                                 </div>
 

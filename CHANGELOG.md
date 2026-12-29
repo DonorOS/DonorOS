@@ -2,6 +2,12 @@
 
 All notable changes to DonorOS are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and DonorOS follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- With the assistant open on a laptop's screen, nothing on the page beside it is cut off. A donor's profile, Home, Data Health, and possible duplicates kept as many columns as the whole window has room for, and a gift's fund and campaign ran past the edge of their card. A page now takes fewer columns while the assistant stands beside it, and a long fund name takes a second line.
+
 ## [1.9.0] - 2026-12-29
 
 An assistant beside your work, the people around a donor, and an example to build an extension from.

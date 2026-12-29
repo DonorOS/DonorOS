@@ -10,7 +10,7 @@
                 </p>
             @endif
 
-            <ul class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <ul class="grid gap-4 sm:grid-cols-2 page-xl:grid-cols-3">
                 @foreach ($findings as $item)
                     <li>
                         <a href="{{ $item['url'] }}" class="dos-card hover:ring-primary-600/40 flex h-full flex-col gap-3 p-5 transition" data-check="{{ $item['finding']->key }}">

@@ -80,7 +80,7 @@
 
         <div class="relative z-10 flex flex-col gap-3 lg:sticky lg:top-16">
             {{-- Reconciliation against the control totals --}}
-            <div class="dos-card grid grid-cols-2 gap-x-8 gap-y-3 px-4 py-3 tabular-nums lg:grid-cols-4" data-reconciliation>
+            <div class="dos-card grid grid-cols-2 gap-x-8 gap-y-3 px-4 py-3 tabular-nums page-lg:grid-cols-4" data-reconciliation>
                 <div>
                     <p class="dos-eyebrow">Gifts entered</p>
                     <p class="dos-figure text-lg">

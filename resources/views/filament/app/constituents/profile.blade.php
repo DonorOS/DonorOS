@@ -65,9 +65,9 @@
         @endif
     </div>
 
-    <div class="grid items-start gap-6 lg:grid-cols-[20rem_minmax(0,1fr)]">
+    <div class="grid items-start gap-6 page-lg:grid-cols-[20rem_minmax(0,1fr)]">
         {{-- Giving rail --}}
-        <aside class="flex flex-col gap-4 lg:sticky lg:top-20" aria-label="Giving summary">
+        <aside class="flex flex-col gap-4 page-lg:sticky page-lg:top-20" aria-label="Giving summary">
             <section class="dos-card flex flex-col gap-4 p-5">
                 <div class="flex flex-col gap-1">
                     <h2 class="dos-eyebrow">{{ $isHouseholdView ? 'Household lifetime giving' : 'Lifetime giving' }}</h2>

@@ -449,6 +449,34 @@ html.dos-assistant-open .fi-body {
     @apply xl:pe-[26rem];
 }
 
+/*
+ * `lg` and `xl` for a page's own columns. While the assistant stands beside
+ * the page, they wait until the window is wider by the 26rem it takes.
+ */
+@custom-variant page-lg {
+    @media (64rem <= width < 80rem) or (width >= 90rem) {
+        @slot;
+    }
+
+    @media (80rem <= width < 90rem) {
+        html:not(.dos-assistant-open) & {
+            @slot;
+        }
+    }
+}
+
+@custom-variant page-xl {
+    @media (width >= 106rem) {
+        @slot;
+    }
+
+    @media (80rem <= width < 106rem) {
+        html:not(.dos-assistant-open) & {
+            @slot;
+        }
+    }
+}
+
 @utility dos-ask {
     @apply ring-hairline bg-panel text-ink-soft hover:bg-rail focus-visible:outline-primary-600 dark:focus-visible:outline-primary-400 flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-semibold ring-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 dark:hover:bg-white/5;
 

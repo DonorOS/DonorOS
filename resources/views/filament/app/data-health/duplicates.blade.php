@@ -48,7 +48,7 @@
                         @endif
                     </div>
 
-                    <div class="grid gap-4 md:grid-cols-2">
+                    <div class="grid gap-4 md:max-lg:grid-cols-2 page-lg:grid-cols-2">
                         @foreach ([$pair->first, $pair->second] as $record)
                             <div class="ring-hairline flex flex-col gap-3 rounded-lg p-4 ring-1" data-record="{{ $record->constituent->id }}">
                                 <div>

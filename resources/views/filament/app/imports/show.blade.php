@@ -136,7 +136,7 @@
                 @break
 
             @default
-                <div @class(['grid gap-4', 'lg:grid-cols-3' => count($figures) === 3, 'sm:grid-cols-2 lg:grid-cols-4' => count($figures) === 4]) data-import-figures>
+                <div @class(['grid gap-4', 'page-lg:grid-cols-3' => count($figures) === 3, 'sm:grid-cols-2 page-lg:grid-cols-4' => count($figures) === 4]) data-import-figures>
                     @foreach ($figures as $figure)
                         <section class="dos-card flex flex-col gap-1 p-5">
                             <h2 class="dos-eyebrow">{{ $figure['label'] }}</h2>

@@ -50,7 +50,7 @@
         @endif
 
         @if ($figures !== [])
-            <div class="grid gap-4 lg:grid-cols-3" data-migration-figures>
+            <div class="grid gap-4 page-lg:grid-cols-3" data-migration-figures>
                 @foreach ($figures as $figure)
                     <section class="dos-card flex flex-col gap-1 p-5">
                         <h2 class="dos-eyebrow">{{ $figure['label'] }}</h2>

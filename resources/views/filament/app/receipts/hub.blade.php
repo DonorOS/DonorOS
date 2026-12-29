@@ -8,7 +8,7 @@
             @include('filament.app.receipts.readiness')
         @endif
 
-        <div class="grid gap-4 lg:grid-cols-3">
+        <div class="grid gap-4 page-lg:grid-cols-3">
             <section class="dos-card flex flex-col gap-3 p-5">
                 <h2 class="dos-eyebrow">Unacknowledged gifts</h2>
                 <p class="dos-figure text-2xl">{{ number_format($unacknowledgedCount) }}</p>

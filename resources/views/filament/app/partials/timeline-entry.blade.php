@@ -26,7 +26,7 @@
 
         <div class="flex flex-wrap items-center gap-1.5">
             @foreach ($gift->designations as $designation)
-                <span class="dos-pill">{{ $designation->fund->name }}@if ($designation->campaign) · {{ $designation->campaign->name }}@endif</span>
+                <span class="dos-pill min-w-0 whitespace-normal">{{ $designation->fund->name }}@if ($designation->campaign) · {{ $designation->campaign->name }}@endif</span>
             @endforeach
         </div>
 

@@ -245,6 +245,7 @@ Use the services in `App\Services\Giving` and `App\Services\Receipts`. They foll
 - Surface and text tokens (`canvas`, `panel`, `rail`, `mint`, `mint-strong`, `sun`, `hairline`, `field`, `ink`, `ink-soft`, `ink-muted`) and the `dos-*` utilities are defined in `resources/css/filament/app/theme.css`. The color roles (`primary`, `gray`, `success`, `info`, `warning`, `danger`) are registered in the panel provider. Use the tokens and roles, not individual shades. Text keeps a contrast of at least 4.5 to 1 with its surface, and the edge of a field 3 to 1.
 - The workspace opens in light mode, whatever the device prefers. Dark mode is each person's choice from the user menu, kept in their browser. Check a screen in both. The public pages have no menu, and are light on every device.
 - Inter is the interface font and sets every figure. Use `font-display` (Schibsted Grotesk) for headings only, in bold or semibold, and `font-mono` (JetBrains Mono) for receipt numbers, GL codes, and check numbers.
+- A page's own columns start at `page-lg` and `page-xl`, defined in the theme, and not at `lg` and `xl`: they leave room for the assistant while it stands beside the page. Check a page with the assistant open, at 1280 pixels wide.
 - A page's own tabs are `dos-tabs` and `dos-tab`: words in a row, the open one on mint, as Filament's are.
 - Use tabular numerals (`tabular-nums`) wherever figures are compared.
 - Serve fonts, avatars, and other assets from the application. Do not load them from third-party hosts.
