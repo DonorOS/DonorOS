@@ -70,7 +70,7 @@ Security fixes are released for the latest minor version of DonorOS, and are app
 | A visitor who poses as the proxy | DonorOS believes the `X-Forwarded-*` headers that carry a visitor's address and scheme only from the proxies named in `TRUSTED_PROXIES`, and from none while it is unset. The image's web server trusts no proxy of its own. |
 | Compromise of the deployment | The container runs as an unprivileged user that cannot change the application's code, and cannot gain privileges. Secrets are supplied through the environment and are never built into the image. The Compose stack listens only on the server itself until the operator chooses otherwise, and does not publish the database. |
 | Loss of the database | `scripts/backup.sh` writes a complete copy of the database that only its owner can read, and `scripts/restore.sh` replaces the database only once a backup has been read to the end. |
-| Vulnerable or malicious dependencies | Dependencies are locked, and are checked each week against published advisories. Every change is checked by static analysis, automated tests, and architecture rules that reject unsafe functions. |
+| Vulnerable or malicious dependencies | Dependencies are locked, and are checked against published advisories each day and with every proposed change. Every change is checked by static analysis, automated tests, and architecture rules that reject unsafe functions. |
 
 ### Limits
 
