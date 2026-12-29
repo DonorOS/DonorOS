@@ -205,8 +205,10 @@ One row for each fiscal year from the first gift to the current year. A donor ga
 A reporting tool signs in to PostgreSQL as a role of its own. Create it on the server:
 
 ```sh
-docker compose exec app php artisan donoros:reporting-role
+docker compose run --rm migrate php artisan donoros:reporting-role
 ```
+
+The command runs in `migrate`, which connects as the owner of the database. The running application's own login cannot make a role.
 
 It asks for a password of at least 16 characters, which you then give the reporting tool. The password is not shown, and the server receives only the SCRAM verifier PostgreSQL keeps in its place. The role is named `donoros_reporting` unless you name another, as in `donoros:reporting-role board_reports`.
 

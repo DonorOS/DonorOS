@@ -193,11 +193,21 @@ jobs:
             exit 1
           fi
 
+      # The containers that stay running connect under a login that reads
+      # and writes rows and cannot change the database's rules.
+      - name: Run the application under a login that owns nothing
+        run: |
+          scripts/check-database-login.sh
+
+      # A restore makes a new database, which holds nothing of what the
+      # login may do until migrate has run again.
       - name: Back up, restore, and come back healthy
         run: |
           scripts/backup.sh
           scripts/restore.sh backups/donoros-*.dump --yes
           curl --fail --silent --show-error --output /dev/null http://localhost:8000/up
+          curl --fail --silent --show-error --output /dev/null http://localhost:8000/setup
+          scripts/check-database-login.sh
 
       - name: Show the logs
         if: failure()

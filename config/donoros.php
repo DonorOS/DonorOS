@@ -26,6 +26,19 @@ return [
     ],
 
     /*
+     * The PostgreSQL login the running application connects as, apart
+     * from the owner that applies migrations. Only the container that
+     * applies migrations is given these: `donoros:app-login` creates the
+     * login from them. Unset, DonorOS connects as the owner throughout.
+     */
+    'database' => [
+        'app_login' => [
+            'username' => env('DB_APP_USERNAME'),
+            'password' => env('DB_APP_PASSWORD'),
+        ],
+    ],
+
+    /*
      * The gateway the giving pages hand a donor to, by the name it is
      * registered under. Stripe is the one the core provides, and the one
      * used while the setting is unset or empty.

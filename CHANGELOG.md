@@ -4,8 +4,15 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Upgrading
+
+- In the Compose stack, `app`, `worker`, and `scheduler` now connect to PostgreSQL as `donoros_app`, a login that reads and writes records and owns nothing. `migrate` makes it during the upgrade, and nothing has to be done. To give it a password of its own, set `DB_APP_PASSWORD`. To connect as the owner throughout, as before, set `DB_APP_USERNAME=donoros`.
+- A command that changes the database's own rules runs as the owner: `docker compose run --rm migrate php artisan donoros:reporting-role`, in place of `docker compose exec app`.
+- This release adds a migration: four columns for two-step sign-in.
+
 ### Security
 
+- The running application no longer connects to its database as the owner, which in the Compose stack is PostgreSQL's superuser. Its login cannot drop or disable the triggers that keep a posted gift from being changed, alter or empty a table, make a login, or read a file or run a program on the database server. Migrations run under the owner's login, in a container that exits before the others start.
 - A giving page starts no checkout for a program that fills in every field of a form it finds. A donor sees no difference, and no puzzle is asked of them.
 - First-run setup asks for a code that is read on the server with `php artisan donoros:setup-code`. Until now, whoever opened a new installation's address first could create its admin. An installation that is already set up is not affected.
 

@@ -142,7 +142,7 @@ These are the candidates for the next round of work: a total kept beside each do
 
 ## Measuring again
 
-Use a database that holds nothing else, on a server that is not in production. Both commands refuse production and a public demo, and the seeder refuses a database that already holds a constituent or a gift.
+Use a database that holds nothing else, on a server that is not in production. Both commands refuse production and a public demo, and the seeder refuses a database that already holds a constituent or a gift. The seeder sets each table's id sequence and gathers fresh statistics, so it connects as the owner of the database. In the Compose stack that is the `migrate` service: `docker compose run --rm migrate php artisan donoros:benchmark-seed`.
 
 ```sh
 php artisan migrate --force

@@ -54,7 +54,7 @@ ssh -L 8000:localhost:8000 you@your-server
 | Service | What it does |
 | --- | --- |
 | `postgres` | PostgreSQL 16. Everything DonorOS keeps is in this database, in the `database` volume. |
-| `migrate` | Brings the database up to the version of the code, then exits. The others wait for it. |
+| `migrate` | Brings the database up to the version of the code, as the owner of the database, and makes the login the other three connect as. Then it exits. The others wait for it. |
 | `app` | Serves the workspace and the public pages on port 8000. |
 | `worker` | Does queued work: bulk receipts, imports, email, and outbound webhooks. |
 | `scheduler` | Runs the daily housekeeping, such as clearing expired password reset links. |
@@ -71,6 +71,8 @@ Settings live in `.env`. After changing one, apply it with `docker compose up -d
 | --- | --- | --- |
 | `APP_KEY` | Yes | The encryption key. Set it once and keep a copy. |
 | `DB_PASSWORD` | Yes | The password of the database the stack creates. Set it before the first start. |
+| `DB_APP_PASSWORD` | No | The password of the login `app`, `worker`, and `scheduler` connect as. Empty, it is `DB_PASSWORD`. See [Keeping DonorOS secure](#keeping-donoros-secure). |
+| `DB_APP_USERNAME` | No | The name of that login, `donoros_app`. Set it to `donoros` to connect as the owner of the database throughout. |
 | `APP_URL` | For a server | The address people use, such as `https://donors.example.org`. Links in email start with it. |
 | `TRUSTED_PROXIES` | Behind a proxy | The proxies whose forwarded headers are believed. See section 3. |
 | `TRUSTED_HOSTS` | No | More host names DonorOS answers under, beside the one in `APP_URL`. See section 3. |
@@ -322,7 +324,7 @@ It asks you to confirm, stops DonorOS, saves the database as it is to `backups/`
 
 Restore a backup with the release that made it, or a newer one.
 
-A reporting tool's role is not in a backup. If one reads DonorOS, run `docker compose exec app php artisan donoros:reporting-role` again after a restore, as [Reporting](reporting.md#the-reporting-role) says.
+A reporting tool's role is not in a backup. If one reads DonorOS, run `docker compose run --rm migrate php artisan donoros:reporting-role` again after a restore, as [Reporting](reporting.md#the-reporting-role) says.
 
 ### Test a restore
 
@@ -351,6 +353,8 @@ The new release is built while the old one is still running. DonorOS is then sto
 After an upgrade from 1.1 or earlier, DonorOS compares the constituents already on file for duplicates, once. The worker does it in short jobs, starting when someone first opens Home or Data Health, and nothing has to be run by hand. Until it finishes, Data Health says that it is still comparing, and everything else works as usual.
 
 The upgrade to 1.2 adds PostgreSQL's `pg_trgm` extension, which search uses, and the indexes that rely on it. The Compose stack's PostgreSQL has the extension, so nothing has to be done. The indexes are built while `migrate` runs, which adds about half a minute to the downtime for every ten million gifts on file. If `migrate` stops with a message about `pg_trgm`, nothing has changed: see [Running the image another way](#running-the-image-another-way).
+
+From 1.7, `app`, `worker`, and `scheduler` connect to the database as `donoros_app`, a login that reads and writes records and owns nothing. `migrate` makes it during the upgrade, and nothing has to be done. [Keeping DonorOS secure](#keeping-donoros-secure) says how to give it a password of its own.
 
 The upgrade to 1.2 also adds the views a reporting tool reads. No tool can read them until a role is made for it, as [Reporting](reporting.md) explains.
 
@@ -407,6 +411,10 @@ DonorOS is built to be safe as it is installed: the stack listens only on the se
 
 **Decide who can reach it.** Only your giving pages and your payment gateway's webhooks need to be open to the internet. If your team works from an office or over a VPN, have your proxy or firewall refuse everything else to other addresses. The public needs `/give`, `/webhooks`, and the files under `/build`, `/css`, `/js`, `/fonts`, and `/brand`. An AI app on the internet also needs `/mcp`, `/oauth`, and `/.well-known`.
 
+**Give the running application a password of its own.** DonorOS reaches its database under two logins. `migrate` applies each release's changes as the owner. `app`, `worker`, and `scheduler` connect as `donoros_app`, which reads and writes records and can do nothing else: it cannot remove the rules that keep a posted gift from being changed, alter or empty a table, or read a file on the server. `migrate` makes that login and brings it back to exactly this each time it runs, so there is nothing to set up, and nothing to do after a restore. Until you choose otherwise the two logins share `DB_PASSWORD`. Set `DB_APP_PASSWORD` to a second password, made the same way, and run `docker compose up -d`: the containers that face the internet then hold no password of the owner's. `scripts/check-database-login.sh` checks a running stack: it says which login the application is connected as, and fails if that login could change a rule.
+
+A command that changes the database's own rules runs as the owner, through `migrate`. The one you may meet is the reporting role's, in [Reporting](reporting.md).
+
 **Look after accounts.** Give each person an account of their own, with the least role their work needs. A password is at least 12 characters, and ten wrong tries at one address close sign-in for that address for fifteen minutes. When someone leaves, deactivate them under **Settings**, **Team & Access**: they are signed out at once, and their AI connections are disconnected.
 
 **Turn on two-step sign-in.** After a password, DonorOS asks for a six-digit code. Each person sets it up for their own account under **Sign-in security**, in the menu beside their name, with an authenticator app on their phone or, once [email is set up](#email), a code by email. An authenticator app is the stronger of the two, and comes with recovery codes to keep for the day a phone is lost. Under **Settings**, **Team & Access**, an admin sees who uses it, and **Two-step sign-in** asks it of everyone: nobody is signed out, and each person who has not set it up is asked to when they next open DonorOS.
@@ -461,6 +469,8 @@ A public demo lets people try DonorOS on sample data without an account of their
 DONOROS_DEMO_MODE=true
 DONOROS_ENABLED_EXTENSIONS=webhooks
 ```
+
+A demo erases and rebuilds its own database, which takes an owner's rights. On a demo, `migrate` gives the application's login those rights, which it has nowhere else.
 
 Start the stack, then seed the sample data once:
 

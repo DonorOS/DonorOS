@@ -8,6 +8,8 @@
 #
 # app, worker, and scheduler start only once migrate has finished, so the
 # database is migrated once, by one container, before anything uses it.
+# migrate connects as the owner of the database. The other three connect
+# under a login of their own, which cannot change the database's rules.
 # Sessions, cache, and queues use the database, so nothing else is needed.
 # APP_KEY and DB_PASSWORD are read from .env. See .env.example.
 #
@@ -48,8 +50,10 @@ x-donoros: &donoros
         DB_HOST: postgres
         DB_PORT: 5432
         DB_DATABASE: donoros
-        DB_USERNAME: donoros
-        DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+        # The running application's own login, which the migrate service
+        # creates. It reads and writes rows and owns nothing.
+        DB_USERNAME: ${DB_APP_USERNAME:-donoros_app}
+        DB_PASSWORD: ${DB_APP_PASSWORD:-${DB_PASSWORD:?Set DB_PASSWORD in .env}}
         DB_DISABLE_PREPARES: ${DB_DISABLE_PREPARES:-false}
         SESSION_DRIVER: database
         CACHE_STORE: database
@@ -119,9 +123,15 @@ services:
     migrate:
         <<: *donoros
         restart: "no"
-        command: ["php", "artisan", "migrate", "--force"]
+        # As the owner of the database: the migrations, and then the login
+        # the other containers connect as.
+        command: ["sh", "-c", "php artisan migrate --force && php artisan donoros:app-login"]
         environment:
             <<: *donoros-environment
+            DB_USERNAME: donoros
+            DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+            DB_APP_USERNAME: ${DB_APP_USERNAME:-donoros_app}
+            DB_APP_PASSWORD: ${DB_APP_PASSWORD:-${DB_PASSWORD:?Set DB_PASSWORD in .env}}
             # Nothing is cached in a container that runs one command and exits.
             AUTORUN_ENABLED: "false"
         healthcheck:
