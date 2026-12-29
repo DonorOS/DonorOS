@@ -30,8 +30,19 @@
                 <legend class="font-display text-ink mb-4 text-lg font-bold">Create your admin account</legend>
 
                 <div>
+                    <label class="dos-label" for="setup_code">Setup code</label>
+                    <input class="dos-input font-mono" id="setup_code" name="setup_code" type="text" value="{{ old('setup_code') }}" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" required autofocus data-keep
+                        aria-describedby="setup_code-hint" @error('setup_code') aria-invalid="true" @enderror>
+                    @error('setup_code') <p class="dos-error" id="setup_code-error">{{ $message }}</p> @enderror
+                    <p class="dos-hint" id="setup_code-hint">
+                        This shows that the server is yours. To see the code, run this where DonorOS is installed:
+                        <code class="font-mono">docker compose exec app php artisan donoros:setup-code</code>
+                    </p>
+                </div>
+
+                <div>
                     <label class="dos-label" for="name">Your name</label>
-                    <input class="dos-input" id="name" name="name" type="text" value="{{ old('name') }}" autocomplete="name" maxlength="255" required autofocus data-keep
+                    <input class="dos-input" id="name" name="name" type="text" value="{{ old('name') }}" autocomplete="name" maxlength="255" required data-keep
                         @error('name') aria-invalid="true" aria-describedby="name-error" @enderror>
                     @error('name') <p class="dos-error" id="name-error">{{ $message }}</p> @enderror
                 </div>
@@ -49,7 +60,7 @@
 
                 <div>
                     <label class="dos-label" for="password">Password</label>
-                    <input class="dos-input" id="password" name="password" type="password" autocomplete="new-password" minlength="8" required
+                    <input class="dos-input" id="password" name="password" type="password" autocomplete="new-password" minlength="12" required
                         @error('password') aria-invalid="true" aria-describedby="password-error" @enderror>
                     @error('password')
                         <p class="dos-error" id="password-error">{{ $message }}</p>

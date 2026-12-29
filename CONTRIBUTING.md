@@ -22,7 +22,7 @@ composer run setup
 composer run dev
 ```
 
-`composer run setup` installs dependencies, creates `.env` for development with an application key, migrates a local SQLite database, and builds the front-end assets. `composer run dev` starts the web server, the queue worker, the log viewer, and Vite. Open <http://localhost:8000>, where a new installation begins with a short setup.
+`composer run setup` installs dependencies, creates `.env` for development with an application key, migrates a local SQLite database, and builds the front-end assets. `composer run dev` starts the web server, the queue worker, the log viewer, and Vite. Open <http://localhost:8000>, where a new installation begins with a short setup. `php artisan donoros:setup-code` shows the code it asks for.
 
 To work with sample data instead, load a small fictional nonprofit with three years of giving before you open it:
 

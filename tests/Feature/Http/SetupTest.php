@@ -10,6 +10,7 @@ use App\Filament\Pages\Home;
 use App\Models\Fund;
 use App\Models\OrganizationSetting;
 use App\Models\User;
+use App\Services\Setup\SetupCode;
 use Illuminate\Support\Facades\Hash;
 use Livewire\Livewire;
 
@@ -27,6 +28,7 @@ use Livewire\Livewire;
 function setupForm(array $changes = []): array
 {
     return [
+        'setup_code' => app(SetupCode::class)->current(),
         'name' => 'Ada Lovelace',
         'email' => 'Ada@Riverbend.example',
         'password' => 'correct horse battery',
@@ -140,6 +142,7 @@ describe('finishing setup', function () {
 
     it('asks only for an account, the organization\'s name, and a fund', function () {
         $this->post('/setup', [
+            'setup_code' => app(SetupCode::class)->current(),
             'name' => 'Ada Lovelace',
             'email' => 'ada@riverbend.example',
             'password' => 'correct horse battery',
@@ -170,6 +173,8 @@ describe('finishing setup', function () {
         $this->assertGuest();
         expectNothingSetUp();
     })->with([
+        'no setup code' => [['setup_code' => ''], 'setup_code', 'Enter the setup code.'],
+        'a setup code that is not this installation\'s' => [['setup_code' => 'ABCD-EFGH-JKMN'], 'setup_code', 'That is not this installation\'s setup code. Run php artisan donoros:setup-code on the server to see it.'],
         'no name' => [['name' => ''], 'name', 'Enter your name.'],
         'no email' => [['email' => ''], 'email', 'Enter your email address.'],
         'an email that is not one' => [['email' => 'ada at riverbend'], 'email', 'Enter a valid email address.'],
@@ -281,5 +286,47 @@ describe('once someone has an account', function () {
         Livewire::actingAs(User::query()->where('role', UserRole::Admin)->firstOrFail())->test(Home::class)
             ->assertOk()
             ->assertDontSee('Getting started');
+    });
+});
+
+describe('the setup code', function () {
+    it('is asked for on the first step, with the command that shows it', function () {
+        $this->get('/setup')
+            ->assertOk()
+            ->assertSeeInOrder(['Create your admin account', 'Setup code', 'php artisan donoros:setup-code', 'Your name']);
+    });
+
+    it('is taken however it is typed', function (Closure $typed) {
+        $this->post('/setup', setupForm(['setup_code' => $typed(app(SetupCode::class)->current())]))->assertRedirect('/');
+
+        expect(User::query()->count())->toBe(1);
+    })->with([
+        'in lower case' => [fn (string $code): string => strtolower($code)],
+        'without its dashes' => [fn (string $code): string => str_replace('-', '', $code)],
+        'with spaces around it' => [fn (string $code): string => "  {$code} "],
+    ]);
+
+    it('belongs to one installation, and is the same each time it is read', function () {
+        $code = app(SetupCode::class)->current();
+
+        expect($code)->toMatch('/^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/')
+            ->and(app(SetupCode::class)->current())->toBe($code);
+
+        config(['app.key' => 'base64:'.base64_encode(random_bytes(32))]);
+
+        expect(app(SetupCode::class)->current())->not->toBe($code);
+    });
+
+    it('is shown on the server until setup is done, and not after', function () {
+        $this->artisan('donoros:setup-code')
+            ->expectsOutputToContain('Setup code: '.app(SetupCode::class)->current())
+            ->assertSuccessful();
+
+        User::factory()->create();
+
+        $this->artisan('donoros:setup-code')
+            ->expectsOutputToContain('DonorOS is already set up')
+            ->doesntExpectOutputToContain(app(SetupCode::class)->current())
+            ->assertSuccessful();
     });
 });

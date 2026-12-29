@@ -42,7 +42,11 @@ Set `APP_KEY` and `DB_PASSWORD` in `.env`, as the comments beside them describe,
 docker compose up -d --build
 ```
 
-Open <http://localhost:8000> and follow the setup: your admin account, your organization, and your default fund.
+Open <http://localhost:8000> and follow the setup: your admin account, your organization, and your default fund. Setup asks first for a code that shows the server is yours:
+
+```sh
+docker compose exec app php artisan donoros:setup-code
+```
 
 **[The self-hosting guide](docs/self-hosting.md)** covers the rest in plain steps: HTTPS, email, Stripe, extensions, AI connections, backups and restores, upgrades, and recovery.
 

@@ -8,9 +8,12 @@ use App\Actions\Organization\Data\ReceiptSettingsData;
 use App\Actions\Setup\Data\SetupData;
 use App\Services\Money\MoneyService;
 use App\Services\Organization\OrganizationSettingsService;
+use App\Services\Setup\SetupCode;
+use App\Services\Setup\SetupService;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rules\Password;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
  * What first-run setup takes: the first admin's account, the
@@ -18,9 +21,18 @@ use Illuminate\Validation\Rules\Password;
  */
 final class CompleteSetupRequest extends FormRequest
 {
+    /**
+     * Setup takes nothing once it is closed, and says no more than that it
+     * is not there: not even whether a setup code was right.
+     */
     public function authorize(): bool
     {
-        return true;
+        return app(SetupService::class)->isNeeded();
+    }
+
+    protected function failedAuthorization(): never
+    {
+        throw new NotFoundHttpException;
     }
 
     /**
@@ -29,6 +41,11 @@ final class CompleteSetupRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'setup_code' => ['required', 'string', 'max:40', function (string $attribute, mixed $value, Closure $fail): void {
+                if (! is_string($value) || ! app(SetupCode::class)->matches($value)) {
+                    $fail('That is not this installation\'s setup code. Run php artisan donoros:setup-code on the server to see it.');
+                }
+            }],
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255'],
             'password' => ['required', 'string', 'confirmed', Password::defaults()],
@@ -59,6 +76,7 @@ final class CompleteSetupRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'setup_code.required' => 'Enter the setup code.',
             'name.required' => 'Enter your name.',
             'email.required' => 'Enter your email address.',
             'email.email' => 'Enter a valid email address.',

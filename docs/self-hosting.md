@@ -35,7 +35,13 @@ docker compose ps -a
 
 `postgres`, `app`, `worker`, and `scheduler` should each be `healthy`, and `migrate` should have exited with code 0.
 
-Open <http://localhost:8000>. A new installation opens on a short setup, where you create the first admin account, name your organization, and choose its default fund. After that, no command line is needed for daily use.
+Open <http://localhost:8000>. A new installation opens on a short setup, where you create the first admin account, name your organization, and choose its default fund. Setup asks first for a code, so that nobody who finds a new installation's address before you can make themselves its admin. Read it on the server:
+
+```sh
+docker compose exec app php artisan donoros:setup-code
+```
+
+After that, no command line is needed for daily use.
 
 DonorOS listens only on the server itself until you put HTTPS in front of it, which section 3 covers. To finish setup on a remote server before then, open a tunnel from your own computer and use the same address:
 
