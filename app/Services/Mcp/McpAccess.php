@@ -8,6 +8,7 @@ use App\Enums\Ability;
 use App\Enums\McpScope;
 use App\Enums\McpTier;
 use App\Models\User;
+use App\Services\Auth\TwoStepSignIn;
 use App\Services\Demo\DemoMode;
 use App\Services\Mcp\Data\McpConnection;
 use App\Services\Organization\OrganizationSettingsService;
@@ -38,10 +39,18 @@ final class McpAccess
      */
     public private(set) bool $stdio = false;
 
+    /**
+     * What a connection is told while its person owes the organization a
+     * second step of signing in. A connection made earlier works again
+     * once they have set one up.
+     */
+    public const string OWES_SECOND_STEP = 'Your organization asks everyone for two-step sign-in. Set it up in DonorOS under Sign-in security, and this connection will work again.';
+
     public function __construct(
         private readonly AuthFactory $auth,
         private readonly OrganizationSettingsService $organization,
         private readonly DemoMode $demo,
+        private readonly TwoStepSignIn $twoStep,
     ) {}
 
     /**
@@ -121,6 +130,10 @@ final class McpAccess
 
         if ($user === null || ! $user->isActive()) {
             return 'This connection is not signed in as an active user.';
+        }
+
+        if ($this->twoStep->mustSetUp($user)) {
+            return self::OWES_SECOND_STEP;
         }
 
         if (! in_array($tier->scope(), $scopes, true)) {

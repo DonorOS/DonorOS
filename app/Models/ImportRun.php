@@ -52,6 +52,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $started_at
  * @property Carbon|null $finished_at
  * @property Carbon|null $rows_cleared_at When what the run read was cleared from its rows, `ROWS_KEPT_DAYS` days after it finished.
+ * @property int|null $more_contact_details_count How many of its constituents had more contact details than were imported, saved when its rows are cleared.
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read User|null $createdBy

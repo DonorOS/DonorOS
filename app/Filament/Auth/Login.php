@@ -30,7 +30,8 @@ final class Login extends BaseLogin
     /**
      * Sign in, unless too much has been tried against the address. The page
      * answers as it does for a visitor who tries too often, whether or not
-     * the address has an account.
+     * the address has an account. The same holds for the codes tried at the
+     * second step.
      */
     #[Exposed]
     public function authenticate(): ?LoginResponse
@@ -38,8 +39,22 @@ final class Login extends BaseLogin
         $attempts = app(SignInAttempts::class);
         $email = is_string($this->data['email'] ?? null) ? $this->data['email'] : '';
 
-        // The second step of two-step sign-in has a limit of its own.
+        // The second step has a count of its own: a code is six digits,
+        // and whoever is guessing already has the password.
         if ($this->isSubmittingMultiFactorChallenge()) {
+            if ($attempts->tooManyCodes($email)) {
+                $this->getRateLimitedNotification(new TooManyRequestsException(
+                    self::class,
+                    'authenticate',
+                    request()->ip(),
+                    $attempts->secondsUntilCodeAllowed($email),
+                ))?->send();
+
+                return null;
+            }
+
+            $attempts->recordCode($email);
+
             $response = parent::authenticate();
 
             if (Filament::auth()->check()) {

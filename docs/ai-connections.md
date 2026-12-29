@@ -149,7 +149,7 @@ The **Safety & Activity** tab shows the three tiers, your connections, and what 
 
 - **Your connections.** Each app you approved and each token you made, with when it was last used. **Disconnect** stops one at once, and **Disconnect all of mine** stops every one. A person who is deactivated is disconnected.
 - **Recent AI activity.** Each request a connection made, and how it ended: done, refused by a rule, not allowed for the connection, or failed. Details a person typed, such as a search term, a name, or a note, are kept only as their kind and length. Activity is kept for a year.
-- **For the organization.** An admin can turn AI connections off, limit every connection to reading, see everyone's activity, and disconnect everyone, if a device is lost or a key may have leaked.
+- **For the organization.** An admin can turn AI connections off, limit every connection to reading, see everyone's activity, and disconnect everyone, if a device is lost or a key may have leaked. Where the organization asks two-step sign-in of everyone, a person who has not set it up approves no connection, and the ones they have are refused until they do.
 
 | Limit | Value |
 | --- | --- |

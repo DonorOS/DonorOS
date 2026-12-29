@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Enums\UserRole;
+use App\Filament\Pages\SignInSecurity;
 use App\Models\OrganizationSetting;
 use App\Models\User;
 use App\Services\Organization\OrganizationSettingsService;
@@ -253,6 +254,17 @@ describe('consent', function (): void {
             ->assertOk()
             ->assertDontSee('Read and draft')
             ->assertSee('An admin has limited AI connections to reading.');
+    });
+
+    it('sends a person who owes the organization a second step to set it up before they approve anything', function (): void {
+        OrganizationSetting::factory()->create(['requires_two_step_sign_in' => true]);
+        $request = authorizationRequest(registerClient());
+        $address = '/oauth/authorize?'.http_build_query($request['query']);
+
+        $this->actingAs(User::factory()->create())->get($address)->assertRedirect(SignInSecurity::getUrl());
+        $this->post('/oauth/authorize', ['access' => 'read'])->assertRedirect(SignInSecurity::getUrl());
+
+        $this->actingAs(User::factory()->withAuthenticatorApp()->create())->get($address)->assertOk();
     });
 
     it('approves nothing while AI connections are off', function (): void {

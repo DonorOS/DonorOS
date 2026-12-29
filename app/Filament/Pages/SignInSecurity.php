@@ -19,6 +19,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Text;
 use Filament\Schemas\Concerns\RestrictsFileUploadsToSchemaComponents;
 use Filament\Schemas\Schema;
+use Filament\Support\Components\Attributes\Unexposed;
 use Filament\Support\Enums\FontWeight;
 use Filament\Support\Enums\Width;
 
@@ -47,6 +48,25 @@ final class SignInSecurity extends Page
     public function mount(): void
     {
         abort_unless(app(TwoStepSignIn::class)->isOffered(), 404);
+    }
+
+    /**
+     * While a person owes a step, the page stands alone: no sidebar, no
+     * search, and no Quick Gift, which the workspace's own layout would
+     * draw and Livewire would then serve from this page's address.
+     */
+    #[Unexposed]
+    public function getLayout(): string
+    {
+        return $this->mustSetUp() ? 'filament-panels::components.layout.simple' : parent::getLayout();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getLayoutData(): array
+    {
+        return $this->mustSetUp() ? ['maxContentWidth' => $this->maxContentWidth] : parent::getLayoutData();
     }
 
     public function getSubheading(): string

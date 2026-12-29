@@ -10,6 +10,7 @@ use App\Models\ImportMigration;
 use App\Models\ImportRun;
 use App\Models\ImportRunRow;
 use App\Models\User;
+use App\Services\Imports\ImportRunService;
 
 /*
  * What a finished import read is cleared from its rows ninety days after
@@ -60,6 +61,22 @@ it('clears what a finished import read after ninety days, and keeps each row\'s 
         ->and($run->refresh()->rows_cleared_at?->toDateString())->toBe(now()->toDateString())
         ->and($run->rowsKeptUntil())->toBeNull()
         ->and(app(ClearImportRowsAction::class)->handle())->toBe(0);
+});
+
+it('goes on saying how many constituents had more contact details than were imported', function () {
+    $run = runImport(checkImport(
+        ImportType::Constituents,
+        "First Name,Last Name,Email,Email 2\nAda,Lovelace,ada@example.org,ada@work.example\nGrace,Hopper,grace@example.org,\n",
+        by: User::factory()->create(),
+    ));
+    $counted = app(ImportRunService::class)->moreContactDetailsCount($run);
+
+    $this->travel(ImportRun::ROWS_KEPT_DAYS + 1)->days();
+    app(ClearImportRowsAction::class)->handle();
+
+    expect($counted)->toBe(1)
+        ->and($run->rows()->whereNotNull('parsed')->count())->toBe(0)
+        ->and(app(ImportRunService::class)->moreContactDetailsCount($run->refresh()))->toBe(1);
 });
 
 it('leaves a run that can still be worked on as it was read', function (ImportRunStatus $status) {

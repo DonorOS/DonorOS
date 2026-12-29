@@ -27,6 +27,15 @@ final class SignInAttempts
 
     public const int WINDOW_MINUTES = 15;
 
+    /**
+     * Codes that may be tried at the second step for one address in each
+     * window. A six-digit code can be guessed by someone who has the
+     * password and enough tries, so the tries are few.
+     */
+    public const int MOST_CODES = 10;
+
+    public const int CODE_WINDOW_MINUTES = 60;
+
     public function __construct(
         private readonly RateLimiter $limiter,
     ) {}
@@ -46,13 +55,38 @@ final class SignInAttempts
         $this->limiter->hit($this->key($email), self::WINDOW_MINUTES * 60);
     }
 
+    public function tooManyCodes(string $email): bool
+    {
+        return $this->limiter->tooManyAttempts($this->codeKey($email), self::MOST_CODES);
+    }
+
+    public function secondsUntilCodeAllowed(string $email): int
+    {
+        return $this->limiter->availableIn($this->codeKey($email));
+    }
+
+    public function recordCode(string $email): void
+    {
+        $this->limiter->hit($this->codeKey($email), self::CODE_WINDOW_MINUTES * 60);
+    }
+
+    /**
+     * Start both counts again: the person has signed in, or has chosen a
+     * new password.
+     */
     public function clear(string $email): void
     {
         $this->limiter->clear($this->key($email));
+        $this->limiter->clear($this->codeKey($email));
     }
 
     private function key(string $email): string
     {
         return 'sign-in:'.hash('sha256', Str::lower(trim($email)));
+    }
+
+    private function codeKey(string $email): string
+    {
+        return 'sign-in-code:'.hash('sha256', Str::lower(trim($email)));
     }
 }

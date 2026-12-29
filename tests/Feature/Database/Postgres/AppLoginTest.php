@@ -125,6 +125,34 @@ it('may rebuild the database on a demo, and only there', function () {
     expect($isMember())->toBeFalse();
 });
 
+it('asks nothing of the database that only a superuser may do, for an owner that is not one', function () {
+    $statements = [];
+    DB::listen(function ($query) use (&$statements): void {
+        $statements[] = $query->sql;
+    });
+
+    setUpAppLogin();
+    setUpAppLogin();
+
+    $onRoles = array_values(array_filter($statements, fn (string $sql): bool => preg_match('/^(CREATE ROLE|ALTER ROLE|GRANT "|REVOKE ")/', $sql) === 1));
+
+    expect($onRoles)->toHaveCount(2)
+        ->and($onRoles[0])->toStartWith('CREATE ROLE "'.APP_LOGIN.'" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD ')
+        ->and($onRoles[1])->toStartWith('ALTER ROLE "'.APP_LOGIN.'" LOGIN PASSWORD ');
+});
+
+it('says what the database answered when it refuses, without the statement or the password\'s verifier', function () {
+    DB::statement('CREATE ROLE donoros_owner_who_makes_no_roles NOLOGIN');
+    DB::statement('SET LOCAL ROLE donoros_owner_who_makes_no_roles');
+    config(['donoros.database.app_login' => ['username' => APP_LOGIN, 'password' => 'a password for the application']]);
+
+    $this->artisan('donoros:app-login')
+        ->expectsOutputToContain(APP_LOGIN.' could not be set up, and the database is as it was. It answered: SQLSTATE[42501]')
+        ->doesntExpectOutputToContain('SCRAM-SHA-256')
+        ->doesntExpectOutputToContain('CREATE ROLE')
+        ->assertFailed();
+});
+
 it('leaves the owner, and a login with privileges over the server, as they are', function () {
     $owner = (string) DB::scalar('select current_user');
     config(['donoros.database.app_login' => ['username' => $owner, 'password' => 'a password for the application']]);

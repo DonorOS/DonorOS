@@ -10,6 +10,7 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Config\Repository;
+use Illuminate\Database\QueryException;
 
 /**
  * Sets up the PostgreSQL login the running application connects as, from
@@ -54,7 +55,17 @@ final class AppLoginCommand extends Command
             return self::FAILURE;
         }
 
-        $logins->grant($login, $password, mayRebuild: $demo->isEnabled());
+        try {
+            $logins->grant($login, $password, mayRebuild: $demo->isEnabled());
+        } catch (QueryException $exception) {
+            // The statement holds the password's verifier, so only the
+            // database's own first line is shown.
+            $reason = strtok((string) $exception->getPrevious()?->getMessage(), "\n");
+
+            $this->components->error("{$login} could not be set up, and the database is as it was. It answered: ".($reason === false ? 'nothing' : trim($reason)));
+
+            return self::FAILURE;
+        }
 
         $this->components->info($demo->isEnabled()
             ? "The running application connects as {$login}, which may rebuild the database, because a demo resets itself."

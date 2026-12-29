@@ -161,6 +161,11 @@ final class ImportRunService
             return 0;
         }
 
+        // Saved when the run's rows were cleared of what says so.
+        if ($run->more_contact_details_count !== null) {
+            return $run->more_contact_details_count;
+        }
+
         return $run->rows()
             ->whereNotIn('status', [ImportRowStatus::Pending, ImportRowStatus::Issue, ImportRowStatus::Failed])
             ->where(fn (Builder $query) => $query->where('parsed->other_emails', true)->orWhere('parsed->other_phones', true))

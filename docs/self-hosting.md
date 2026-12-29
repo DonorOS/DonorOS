@@ -72,7 +72,7 @@ Settings live in `.env`. After changing one, apply it with `docker compose up -d
 | `APP_KEY` | Yes | The encryption key. Set it once and keep a copy. |
 | `DB_PASSWORD` | Yes | The password of the database the stack creates. Set it before the first start. |
 | `DB_APP_PASSWORD` | No | The password of the login `app`, `worker`, and `scheduler` connect as. Empty, it is `DB_PASSWORD`. See [Keeping DonorOS secure](#keeping-donoros-secure). |
-| `DB_APP_USERNAME` | No | The name of that login, `donoros_app`. Set it to `donoros` to connect as the owner of the database throughout. |
+| `DB_APP_USERNAME` | No | The name of that login, `donoros_app`. Set it to `donoros` to connect as the owner of the database throughout. Outside the Compose stack, an owner that is not a superuser needs the right to create roles to make it. |
 | `APP_URL` | For a server | The address people use, such as `https://donors.example.org`. Links in email start with it. |
 | `TRUSTED_PROXIES` | Behind a proxy | The proxies whose forwarded headers are believed. See section 3. |
 | `TRUSTED_HOSTS` | No | More host names DonorOS answers under, beside the one in `APP_URL`. See section 3. |
@@ -417,7 +417,7 @@ A command that changes the database's own rules runs as the owner, through `migr
 
 **Look after accounts.** Give each person an account of their own, with the least role their work needs. A password is at least 12 characters, and ten wrong tries at one address close sign-in for that address for fifteen minutes. When someone leaves, deactivate them under **Settings**, **Team & Access**: they are signed out at once, and their AI connections are disconnected.
 
-**Turn on two-step sign-in.** After a password, DonorOS asks for a six-digit code. Each person sets it up for their own account under **Sign-in security**, in the menu beside their name, with an authenticator app on their phone or, once [email is set up](#email), a code by email. An authenticator app is the stronger of the two, and comes with recovery codes to keep for the day a phone is lost. Under **Settings**, **Team & Access**, an admin sees who uses it, and **Two-step sign-in** asks it of everyone: nobody is signed out, and each person who has not set it up is asked to when they next open DonorOS.
+**Turn on two-step sign-in.** After a password, DonorOS asks for a six-digit code. Each person sets it up for their own account under **Sign-in security**, in the menu beside their name, with an authenticator app on their phone or, once [email is set up](#email), a code by email. An authenticator app is the stronger of the two, and comes with recovery codes to keep for the day a phone is lost. Under **Settings**, **Team & Access**, an admin sees who uses it, and **Two-step sign-in** asks it of everyone: nobody is signed out, and each person who has not set it up is asked to when they next open DonorOS. Until they have, the rest of the workspace stays closed to them, and so do their AI connections. Ten wrong codes for one account close its second step for an hour.
 
 Someone who has lost their phone and their recovery codes asks an admin, who chooses **Turn off two-step sign-in** beside their name. They then sign in with their password and set it up again. An admin with no other admin to ask does the same from the server:
 

@@ -6,6 +6,7 @@ namespace App\Services\Database;
 
 use App\Services\Reporting\ReportingRoleService;
 use Illuminate\Database\Connection;
+use RuntimeException;
 
 /**
  * The PostgreSQL login the running application connects as, apart from the
@@ -75,9 +76,17 @@ final readonly class AppLoginService
      * A demo erases and rebuilds its own database, which only an owner can
      * do, so there the login is made a member of the owner. A demo holds
      * sample records only.
+     *
+     * @throws RuntimeException when `refusal()` gives a reason.
      */
     public function grant(string $login, string $password, bool $mayRebuild = false): void
     {
+        $refusal = $this->refusal($login);
+
+        if ($refusal !== null) {
+            throw new RuntimeException($refusal);
+        }
+
         $verifier = $this->passwords->verifier($password, random_bytes(16));
 
         $this->connection->transaction(function () use ($login, $verifier, $mayRebuild): void {
@@ -97,15 +106,24 @@ final readonly class AppLoginService
         $database = $this->identifier((string) $this->connection->scalar('select current_database()'));
         $schema = $this->identifier((string) $this->connection->scalar('select current_schema()'));
         $exists = $this->connection->table('pg_roles')->where('rolname', $login)->exists();
+        $isMember = $exists && $this->connection->scalar("select pg_has_role(?, current_user, 'member')", [$login]) === true;
 
         return [
+            // A login that exists holds no privilege of the server, or
+            // `refusal()` would have left it alone, and only a superuser
+            // may name those attributes on a role that exists.
             sprintf(
-                '%s ROLE %s LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD %s',
-                $exists ? 'ALTER' : 'CREATE',
+                $exists ? 'ALTER ROLE %s LOGIN PASSWORD %s' : 'CREATE ROLE %s LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD %s',
                 $name,
                 "'".str_replace("'", "''", $verifier)."'",
             ),
-            $mayRebuild ? "GRANT {$owner} TO {$name}" : "REVOKE {$owner} FROM {$name}",
+            // Only a superuser may change who belongs to the owner, so an
+            // owner that is not one is asked for nothing that already holds.
+            ...match (true) {
+                $mayRebuild && ! $isMember => ["GRANT {$owner} TO {$name}"],
+                ! $mayRebuild && $isMember => ["REVOKE {$owner} FROM {$name}"],
+                default => [],
+            },
             "GRANT CONNECT ON DATABASE {$database} TO {$name}",
             "GRANT USAGE ON SCHEMA {$schema} TO {$name}",
             "REVOKE ALL ON ALL TABLES IN SCHEMA {$schema} FROM {$name}",

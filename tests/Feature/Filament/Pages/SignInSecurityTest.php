@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Actions\Organization\RequireTwoStepSignInAction;
 use App\Filament\Pages\SignInSecurity;
+use App\Livewire\QuickGift;
 use App\Models\User;
 use App\Services\Auth\TwoStepSignIn;
 use Filament\Actions\Testing\TestAction;
@@ -143,6 +144,20 @@ describe('where the organization asks it of everyone', function () {
 
         $this->post(route('filament.app.auth.logout'))->assertRedirect();
         $this->assertGuest();
+    });
+
+    it('shows them nothing else of the workspace until they have: no Quick Gift, no search, no sidebar', function () {
+        $this->actingAs(User::factory()->finance()->create())->get(SignInSecurity::getUrl())
+            ->assertOk()
+            ->assertSeeLivewire(SignInSecurity::class)
+            ->assertDontSeeLivewire(QuickGift::class)
+            ->assertDontSee('fi-global-search', escape: false)
+            ->assertDontSee('fi-sidebar', escape: false);
+
+        $this->actingAs(User::factory()->finance()->withAuthenticatorApp()->create())->get(SignInSecurity::getUrl())
+            ->assertOk()
+            ->assertSeeLivewire(QuickGift::class)
+            ->assertSee('fi-sidebar', escape: false);
     });
 
     it('lets a person through once they have set it up', function () {

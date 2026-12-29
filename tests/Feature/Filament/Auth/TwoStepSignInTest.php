@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 use App\Filament\Auth\Login;
 use App\Models\User;
+use App\Services\Auth\SignInAttempts;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Auth\MultiFactor\Email\Notifications\VerifyEmailAuthentication;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
+use PragmaRX\Google2FA\Google2FA;
 
 /*
  * Two-step sign-in: after the password, a code from the person's
@@ -48,6 +50,65 @@ it('asks for the code from an authenticator app, and signs in with it', function
 
     $page->set('data.multiFactor.app.code', AppAuthentication::make()->getCurrentCode($user))->call('authenticate')->assertHasNoErrors();
     $this->assertAuthenticatedAs($user);
+});
+
+it('takes the code of the half minute before, and not an older one', function (int $halfMinutesAgo, bool $isTaken) {
+    $user = User::factory()->withAuthenticatorApp()->create();
+    $totp = app(Google2FA::class);
+    $code = $totp->oathTotp((string) $user->getAppAuthenticationSecret(), (int) floor($totp->getTimestamp()) - $halfMinutesAgo);
+
+    $page = enterPassword($user)->set('data.multiFactor.app.code', $code)->call('authenticate');
+
+    $isTaken ? $this->assertAuthenticatedAs($user) : $this->assertGuest();
+    $isTaken ? $page->assertHasNoErrors() : $page->assertHasErrors();
+})->with([
+    'the code before this one' => [1, true],
+    'a code two minutes old' => [4, false],
+    'a code four minutes old, which Filament would take' => [8, false],
+]);
+
+it('takes ten wrong codes for one address in an hour, and then not even the right one', function () {
+    $user = User::factory()->withAuthenticatorApp()->create(['email' => 'ada@riverbend.example']);
+    $app = AppAuthentication::make();
+    $wrong = collect(['000000', '111111', '222222', '333333'])
+        ->first(fn (string $code): bool => ! app(Google2FA::class)->verifyKey((string) $user->getAppAuthenticationSecret(), $code, 1));
+
+    // Each try comes more than a minute after the last, so that Filament's own limit of five a minute never applies.
+    $tryCode = function (string $code) use ($user): Testable {
+        $this->travel(61)->seconds();
+
+        return enterPassword($user)->set('data.multiFactor.app.code', $code)->call('authenticate');
+    };
+
+    foreach (range(1, SignInAttempts::MOST_CODES) as $try) {
+        $tryCode($wrong)->assertHasErrors();
+    }
+
+    $tryCode($app->getCurrentCode($user))->assertHasNoErrors()->assertNotified();
+    $this->assertGuest();
+
+    $this->travel(SignInAttempts::CODE_WINDOW_MINUTES)->minutes();
+    $tryCode($app->getCurrentCode($user))->assertHasNoErrors();
+    $this->assertAuthenticatedAs($user);
+});
+
+it('starts the count of codes again once the person signs in', function () {
+    $user = User::factory()->withAuthenticatorApp()->create();
+    $attempts = app(SignInAttempts::class);
+    foreach (range(1, SignInAttempts::MOST_CODES - 1) as $try) {
+        $attempts->recordCode($user->email);
+    }
+
+    enterPassword($user)->set('data.multiFactor.app.code', AppAuthentication::make()->getCurrentCode($user))->call('authenticate')->assertHasNoErrors();
+    $this->assertAuthenticatedAs($user);
+
+    foreach (range(1, SignInAttempts::MOST_CODES) as $try) {
+        $attempts->recordCode($user->email);
+    }
+
+    expect($attempts->tooManyCodes($user->email))->toBeTrue();
+    $attempts->clear($user->email);
+    expect($attempts->tooManyCodes($user->email))->toBeFalse();
 });
 
 it('takes a recovery code in place of the app, once', function () {

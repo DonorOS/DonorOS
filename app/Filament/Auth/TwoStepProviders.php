@@ -17,6 +17,14 @@ use Filament\Auth\MultiFactor\Email\EmailAuthentication;
 final class TwoStepProviders
 {
     /**
+     * How many half minutes either side of now an authenticator app's code
+     * is taken for: the one before, in case it was typed as it changed, and
+     * the one after, for a phone whose clock runs fast. Filament's own
+     * eight would take seventeen codes at once.
+     */
+    public const int CODE_WINDOW = 1;
+
+    /**
      * @return list<MultiFactorAuthenticationProvider>
      */
     public static function offered(): array
@@ -28,7 +36,7 @@ final class TwoStepProviders
         }
 
         return [
-            AppAuthentication::make()->recoverable()->brandName('DonorOS'),
+            AppAuthentication::make()->recoverable()->brandName('DonorOS')->codeWindow(self::CODE_WINDOW),
             ...($twoStep->canEmailCodes() ? [EmailAuthentication::make()] : []),
         ];
     }

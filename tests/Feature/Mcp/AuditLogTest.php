@@ -40,6 +40,23 @@ it('records a request, as the person and connection that made it', function (): 
         ->and($entry->duration_ms)->toBeGreaterThanOrEqual(0);
 });
 
+it('offers nothing to a person who owes the organization a second step, until they set one up', function (): void {
+    OrganizationSetting::factory()->create(['requires_two_step_sign_in' => true]);
+    Passport::actingAs(User::factory()->create(), ['mcp:read']);
+
+    DonorOsServer::resources()->assertNotRegistered(OrganizationResource::class);
+
+    $response = app(OrganizationResource::class)->handle(new Request);
+
+    expect($response->isError())->toBeTrue()
+        ->and((string) $response->content())->toBe(McpAccess::OWES_SECOND_STEP)
+        ->and(McpAuditLog::query()->sole()->outcome)->toBe(McpOutcome::Denied);
+
+    Passport::actingAs(User::factory()->withAuthenticatorApp()->create(), ['mcp:read']);
+
+    DonorOsServer::resource(OrganizationResource::class)->assertOk();
+});
+
 it('offers nothing while AI connections are off, and says why if it is reached', function (): void {
     OrganizationSetting::factory()->create(['mcp_enabled' => false]);
     Passport::actingAs(User::factory()->create(), ['mcp:read']);

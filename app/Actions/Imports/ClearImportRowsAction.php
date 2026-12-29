@@ -7,6 +7,7 @@ namespace App\Actions\Imports;
 use App\Enums\ImportMigrationStatus;
 use App\Enums\ImportRunStatus;
 use App\Models\ImportRun;
+use App\Services\Imports\ImportRunService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -30,6 +31,10 @@ final class ClearImportRowsAction
      * holds the table long.
      */
     private const int SLICE = 5_000;
+
+    public function __construct(
+        private readonly ImportRunService $runs,
+    ) {}
 
     /**
      * @return int How many runs were cleared.
@@ -57,10 +62,22 @@ final class ClearImportRowsAction
 
     /**
      * A run that is interrupted is not marked, and is cleared from the
-     * start the next time, which changes nothing a second time.
+     * start the next time, which changes nothing a second time: the count
+     * taken from its rows is taken once.
      */
     private function clear(int $runId, CarbonImmutable $now): bool
     {
+        $run = ImportRun::query()->find($runId);
+
+        if ($run === null) {
+            return false;
+        }
+
+        // What the import's page goes on saying is counted from the rows while they still hold it.
+        if ($run->more_contact_details_count === null) {
+            $run->forceFill(['more_contact_details_count' => $this->runs->moreContactDetailsCount($run)])->save();
+        }
+
         $last = (int) DB::table('import_run_rows')->where('import_run_id', $runId)->max('row_number');
 
         for ($from = 0; $from < $last; $from += self::SLICE) {

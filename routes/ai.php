@@ -9,6 +9,7 @@ use App\Http\Controllers\Mcp\DenyController;
 use App\Http\Controllers\Mcp\ProtectedResourceMetadataController;
 use App\Http\Controllers\Mcp\RegisterClientController;
 use App\Http\Middleware\LimitRequestsByAddress;
+use App\Http\Middleware\RequireTwoStepSignIn;
 use App\Mcp\McpRegistrar;
 use App\Mcp\Servers\DonorOsServer;
 use Illuminate\Support\Facades\Route;
@@ -58,8 +59,9 @@ Route::prefix('oauth')->name('passport.')->group(function (): void {
         ->middleware('throttle:mcp-oauth')
         ->name('token');
 
-    // The consent screen, for a person signed in to the workspace.
-    Route::middleware(['web', 'throttle:public-pages'])->group(function (): void {
+    // The consent screen, for a person signed in to the workspace. One who
+    // owes the organization a second step sets it up before approving anything.
+    Route::middleware(['web', 'throttle:public-pages', RequireTwoStepSignIn::class])->group(function (): void {
         Route::get('/authorize', AuthorizeController::class)->name('authorizations.authorize');
 
         Route::middleware(['auth', 'throttle:public-forms'])->group(function (): void {
