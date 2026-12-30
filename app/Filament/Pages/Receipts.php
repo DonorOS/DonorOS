@@ -245,9 +245,8 @@ final class Receipts extends Page
     private static function donorUrl(Receipt $receipt): ?string
     {
         $members = $receipt->household?->members;
-        $donor = $receipt->constituent_id
-            ?? $members?->firstWhere('household_role', HouseholdRole::Primary)?->id
-            ?? $members?->sortBy('id')->first()?->id;
+        $contact = $members?->firstWhere('household_role', HouseholdRole::Primary) ?? $members?->sortBy('id')->first();
+        $donor = $receipt->constituent_id ?? $contact?->id;
 
         return $donor === null ? null : ConstituentResource::profileUrl($donor);
     }
