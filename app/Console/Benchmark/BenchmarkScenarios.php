@@ -8,9 +8,11 @@ use App\Enums\ReceiptRunType;
 use App\Enums\StewardshipCueType;
 use App\Filament\Clusters\CampaignsAndFunds\Resources\Campaigns\CampaignResource;
 use App\Filament\Clusters\CampaignsAndFunds\Resources\Funds\FundResource;
+use App\Filament\Forms\ConstituentSelect;
 use App\Filament\Pages\DataHealth;
 use App\Filament\Pages\Duplicates;
 use App\Filament\Pages\Home;
+use App\Filament\Pages\Receipts;
 use App\Filament\Pages\Reports\ActiveDonors;
 use App\Filament\Pages\ViewsAndReports;
 use App\Filament\Resources\Constituents\ConstituentResource;
@@ -31,6 +33,7 @@ use App\Services\Giving\RevenueService;
 use App\Services\Mcp\LapsedDonorService;
 use App\Services\Organization\OrganizationSettingsService;
 use App\Services\Receipts\ReceiptPreflightService;
+use App\Services\Receipts\ReceiptRunService;
 use App\Services\Stewardship\StewardshipCuesService;
 use App\Services\Stewardship\StewardshipQueueService;
 use Carbon\CarbonImmutable;
@@ -56,6 +59,7 @@ final readonly class BenchmarkScenarios
         private DataHealthService $dataHealth,
         private LapsedDonorService $lapsed,
         private ReceiptPreflightService $preflight,
+        private ReceiptRunService $receiptRuns,
         private RevenueService $revenue,
         private OrganizationSettingsService $settings,
         private Connection $connection,
@@ -84,10 +88,11 @@ final readonly class BenchmarkScenarios
         $statements = new ReceiptRun(['type' => ReceiptRunType::AnnualStatements, 'tax_year' => $lastYear]);
         $common = Constituent::query()->toBase()->whereNotNull('last_name')->select('last_name')->groupBy('last_name')->orderByRaw('count(*) desc')->orderBy('last_name')->value('last_name') ?? 'Smith';
         $short = Str::substr($common, 0, 3);
+        $shorter = Str::substr($common, 0, 2);
         $search = Filament::getGlobalSearchProvider() ?? throw new RuntimeException('The workspace has no search in its top bar.');
 
         $scenarios = [
-            $page('home', 'Home, as an admin opens it, drawn before its cues and checks arrive', Home::getUrl()),
+            $page('home', 'Home, as an admin opens it, drawn before its figures, cues, and checks arrive', Home::getUrl()),
             new BenchmarkScenario('home.figures', "Home's figures: raised, retention, sustainers, unacknowledged gifts", fn () => $this->dashboard->kpis()),
             new BenchmarkScenario('home.queue', 'The stewardship queue', fn () => $this->queue->items()),
             new BenchmarkScenario('home.cues', 'The four stewardship cues, counted', fn () => $this->cues->cues()),
@@ -127,10 +132,18 @@ final readonly class BenchmarkScenarios
             $page('profile', 'The profile of the donor with the most gifts', ConstituentResource::getUrl('view', ['record' => $heaviest])),
             ...$this->ties($page),
             $page('duplicates', 'Duplicates, likely pairs', Duplicates::getUrl()),
-            $page('data-health', 'Data Health, the first check', DataHealth::getUrl()),
+            $page('data-health', 'Data Health, drawn before its checks are counted', DataHealth::getUrl()),
+            $page('receipts', 'The Receipts tab, drawn before what is waiting is counted', Receipts::getUrl()),
+            new BenchmarkScenario('receipts.waiting', 'What is waiting for a receipt: gifts, and posted batches', fn () => [
+                $this->receiptRuns->unacknowledgedCount(),
+                $this->receiptRuns->batchesAwaitingReceipts(),
+            ]),
             new BenchmarkScenario('search.global', 'Search in the top bar for one email address', fn () => $search->getResults($rare)),
             new BenchmarkScenario('search.name', "Search in the top bar for the most common surname, [{$common}]", fn () => $search->getResults($common)),
             new BenchmarkScenario('search.short', "Search in the top bar for three letters, [{$short}]", fn () => $search->getResults($short)),
+            new BenchmarkScenario('search.two-letters', "Search in the top bar for two letters, [{$shorter}]", fn () => $search->getResults($shorter)),
+            new BenchmarkScenario('picker.two-letters', "The donor picker, searched for two letters, [{$shorter}]", fn () => ConstituentSelect::make('donor_id')->getSearchResults($shorter)),
+            new BenchmarkScenario('picker.name', "The donor picker, searched for the most common surname, [{$common}]", fn () => ConstituentSelect::make('donor_id')->getSearchResults($common)),
             $page('campaigns', 'Campaigns, drawn before what each has raised arrives', CampaignResource::getUrl('index')),
             new BenchmarkScenario('campaigns.raised', 'What every campaign has raised, added up', fn () => $this->revenue->byCampaign(Period::allTime())),
             $page('funds', 'Funds, drawn before what each has raised arrives', FundResource::getUrl('index')),
@@ -140,7 +153,8 @@ final readonly class BenchmarkScenarios
             ]),
             new BenchmarkScenario('export.active-donors', 'All Active Donors exported, every row read', fn () => iterator_count(ActiveDonors::forExport()->exportRows())),
             new BenchmarkScenario('mcp.lapsed', 'Lapsed donors over MCP, the first page', fn () => $this->lapsed->find('lybunt', null, null, 1)),
-            new BenchmarkScenario('receipts.statements', "Who would be sent last year's statement", fn () => $this->preflight->forYear($lastYear)),
+            new BenchmarkScenario('receipts.preview', "What the dialog shows before last year's statements are run", fn () => $this->preflight->previewForYear($lastYear)),
+            new BenchmarkScenario('receipts.preview-gifts', 'What the dialog shows before every gift still waiting is receipted', fn () => $this->preflight->previewForUnacknowledged()),
             new BenchmarkScenario('receipts.listing', "The first page of last year's statements run, as one job lists it", fn () => $this->preflight->pagesForRun($statements)->current()),
             ...$this->reporting(),
         ];

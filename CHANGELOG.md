@@ -4,9 +4,25 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+Pages that open at once for an organization with a very large file, and a faster search for a letter or two.
+
+### Upgrading
+
+- This release adds no migration and no setting.
+
 ### Changed
 
+- **Views count themselves apart from their rows.** A view under Views & Reports shows its rows with Previous and Next, and how many are in the view on a line above the table, which arrives a moment after the rows. The gift ledger does the same while it is filtered to acknowledged or unacknowledged gifts, without the count. Counting those rows read the whole ledger, and the page waited for it.
+- **A receipt run of more than 5,000 is not broken down before it starts.** The dialog says that it is a large run, and the run shows how many were emailed, how many went into the PDF to print, and who was held back as it works. A smaller run is broken down as before.
 - The sidebar has new icons, in two tones with the green of the logo. Gifts is a hand and a heart, on a donor's timeline too, and Campaigns & Funds is a flag. AI Connections is a plug, and no longer shares its icon with **Ask**.
+
+### Fixed
+
+- **Home, Data Health, and the Receipts tab open at once.** Each waited for figures over the whole ledger before it showed anything: with ten million gifts on file, 16 to 18 seconds for Home and for Data Health. The page is now drawn first, and each figure arrives when it has been worked out. The Receipts tab no longer counts again every few seconds while a run is under way.
+- **The dialog for a year's statements opens in seconds.** With 340,000 donors in the year it took more than a minute.
+- **Duplicates** opens in about a quarter of the time: 6 seconds, where it took 26, with a million constituents.
+- **LYBUNT and lapsed donors**, on Home, under Views & Reports, and over an AI connection, take a third to a half of the time they did.
+- **Searching for one or two letters.** In the top bar it took about 8 seconds with a million constituents, and now takes under 2. The donor picker on a gift answers in under half a second.
 
 ## [1.9.1] - 2026-12-29
 

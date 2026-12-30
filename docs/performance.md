@@ -36,7 +36,7 @@ PostgreSQL recycles its write-ahead log as it goes, and kept about 1 GB of it on
 
 `php artisan donoros:benchmark-run` signs in as the first active admin and opens each page as a browser would. A page is opened inside the process, through the whole of the application's handling of a request but no network. It runs each scenario once to warm up and then five times, and reports the median time, the 95th percentile, and the number of queries. `--explain` adds PostgreSQL's plan for the slowest queries of each.
 
-The scenarios are Home and each part of it, People & Households by name, by lifetime giving, and searched, the gift ledger and its filters, Views & Reports and each pinned view and the count on its card, the profiles of the donor with the most gifts, the organization with the most people, and the person with the most connections, Duplicates, Data Health, search in the top bar for an email address, a surname, and three letters, Campaigns and Funds and what each has raised, the export of All Active Donors, lapsed donors over MCP, the check of who would be sent last year's statements and the first page of the run that lists them, and on PostgreSQL the queries a reporting tool sends to [the reporting views](reporting.md). `donoros:benchmark-run --list` names them all.
+The scenarios are Home and each part of it, People & Households by name, by lifetime giving, and searched, the gift ledger and its filters, Views & Reports and each pinned view and the count on its card, the profiles of the donor with the most gifts, the organization with the most people, and the person with the most connections, Duplicates, Data Health, the Receipts tab and what it counts as waiting, search in the top bar for an email address, a surname, three letters, and two, the donor picker searched for a surname and for two letters, Campaigns and Funds and what each has raised, the export of All Active Donors, lapsed donors over MCP, what the dialog shows before a receipt run starts and the first page of the run that lists a year's statements, and on PostgreSQL the queries a reporting tool sends to [the reporting views](reporting.md). `donoros:benchmark-run --list` names them all.
 
 ## Before and after
 
@@ -62,6 +62,8 @@ The median of five runs, after one to warm up. "Did not finish" is a query stopp
 | Who would be sent last year's statements | 11 s | 5.9 s | 67 s |
 
 The small preset answers every scenario but the statements check in under 0.2 seconds, and that one in 0.5.
+
+Several of the slowest rows have changed since this table was measured: see [Pages that wait for no count](#pages-that-wait-for-no-count-and-short-searches).
 
 ## What changed
 
@@ -153,6 +155,38 @@ An import is checked and then imported by the worker, one row at a time in a tra
 
 The gifts imported came to the file's total to the cent. A slice of rows takes as long late in a run as early in it, so the time grows in step with the rows: 500,000 gifts would take about 48 minutes to check and an hour and a half to import, uploaded as ten files of 50,000. Each imported gift raises its event, as any gift does: an extension that listens hears every one, as [Before a large import](self-hosting.md#before-a-large-import) explains.
 
+## Pages that wait for no count, and short searches
+
+A second pass at the large preset, for 1.9.2, took up what the first had left slow. Each scenario was measured on the release before and then on the change, one after the other, at 10,000,000 gifts and 1,000,000 constituents: the median of three runs, on the same laptop while it was busy with other work. The times compare with one another, and run higher than the first table's would.
+
+| Scenario | Before | After |
+| --- | ---: | ---: |
+| Home | 17.5 s | 1.8 s, and 15 s for its figures |
+| Data Health | 16.0 s | 51 ms, and each check's count as it is ready |
+| The Receipts tab | counted on every refresh | 52 ms, and 7.8 s for what is waiting |
+| The dialog before a year's statements are run | more than a minute | 2.8 s |
+| Duplicates | 26 s | 6.0 s |
+| LYBUNT | 20.7 s | 6.5 s |
+| The count on LYBUNT's card | 9.1 s | 4.2 s |
+| Lapsed donors, counted on Home | 9.8 s | 4.1 s |
+| Lapsed donors over MCP | 15.5 s | 5.9 s |
+| The gift ledger, unacknowledged only | 7.6 s | 0.12 s |
+| Unacknowledged Gifts | 5.3 s | 0.10 s, and 5 s for its count |
+| First-Time Donors | 25 s | 12 s |
+| All Active Donors | 10.0 s | 6.9 s |
+| Major Donors | 6.0 s | 3.7 s |
+| Search in the top bar for two letters | 8.4 s | 1.5 s |
+| The donor picker, searched for two letters | 1.7 s | 0.37 s |
+
+- **Home, the Receipts tab, and Data Health** each worked out a figure over the whole ledger before drawing anything. Home's four figures, the two counts on the Receipts tab, and each check on Data Health are now components of their own, counted once the page is drawn. The Receipts tab counted again every few seconds while a run was under way, and now counts when a run starts and when the last one ends.
+- **A list that does not count itself.** A table counts its rows to say "1 to 25 of 1,064,094", and for a pinned view or the ledger's acknowledged filter that count reads the whole ledger: it was most of the time of the page. These tables now read the page of rows and one more, to know whether another page follows. A pinned view's count arrives above its table a moment later, as it does on the view's card.
+- **Before a receipt run.** The dialog that starts a run loaded every recipient to say how many would be emailed, printed, or held back: for a year's statements, 340,000 donors inside one request. It now breaks a run down only up to 5,000 gifts or donors. For a larger run it says so, and the run counts how each receipt went out as it works, as it always has.
+- **Duplicates** found every pair four times: for the page of rows, for the count of that page's tab, and for the count of each of the two tabs. One pass now gives the rows and both counts.
+- **LYBUNT and lapsed donors** worked out, for every donor of last year, which of their gifts still stand and the date of the last one. They now add up each donor's entries, which net a reversal out, and look up the date of the last gift only for the rows a page shows.
+- **One or two letters.** A trigram index cannot narrow a word shorter than three letters, and most names hold any two. Search gathered every constituent or gift that holds them, most of the file, before it chose the few it shows. For a word that short it now reads the list in its order and stops when the page is full. A word of three letters is searched as before, and takes about 2 seconds in the top bar.
+
+The count of likely duplicates on its own did not change: 6 seconds before and after.
+
 ## Upgrading
 
 The upgrade to 1.2 adds `pg_trgm` and builds eight trigram indexes and the index of posted reversals while `migrate` runs. On ten million gifts and a million constituents they took 34 seconds to build and take 340 MB of disk. On a million gifts, about 3 seconds and 40 MB.
@@ -161,17 +195,18 @@ After an upgrade, the worker compares the constituents already on file for dupli
 
 ## What is still slow
 
-At a million gifts, every page measured opens in under two seconds, and most in a fraction of one, and the check of a year's statements before a receipt run takes six. At ten million, the pages that sum or count over the whole ledger take seconds, and grow with it:
+At a million gifts, every page measured opens in under two seconds, and most in a fraction of one. At ten million, no page waits for a figure over the whole ledger before it is drawn, and the figures themselves take seconds and grow with the ledger:
 
-- **Home's figures** take about 9 seconds. They count the gifts still to be acknowledged and compare this year's donors with last year's, over the whole ledger.
-- **First-Time Donors, LYBUNT, and lapsed donors over MCP** take 12 to 16 seconds, and **All Active Donors** 7. Each works out every donor's giving before it can choose the page's rows.
+- **Home's figures** take about 9 seconds to arrive. They count the gifts still to be acknowledged and compare this year's donors with last year's.
+- **The count of gifts waiting for a receipt**, on the Receipts tab and above Unacknowledged Gifts, takes 5 to 8 seconds to arrive.
+- **First-Time Donors** takes about 12 seconds, **All Active Donors** and **LYBUNT** 6 to 7, and **Major Donors** 4. Each works out every donor's giving before it can choose the page's rows.
 - **People & Households sorted by lifetime giving** takes 4 seconds, for the same reason.
-- **Duplicates** takes 18 seconds and **Data Health** 13. Each counts every pair or every check before it shows the first.
-- **Who would be sent a year's statements**, checked before a receipt run, takes a little over a minute for 340,000 donors.
+- **Duplicates** takes 6 seconds, to find every pair before it shows the first. On Data Health, the counts of likely duplicates and of dormant donors take 4 to 6 seconds to arrive.
 - **What each fund has raised** takes 8 seconds, and **what each campaign has raised** 3. Both arrive after their page is drawn.
-- **Search in the top bar for one or two letters** takes about 5 seconds. A trigram index cannot narrow a word shorter than three letters.
+- **The dialog before a year's statements are run** takes about 3 seconds to open.
+- **Search in the top bar** takes about 1.5 seconds for one or two letters, and about 2 for three.
 
-These are the candidates for the next round of work: a total kept beside each donor and updated as gifts are posted, or a count made once a night. Either would be a change to how DonorOS keeps its figures, and starts with a design.
+What remains is the time it takes to add up the ledger. The candidates for it are a total kept beside each donor and updated as gifts are posted, or a count made once a night. Either would be a change to how DonorOS keeps its figures, and starts with a design.
 
 ## Measuring again
 
