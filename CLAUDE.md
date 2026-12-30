@@ -262,7 +262,7 @@ Use the services in `App\Services\Giving` and `App\Services\Receipts`. They foll
 - Use the files as they are. Do not redraw or recolor the logo, set it in type, or add effects to it. Keep clear space the height of the chip on every side. Below 120 pixels wide, use the icon.
 - The brand colors are Ink `#111111`, Emerald `#0E9A67` on light surfaces, Bright Emerald `#2BC48A` on dark ones, Obsidian `#0F1412`, and Mist `#F6F7F5`. The interface carries them as the `ink` and `rail` tokens, the `success` role, and the dark canvas, beside Deep Forest `#1B4D3E`, the primary role, and Sun `#F4B740`, the warning role. Emerald is too light for text on white: words take `success` 700.
 - Copyright notices name `DonorOS Contributors`, as `LICENSE` does.
-- 143 Labs LLC created and sponsors the project. Mention it only as a brief stewardship credit, as at the end of the README, and never as a co-brand or copyright holder.
+- 143 Labs LLC created and maintains the project. Mention it only as a brief stewardship credit, as at the end of the README, and never as a co-brand or copyright holder.
 
 ===
 

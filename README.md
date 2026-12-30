@@ -189,4 +189,4 @@ The license applies to the code, not to the DonorOS name or branding. Forks dist
 
 ---
 
-Created and sponsored by 143 Labs LLC.
+Created and maintained by 143 Labs LLC.
