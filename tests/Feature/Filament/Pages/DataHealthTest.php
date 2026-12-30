@@ -76,8 +76,7 @@ it('exports a check\'s list as CSV', function () {
     recordGift($cher, 125_050, giftDate: '2026-03-01');
 
     openDataHealth('incomplete-name')
-        ->callAction('export')
-        ->assertFileDownloaded('data-health-incomplete-name-2026-12-12.csv', implode("\n", [
+        ->assertExports('data-health-incomplete-name-2026-12-12.csv', implode("\n", [
             'Record,Name,Type,Missing,Email,Phone,Lifetime,"Last gift"',
             $abel->id.',\'=Abel,Individual,"No first name",,,0.00,',
             $cher->id.',Cher,Individual,"No last name",cher@example.org,,1250.50,2026-03-01',

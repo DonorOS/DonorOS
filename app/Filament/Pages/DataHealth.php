@@ -14,7 +14,7 @@ use App\Services\DataHealth\Checks\LikelyDuplicatesCheck;
 use App\Services\DataHealth\Data\DataHealthFinding;
 use App\Services\DataHealth\DataHealthCheck;
 use App\Services\DataHealth\DataHealthService;
-use App\Services\Export\CsvExportService;
+use App\Services\Export\RecordReader;
 use App\Services\Money\MoneyService;
 use Filament\Actions\Action;
 use Filament\Pages\Page;
@@ -26,7 +26,6 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Url;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * The checks of the records on file: how many each finds, and the list
@@ -154,12 +153,42 @@ final class DataHealth extends Page implements HasTable
                 ->icon(Heroicon::OutlinedArrowDownTray)
                 ->color('gray')
                 ->visible(fn (): bool => $this->selected() !== null)
-                ->action(fn (CsvExportService $csv): StreamedResponse => $csv->download(
-                    $this->exportFilename(),
-                    $this->exportHeadings(),
-                    $this->exportRows(),
-                )),
+                ->url(fn (): string => $this->exportUrl()),
         ];
+    }
+
+    /**
+     * Where the check's list downloads from, as the table is searched and
+     * sorted now. `DataHealthExportController` serves it, and writes the
+     * rows as they are read.
+     */
+    public function exportUrl(): string
+    {
+        return route('filament.app.data-health.export', array_filter([
+            'check' => $this->check,
+            'search' => is_string($this->tableSearch) ? $this->tableSearch : null,
+            'sort' => $this->tableSort,
+        ], filled(...)));
+    }
+
+    /**
+     * A check's list outside its page, searched and sorted as a download
+     * asks, or nothing when no check has that key.
+     */
+    public static function forExport(string $check, string $search = '', ?string $sort = null): ?self
+    {
+        $page = app(self::class);
+        $page->check = $check;
+
+        if ($page->selected() === null) {
+            return null;
+        }
+
+        $page->tableSearch = $search;
+        $page->tableSort = $sort;
+        $page->bootedInteractsWithTable();
+
+        return $page;
     }
 
     /**
@@ -217,7 +246,7 @@ final class DataHealth extends Page implements HasTable
     /**
      * @return list<string>
      */
-    private function exportHeadings(): array
+    public function exportHeadings(): array
     {
         $detail = $this->selected()?->detailLabel();
 
@@ -225,13 +254,13 @@ final class DataHealth extends Page implements HasTable
     }
 
     /**
-     * The rows as the table shows them: searched and sorted. A last sort by
-     * key makes the order total, so reading in chunks never repeats or
-     * skips a row.
+     * The rows as the table shows them: searched and sorted, with a last
+     * sort by key so that rows that tie keep one order. The check's query
+     * runs once, however many rows it has.
      *
      * @return iterable<list<int|string|null>>
      */
-    private function exportRows(): iterable
+    public function exportRows(): iterable
     {
         $selected = $this->selected();
         $money = app(MoneyService::class);
@@ -239,7 +268,7 @@ final class DataHealth extends Page implements HasTable
         $records = $this->getTableQueryForExport();
         $records->orderBy($records->getModel()->getQualifiedKeyName());
 
-        foreach ($records->lazy(200) as $record) {
+        foreach (app(RecordReader::class)->read($records) as $record) {
             if (! $record instanceof Constituent) {
                 continue;
             }

@@ -304,8 +304,7 @@ it('lets a viewer read and export a view without a way into its records', functi
         ->assertCanSeeTableRecords([$ada])
         ->assertDontSee("/people/{$ada->id}")
         ->assertActionVisible('export')
-        ->callAction('export')
-        ->assertFileDownloaded('all-active-donors-2026-12-12.csv');
+        ->assertExports('all-active-donors-2026-12-12.csv');
 
     Livewire::actingAs($viewer)->test(UnacknowledgedGifts::class)
         ->assertCanSeeTableRecords([$gift])

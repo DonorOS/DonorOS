@@ -56,3 +56,35 @@ it('leaves numbers alone, negative ones included', function () {
 it('writes booleans as words and null as an empty cell', function () {
     expect(csvOf(['A', 'B', 'C'], [[true, false, null]]))->toBe("A,B,C\nYes,No,\n");
 });
+
+it('gives a long export more time than a request has, and never less', function (string $limit, string $expected) {
+    $before = (string) ini_get('max_execution_time');
+    ini_set('max_execution_time', $limit);
+
+    try {
+        ob_start();
+        app(CsvExportService::class)->download('export.csv', ['Donor'], [['Ada Lovelace']], CsvExportService::LONG_EXPORT_SECONDS)->sendContent();
+        ob_end_clean();
+
+        expect(ini_get('max_execution_time'))->toBe($expected);
+    } finally {
+        set_time_limit((int) $before);
+    }
+})->with([
+    'a request\'s usual limit' => ['99', '900'],
+    'a longer limit' => ['3600', '3600'],
+    'no limit' => ['0', '0'],
+]);
+
+it('leaves the time a request has alone for an export that did not ask for more', function () {
+    $before = (string) ini_get('max_execution_time');
+    ini_set('max_execution_time', '99');
+
+    try {
+        csvOf(['Donor'], [['Ada Lovelace']]);
+
+        expect(ini_get('max_execution_time'))->toBe('99');
+    } finally {
+        set_time_limit((int) $before);
+    }
+});

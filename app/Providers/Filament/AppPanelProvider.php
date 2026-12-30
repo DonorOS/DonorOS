@@ -17,9 +17,11 @@ use App\Filament\Avatars\InitialsAvatarProvider;
 use App\Filament\Pages\Extensions;
 use App\Filament\Pages\SignInSecurity;
 use App\Filament\Search\WorkspaceSearchProvider;
+use App\Http\Controllers\DataHealthExportController;
 use App\Http\Controllers\DepositSummaryController;
 use App\Http\Controllers\ReceiptPdfController;
 use App\Http\Controllers\ReceiptRunPacketController;
+use App\Http\Controllers\ViewExportController;
 use App\Http\Middleware\Authenticate;
 use App\Http\Middleware\RedirectToSetup;
 use App\Http\Middleware\RequireTwoStepSignIn;
@@ -228,6 +230,10 @@ final class AppPanelProvider extends PanelProvider
                     Route::get('/receipt-runs/{run}/packet', ReceiptRunPacketController::class)->name('receipt-runs.packet');
                     Route::get('/gift-batches/{batch}/deposit-summary', DepositSummaryController::class)->name('gift-batches.deposit-summary');
                 });
+
+                // Each checks the ability of the page it exports.
+                Route::get('/reports/{view}/export', ViewExportController::class)->where('view', '[a-z0-9-]+')->name('reports.export');
+                Route::get('/data-health/{check}/export', DataHealthExportController::class)->where('check', '[a-z0-9-]+')->name('data-health.export');
             })
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')

@@ -185,7 +185,7 @@ class Constituent extends Model
     protected function withLastGiftOn(Builder $query): void
     {
         $query->addSelect(['last_gift_on' => Gift::query()
-            ->standing()
+            ->standingForOneDonor()
             ->whereColumn('gifts.donor_id', $this->qualifyColumn('id'))
             ->selectRaw('max(gifts.gift_date)'),
         ]);

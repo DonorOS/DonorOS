@@ -92,6 +92,28 @@ it('finds the gifts that still stand', function () {
     expect(Gift::query()->standing()->orderBy('id')->pluck('id')->all())->toBe([$posted->id, $partlyReversed->id]);
 });
 
+it('finds the same standing gifts asked one donor at a time as asked across the ledger', function () {
+    $donor = Constituent::factory()->create();
+    $other = Constituent::factory()->create();
+    $posted = recordGift($donor, 10_000);
+    $partlyReversed = recordGift($donor, 10_000);
+    $reversedInTwo = recordGift($donor, 10_000);
+    $reversed = recordGift($donor, 10_000);
+    recordGift($donor, 10_000, asDraft: true);
+    $elsewhere = recordGift($other, 10_000);
+    app(ReverseGiftAction::class)->handle($partlyReversed, ReversalReason::Refund, amountCents: 9_999);
+    app(ReverseGiftAction::class)->handle($reversedInTwo, ReversalReason::Refund, amountCents: 4_000);
+    app(ReverseGiftAction::class)->handle($reversedInTwo, ReversalReason::Refund, amountCents: 6_000);
+    app(ReverseGiftAction::class)->handle($reversed, ReversalReason::Refund);
+
+    $standing = [$posted->id, $partlyReversed->id, $elsewhere->id];
+
+    expect(Gift::query()->standingForOneDonor()->orderBy('id')->pluck('id')->all())->toBe($standing)
+        ->and(Gift::query()->standing()->orderBy('id')->pluck('id')->all())->toBe($standing)
+        ->and(Gift::query()->standingForOneDonor()->where('donor_id', $donor->id)->orderBy('id')->pluck('id')->all())
+        ->toBe([$posted->id, $partlyReversed->id]);
+});
+
 it('counts a gift that was acknowledged before it was imported as acknowledged, with no receipt', function () {
     $donor = Constituent::factory()->create();
     $imported = recordGift($donor, 10_000, acknowledgedElsewhere: true);

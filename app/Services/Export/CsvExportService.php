@@ -12,12 +12,27 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 final class CsvExportService
 {
     /**
+     * How long an export of a whole view may take to send. The rows are
+     * written as they are read, so a long export is a slow download and
+     * not a page that waits.
+     */
+    public const int LONG_EXPORT_SECONDS = 900;
+
+    /**
      * @param  list<string>  $headings
      * @param  iterable<array<array-key, scalar|null>>  $rows
+     * @param  int|null  $secondsAllowed  for an export that may outlast a request's usual limit
      */
-    public function download(string $filename, array $headings, iterable $rows): StreamedResponse
+    public function download(string $filename, array $headings, iterable $rows, ?int $secondsAllowed = null): StreamedResponse
     {
-        return response()->streamDownload(function () use ($headings, $rows): void {
+        return response()->streamDownload(function () use ($headings, $rows, $secondsAllowed): void {
+            $limit = (int) ini_get('max_execution_time');
+
+            // Only ever raised: no limit, or a longer one, is left as it is.
+            if ($secondsAllowed !== null && $limit > 0 && $limit < $secondsAllowed) {
+                set_time_limit($secondsAllowed);
+            }
+
             $output = fopen('php://output', 'w');
 
             if ($output === false) {

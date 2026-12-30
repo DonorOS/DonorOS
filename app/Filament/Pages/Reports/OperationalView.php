@@ -7,7 +7,7 @@ namespace App\Filament\Pages\Reports;
 use App\Enums\Ability;
 use App\Filament\Concerns\RequiresAbility;
 use App\Filament\Pages\ViewsAndReports;
-use App\Services\Export\CsvExportService;
+use App\Services\Export\RecordReader;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Pages\Page;
@@ -19,12 +19,15 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * A pinned operational view: one query from `OperationalViewService`, shown
  * as a table and exported as CSV in the order and search the table shows.
  * A view adds no rules of its own.
+ *
+ * The export is a download of its own, served by `ViewExportController`
+ * and written as its rows are read, so a view of any length can be
+ * exported. The button carries the table's search and order to it.
  */
 abstract class OperationalView extends Page implements HasTable
 {
@@ -104,12 +107,34 @@ abstract class OperationalView extends Page implements HasTable
                 ->label('Export CSV')
                 ->icon(Heroicon::OutlinedArrowDownTray)
                 ->color('gray')
-                ->action(fn (CsvExportService $csv): StreamedResponse => $csv->download(
-                    $this->exportFilename(),
-                    array_keys($this->exportColumns()),
-                    $this->exportRows(),
-                )),
+                ->url(fn (): string => $this->exportUrl()),
         ];
+    }
+
+    /**
+     * Where the view downloads from, as the table is searched and sorted now.
+     */
+    public function exportUrl(): string
+    {
+        return route('filament.app.reports.export', array_filter([
+            'view' => Str::after(static::getSlug(), 'reports/'),
+            'search' => is_string($this->tableSearch) ? $this->tableSearch : null,
+            'sort' => $this->tableSort,
+        ], filled(...)));
+    }
+
+    /**
+     * The view outside its page, searched and sorted as a download asks.
+     * A column that cannot be sorted by is passed over, as the table does.
+     */
+    public static function forExport(string $search = '', ?string $sort = null): static
+    {
+        $view = app(static::class);
+        $view->tableSearch = $search;
+        $view->tableSort = $sort;
+        $view->bootedInteractsWithTable();
+
+        return $view;
     }
 
     public function exportFilename(): string
@@ -118,19 +143,28 @@ abstract class OperationalView extends Page implements HasTable
     }
 
     /**
+     * @return list<string>
+     */
+    public function exportHeadings(): array
+    {
+        return array_keys($this->exportColumns());
+    }
+
+    /**
+     * The rows as the table shows them: searched and sorted, with a last
+     * sort by key so that rows that tie keep one order. The view's query
+     * runs once, however many rows it has.
+     *
      * @return iterable<list<bool|float|int|string|null>>
      */
-    private function exportRows(): iterable
+    public function exportRows(): iterable
     {
         $columns = array_values($this->exportColumns());
 
-        // The rows as the table shows them: searched and sorted. A last sort
-        // by key makes the order total, so reading in chunks never repeats
-        // or skips a row.
         $records = $this->getTableQueryForExport();
         $records->orderBy($records->getModel()->getQualifiedKeyName());
 
-        foreach ($records->lazy(200) as $record) {
+        foreach (app(RecordReader::class)->read($records) as $record) {
             yield array_map(fn (Closure $read): bool|float|int|string|null => $read($record), $columns);
         }
     }

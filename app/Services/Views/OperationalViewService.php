@@ -216,7 +216,7 @@ final class OperationalViewService
     private function firstStandingGift(): Builder
     {
         return Gift::query()
-            ->standing()
+            ->standingForOneDonor()
             ->whereColumn('gifts.donor_id', 'constituents.id')
             ->orderBy('gifts.gift_date')
             ->orderBy('gifts.id')

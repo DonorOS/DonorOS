@@ -40,6 +40,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
+use Livewire\Features\SupportTesting\Testable;
 use Tests\Fixtures\Assistant\ScriptedAssistant;
 use Tests\Fixtures\Extensions\RecordsWrites;
 use Tests\Fixtures\FakeGateway;
@@ -65,6 +66,27 @@ pest()->group('pgsql')
         }
     })
     ->in('Feature/Database/Postgres');
+
+/*
+ * The export of a pinned view or a Data Health check is a download of its
+ * own. This follows the page's Export button as a browser would, with the
+ * table searched and sorted as the test left it, and reads the file.
+ */
+Testable::macro('assertExports', function (string $filename, ?string $content = null): Testable {
+    /** @var Testable $this */
+    $url = $this->instance()->getAction('export')?->getUrl();
+
+    expect($url)->toBeString();
+
+    $response = test()->get((string) $url)->assertOk()->assertDownload($filename);
+    $file = $response->streamedContent();
+
+    if ($content !== null) {
+        expect($file)->toBe($content);
+    }
+
+    return $this;
+});
 
 /**
  * Record a gift through the application's own action. Unless told otherwise

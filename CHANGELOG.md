@@ -6,6 +6,7 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 
 ### Fixed
 
+- **Exporting a long list.** The Export button of a view under Views & Reports, or of a check under Data Health, now downloads the file as it is read, with the table's search and sort. It read the list again for every 200 rows and built the whole file in memory first, so with a million constituents an export of All Active Donors ran out of time. Its 413,825 rows now download in under a minute.
 - With the assistant open on a laptop's screen, nothing on the page beside it is cut off. A donor's profile, Home, Data Health, and possible duplicates kept as many columns as the whole window has room for, and a gift's fund and campaign ran past the edge of their card. A page now takes fewer columns while the assistant stands beside it, and a long fund name takes a second line.
 
 ## [1.9.0] - 2026-12-29

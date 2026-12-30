@@ -119,8 +119,7 @@ it('lists the first-time donors a receipt has not reached, whoever has waited lo
         ->assertTableColumnFormattedStateSet('first_gift_on', 'Sep 1, 2026', record: $september)
         ->assertTableColumnFormattedStateSet('period_cents', '$75.00', record: $september)
         ->assertTableColumnFormattedStateSet('last_gift_on', 'Nov 15, 2026', record: $september)
-        ->callAction('export')
-        ->assertFileDownloaded('first-time-donors-2026-12-12.csv', implode("\n", [
+        ->assertExports('first-time-donors-2026-12-12.csv', implode("\n", [
             'Donor,Type,Email,Phone,"First gift","Last 12 months",Lifetime,"Last gift"',
             '"Grace Hopper",Individual,,,2026-09-01,75.00,75.00,2026-11-15',
             '"Ada Lovelace",Individual,,,2026-10-01,125.00,125.00,2026-10-01',
@@ -143,8 +142,7 @@ it('exports LYBUNT as CSV with amounts as plain decimals', function () {
     recordGift($organization, 4_000, giftDate: '2025-07-04');
 
     openView(Lybunt::class)
-        ->callAction('export')
-        ->assertFileDownloaded('lybunt-2026-12-12.csv', implode("\n", [
+        ->assertExports('lybunt-2026-12-12.csv', implode("\n", [
             'Donor,Type,Email,Phone,"Gave last year",Lifetime,"Last gift"',
             '"Ada Lovelace",Individual,ada@example.org,+15035550100,1250.50,1250.50,2025-06-01',
             '"\'=Summit, Inc.",Organization,,,40.00,40.00,2025-07-04',
@@ -165,8 +163,7 @@ it('lists the gifts that no receipt in force acknowledges, oldest first', functi
         ->assertCanSeeTableRecords([$older, $newer], inOrder: true)
         ->assertCanNotSeeTableRecords([$receipted, $draft])
         ->assertTableColumnFormattedStateSet('amount_cents', '$75.00', record: $older)
-        ->callAction('export')
-        ->assertFileDownloaded('unacknowledged-gifts-2026-12-12.csv', implode("\n", [
+        ->assertExports('unacknowledged-gifts-2026-12-12.csv', implode("\n", [
             '"Gift date",Donor,Amount,Tax-deductible,Currency,"Payment method","Check number",Funds',
             '2026-10-05,"Ada Lovelace",75.00,75.00,USD,Check,4410,"General Fund"',
             '2026-11-20,"Ada Lovelace",50.00,50.00,USD,Check,,"General Fund"',
@@ -215,8 +212,7 @@ it('exports the recurring gifts that need attention', function () {
     ]);
 
     openView(RecurringAttention::class)
-        ->callAction('export')
-        ->assertFileDownloaded('failed-past-due-recurring-2026-12-12.csv', implode("\n", [
+        ->assertExports('failed-past-due-recurring-2026-12-12.csv', implode("\n", [
             'Donor,Amount,Currency,Frequency,Status,Reason,Attempts,"Last failed",Email,Phone',
             '"Louis Calloway",25.00,USD,Monthly,Failed,expired_card,4,2026-12-01,,',
             '',
@@ -255,8 +251,7 @@ it('exports the recurring gifts whose card is expiring, with the month and nothi
     ]);
 
     openView(ExpiringCards::class)
-        ->callAction('export')
-        ->assertFileDownloaded('expiring-cards-2026-12-12.csv', implode("\n", [
+        ->assertExports('expiring-cards-2026-12-12.csv', implode("\n", [
             'Donor,Amount,Currency,Frequency,"Card expires","Next charge",Email,Phone',
             '"Louis Calloway",25.00,USD,Monthly,2027-01,2027-01-05,,',
             '',
@@ -313,8 +308,7 @@ it('lists open pledges with what has been paid and what remains', function () {
         ->assertTableColumnFormattedStateSet('received', '$300.00', record: $open)
         ->assertTableColumnFormattedStateSet('remaining', '$900.00', record: $open)
         ->assertTableColumnStateSet('progress', 25, record: $open)
-        ->callAction('export')
-        ->assertFileDownloaded('open-pledges-2026-12-12.csv', implode("\n", [
+        ->assertExports('open-pledges-2026-12-12.csv', implode("\n", [
             'Donor,Campaign,Fund,Pledged,Paid,Remaining,Currency,"Pledged on","Due by"',
             '"Ada Lovelace","Capital Campaign",,1200.00,300.00,900.00,USD,2026-01-15,',
             '',
@@ -334,8 +328,7 @@ it('searches a view by donor and exports what the search found, in the order sho
         ->assertCanSeeTableRecords([$mary, $grace], inOrder: true)
         ->assertCanNotSeeTableRecords([$ada])
         ->sortTable('display_name')
-        ->callAction('export')
-        ->assertFileDownloaded('lybunt-2026-12-12.csv', implode("\n", [
+        ->assertExports('lybunt-2026-12-12.csv', implode("\n", [
             'Donor,Type,Email,Phone,"Gave last year",Lifetime,"Last gift"',
             '"Grace Hopper",Individual,,,50.00,50.00,2025-06-01',
             '"Mary Hopper",Individual,,,90.00,90.00,2025-06-01',

@@ -232,6 +232,33 @@ class Gift extends Model
     }
 
     /**
+     * The same gifts as `standing()`, for a query that is already about one
+     * donor's gifts, such as the date of a donor's latest gift.
+     *
+     * Each gift's reversals are totaled by a lookup of its own. Asked about
+     * one donor, the database may otherwise walk every reversal on file to
+     * compare them with a handful of gifts, and a list of donors then costs
+     * that walk for each. Across a whole ledger `standing()` is the one to
+     * use: there the single join is far cheaper than a lookup for each
+     * gift.
+     *
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function standingForOneDonor(Builder $query): void
+    {
+        // A gift with no posted reversal has no total, and stands.
+        $query
+            ->where($this->qualifyColumn('status'), GiftStatus::Posted)
+            ->where($this->qualifyColumn('entry_type'), GiftEntryType::Gift)
+            ->whereRaw(
+                'coalesce((select -sum(reversals.amount_cents) from gifts as reversals'
+                .' where reversals.reverses_gift_id = gifts.id and reversals.status = ?), gifts.amount_cents - 1) < gifts.amount_cents',
+                [GiftStatus::Posted->value],
+            );
+    }
+
+    /**
      * Load `reversed_cents`: the sum of the posted reversals of each gift,
      * which is zero or negative.
      *
