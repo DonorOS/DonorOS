@@ -6,15 +6,18 @@ use App\Actions\Gifts\PostGiftBatchAction;
 use App\Enums\ReceiptRunStatus;
 use App\Enums\ReceiptRunType;
 use App\Filament\Pages\Receipts;
+use App\Livewire\ReceiptsWaiting;
 use App\Mail\ReceiptMail;
 use App\Models\Address;
 use App\Models\Constituent;
 use App\Models\EmailAddress;
+use App\Models\Gift;
 use App\Models\GiftBatch;
 use App\Models\OrganizationSetting;
 use App\Models\ReceiptRun;
 use App\Models\User;
 use App\Services\Organization\OrganizationSettingsService;
+use App\Services\Receipts\ReceiptDeliveryService;
 use App\Services\Receipts\ReceiptPreflightService;
 use Illuminate\Support\Facades\Mail;
 use Livewire\Features\SupportTesting\Testable;
@@ -71,9 +74,42 @@ it('shows what is waiting for a receipt', function () {
     recordGift(hubDonor('Dayo'), 40_000, batch: $batch);
     app(PostGiftBatchAction::class)->handle($batch);
 
-    openReceipts()
+    Livewire::actingAs(User::factory()->create())->withoutLazyLoading()->test(Receipts::class)
         ->assertSeeInOrder(['Unacknowledged gifts', '3', 'A posted batch', '1', 'Batch with gifts still to receipt', 'No run has been started yet.'])
         ->assertDontSeeHtml('data-receipt-readiness');
+});
+
+it('draws the tab before it counts what is waiting', function () {
+    recordGift(hubDonor('Amara'), 10_000);
+
+    $this->actingAs(User::factory()->create())
+        ->get('/receipts')
+        ->assertOk()
+        ->assertSeeInOrder(['Unacknowledged gifts', 'A posted batch', 'Year-end statements', 'Runs'])
+        ->assertSeeHtml('data-receipts-counting')
+        ->assertDontSeeHtml('data-receipts-waiting');
+});
+
+it('counts what is waiting only for someone who may issue receipts', function () {
+    Livewire::withoutLazyLoading()->test(ReceiptsWaiting::class, ['what' => ReceiptsWaiting::GIFTS])->assertForbidden();
+    Livewire::actingAs(User::factory()->viewer()->create())->withoutLazyLoading()->test(ReceiptsWaiting::class, ['what' => ReceiptsWaiting::GIFTS])->assertForbidden();
+    Livewire::actingAs(User::factory()->finance()->create())->withoutLazyLoading()->test(ReceiptsWaiting::class, ['what' => 'receipts'])->assertForbidden();
+});
+
+it('counts what is waiting again when a run starts and when the last one ends', function () {
+    $staff = User::factory()->create();
+    recordGift(hubDonor('Amara', 'amara@example.org'), 10_000);
+    $waiting = Livewire::actingAs($staff)->withoutLazyLoading()->test(ReceiptsWaiting::class, ['what' => ReceiptsWaiting::GIFTS])->assertSee('1');
+    $run = ReceiptRun::factory()->create(['type' => ReceiptRunType::Unacknowledged, 'status' => ReceiptRunStatus::Running]);
+    $page = openReceipts($staff)->assertNotDispatched(ReceiptsWaiting::COUNT_AGAIN);
+
+    $page->call('$refresh')->assertNotDispatched(ReceiptsWaiting::COUNT_AGAIN);
+    acknowledge(Gift::query()->sole());
+    $run->forceFill(['status' => ReceiptRunStatus::Finished])->save();
+
+    $page->call('$refresh')->assertDispatched(ReceiptsWaiting::COUNT_AGAIN);
+    $waiting->dispatch(ReceiptsWaiting::COUNT_AGAIN)->assertSee('0');
+    $page->call('$refresh')->assertNotDispatched(ReceiptsWaiting::COUNT_AGAIN);
 });
 
 it('says what is missing before receipts can be issued, and starts nothing', function () {
@@ -112,7 +148,8 @@ it('issues receipts for every unacknowledged gift and reports how each went out'
         ]);
     Mail::assertQueued(ReceiptMail::class, fn (ReceiptMail $mail): bool => $mail->hasTo('amara@example.org'));
 
-    $page->assertSeeInOrder(['Unacknowledged gifts', '1', 'Runs', 'Receipts for unacknowledged gifts', 'Jordan Ellis', 'Finished', 'See who was held back', 'Download PDF to print'])
+    $page->assertDispatched(ReceiptsWaiting::COUNT_AGAIN)
+        ->assertSeeInOrder(['Runs', 'Receipts for unacknowledged gifts', 'Jordan Ellis', 'Finished', 'See who was held back', 'Download PDF to print'])
         ->assertSeeHtml(route('filament.app.receipt-runs.packet', ['run' => $run]));
 });
 
@@ -229,6 +266,27 @@ it('says before a run starts that nothing can be emailed yet, and prints instead
     expect(ReceiptRun::query()->sole()->only(['issued_count', 'emailed_count', 'print_count']))
         ->toBe(['issued_count' => 1, 'emailed_count' => 0, 'print_count' => 1]);
     Mail::assertNothingQueued();
+});
+
+it('starts a run too large to break down first, and says the run will count how each went out', function () {
+    app()->bind(ReceiptPreflightService::class, fn ($app) => new ReceiptPreflightService(
+        $app->make(ReceiptDeliveryService::class),
+        $app->make(OrganizationSettingsService::class),
+        mostBrokenDown: 1,
+    ));
+    recordGift(hubDonor('Amara', 'amara@example.org'), 10_000, giftDate: '2026-03-01');
+    recordGift(hubDonor('Bayo', hasAddress: true), 20_000, giftDate: '2026-03-02');
+
+    openReceipts()
+        ->mountAction('issueUnacknowledged')
+        ->assertMountedActionModalSeeHtml('data-receipt-run-not-broken-down')
+        ->assertMountedActionModalSee(['This is a large run', 'how many were emailed, how many went into the PDF to print'])
+        ->assertMountedActionModalDontSee('Ready to email')
+        ->callMountedAction()
+        ->assertNotified('Receipts are being issued');
+
+    expect(ReceiptRun::query()->sole()->only(['issued_count', 'emailed_count', 'print_count']))
+        ->toBe(['issued_count' => 2, 'emailed_count' => 1, 'print_count' => 1]);
 });
 
 it('says when nothing is waiting, and asks for a choice before there is one', function (Closure $preflight, string $message) {

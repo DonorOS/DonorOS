@@ -15,11 +15,22 @@ final readonly class ReceiptPreflight
     /**
      * @param  list<ReceiptRecipient>  $recipients
      * @param  int  $alreadyIssued  Statements left out because one is already in force.
+     * @param  bool  $isBrokenDown  False for a run too large to break down before it starts, which lists no recipient.
      */
     public function __construct(
         public array $recipients,
         public int $alreadyIssued = 0,
+        public bool $isBrokenDown = true,
     ) {}
+
+    /**
+     * A run too large to break down before it starts. The run counts how
+     * each receipt went out as it works.
+     */
+    public static function notBrokenDown(): self
+    {
+        return new self([], isBrokenDown: false);
+    }
 
     public function count(ReceiptChannel $channel): int
     {

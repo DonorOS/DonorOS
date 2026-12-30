@@ -11,6 +11,7 @@ use App\Filament\Concerns\HasGiftsSubNavigation;
 use App\Filament\Concerns\ReportsInvariantViolations;
 use App\Filament\Concerns\RequiresAbility;
 use App\Filament\Resources\Gifts\GiftResource;
+use App\Livewire\ReceiptsWaiting;
 use App\Models\GiftBatch;
 use App\Models\ReceiptRun;
 use App\Models\User;
@@ -27,6 +28,7 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\View as ViewComponent;
 use Filament\Support\Enums\Width;
 use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\Locked;
 
 /**
  * Receipts and year-end statements in bulk: for a posted batch, for every
@@ -49,6 +51,12 @@ final class Receipts extends Page
     protected static bool $shouldRegisterNavigation = false;
 
     protected string $view = 'filament.app.receipts.hub';
+
+    /**
+     * Whether a run was waiting or under way when the page was last drawn.
+     */
+    #[Locked]
+    public bool $runWasPending = false;
 
     protected static function ability(): Ability
     {
@@ -73,7 +81,7 @@ final class Receipts extends Page
             ->modalHeading('Receipts for unacknowledged gifts')
             ->modalDescription('One receipt for each posted gift that does not have one.')
             ->schema(fn (): array => [
-                $this->preflightView(fn (): ReceiptPreflight => app(ReceiptPreflightService::class)->forUnacknowledged()),
+                $this->preflightView(fn (): ReceiptPreflight => app(ReceiptPreflightService::class)->previewForUnacknowledged()),
             ]);
     }
 
@@ -93,7 +101,7 @@ final class Receipts extends Page
                     ->required(),
                 $this->preflightView(fn (Get $get): ?ReceiptPreflight => ($batch = $this->batch($get('batch'))) === null
                     ? null
-                    : app(ReceiptPreflightService::class)->forBatch($batch)),
+                    : app(ReceiptPreflightService::class)->previewForBatch($batch)),
             ]);
     }
 
@@ -113,7 +121,7 @@ final class Receipts extends Page
                     ->required(),
                 $this->preflightView(fn (Get $get): ?ReceiptPreflight => blank($get('year'))
                     ? null
-                    : app(ReceiptPreflightService::class)->forYear((int) $get('year'))),
+                    : app(ReceiptPreflightService::class)->previewForYear((int) $get('year'))),
             ]);
     }
 
@@ -137,18 +145,28 @@ final class Receipts extends Page
     }
 
     /**
+     * What is waiting for a receipt is counted apart from the page, by
+     * `ReceiptsWaiting`, which is told to count again when a run starts and
+     * when the last one under way has ended. The page is drawn every few
+     * seconds while a run is worked through, and counts nothing itself.
+     *
      * @return array<string, mixed>
      */
     protected function getViewData(): array
     {
         $runs = app(ReceiptRunService::class);
+        $hasPending = $runs->hasPending();
+
+        if ($this->runWasPending && ! $hasPending) {
+            $this->dispatch(ReceiptsWaiting::COUNT_AGAIN);
+        }
+
+        $this->runWasPending = $hasPending;
 
         return [
             'ready' => app(OrganizationSettingsService::class)->current()->isReadyForReceipts(),
-            'unacknowledgedCount' => $runs->unacknowledgedCount(),
-            'batchCount' => count($runs->batchesAwaitingReceipts()),
             'runs' => $runs->recent(),
-            'hasPending' => $runs->hasPending(),
+            'hasPending' => $hasPending,
         ];
     }
 
@@ -170,6 +188,8 @@ final class Receipts extends Page
                     blank($data['year'] ?? null) ? null : (int) $data['year'],
                     $user instanceof User ? $user : null,
                 ));
+
+                $this->dispatch(ReceiptsWaiting::COUNT_AGAIN);
 
                 Notification::make()
                     ->success()

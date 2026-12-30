@@ -9,6 +9,15 @@
 
     @if ($preflight === null)
         <p class="text-ink-muted">Choose what to receipt to see how each one will go out.</p>
+    @elseif (! $preflight->isBrokenDown)
+        <div class="dos-card px-4 py-3" data-receipt-run-not-broken-down>
+            <p class="text-ink font-medium">This is a large run</p>
+            <p class="text-ink-soft">
+                It is more than DonorOS breaks down before a run starts. As the run works, this page shows
+                {{ $offersEmail ? 'how many were emailed, how many went into the PDF to print,' : 'how many went into the PDF to print' }}
+                and who was held back and why.
+            </p>
+        </div>
     @elseif ($preflight->recipients === [])
         <p class="dos-card text-ink-soft px-4 py-6 text-center">Nothing is waiting for a receipt here.</p>
     @else

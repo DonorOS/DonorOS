@@ -22,6 +22,7 @@ use Generator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Works out what a bulk run of receipts would issue and how each one can be
@@ -42,11 +43,46 @@ final class ReceiptPreflightService
      */
     public const int SLICE = 1_000;
 
+    /**
+     * The most gifts, or donors of a year, a run is broken down for before
+     * it starts. Each is loaded to see how its receipt would go out, which
+     * is a second's work for this many and minutes for a year's statements
+     * at a large organization: more than a person waits for in a dialog.
+     */
+    public const int MOST_BROKEN_DOWN = 5_000;
+
     public function __construct(
         private readonly ReceiptDeliveryService $delivery,
         private readonly OrganizationSettingsService $settings,
         private readonly int $slice = self::SLICE,
+        private readonly int $mostBrokenDown = self::MOST_BROKEN_DOWN,
     ) {}
+
+    /**
+     * What a person is shown before a run of a batch starts: its
+     * breakdown, unless the run is too large for one.
+     */
+    public function previewForBatch(GiftBatch $batch): ReceiptPreflight
+    {
+        return $this->isTooLarge($this->giftsOfBatch($batch)) ? ReceiptPreflight::notBrokenDown() : $this->forBatch($batch);
+    }
+
+    /**
+     * What a person is shown before a run of every gift still waiting
+     * starts.
+     */
+    public function previewForUnacknowledged(): ReceiptPreflight
+    {
+        return $this->isTooLarge(Gift::query()->unacknowledged()) ? ReceiptPreflight::notBrokenDown() : $this->forUnacknowledged();
+    }
+
+    /**
+     * What a person is shown before a run of a year's statements starts.
+     */
+    public function previewForYear(int $year): ReceiptPreflight
+    {
+        return $this->isTooLarge($this->donorsOfYear($year)) ? ReceiptPreflight::notBrokenDown() : $this->forYear($year);
+    }
 
     /**
      * A run's recipients a page at a time, in the order the run lists them,
@@ -136,11 +172,6 @@ final class ReceiptPreflightService
     {
         $period = Period::year($year);
 
-        $donorIds = $period->constrain(
-            Gift::query()->standing()->where('gifts.currency', $this->settings->currency()),
-            'gifts.gift_date',
-        )->select('gifts.donor_id');
-
         $issued = Receipt::query()
             ->whereNull('voided_at')
             ->where('type', ReceiptType::AnnualStatement)
@@ -153,7 +184,7 @@ final class ReceiptPreflightService
         $issuedToHouseholds = $this->idSet($issued->pluck('household_id')->all());
         $seenHouseholds = $listedHouseholds;
 
-        $donors = Constituent::query()->whereIn('id', $donorIds)->orderBy('sort_name')->orderBy('id');
+        $donors = $this->donorsOfYear($year)->orderBy('sort_name')->orderBy('id');
 
         if ($after !== null) {
             $donors->whereRaw('(constituents.sort_name, constituents.id) > (?, ?)', $after);
@@ -210,6 +241,36 @@ final class ReceiptPreflightService
 
             yield new ReceiptPreflightPage($recipients, $alreadyIssued, [$last->sort_name, $last->id]);
         }
+    }
+
+    /**
+     * Everyone with a standing gift in the calendar year, in the
+     * organization's currency.
+     *
+     * @return Builder<Constituent>
+     */
+    private function donorsOfYear(int $year): Builder
+    {
+        $donorIds = Period::year($year)->constrain(
+            Gift::query()->standing()->where('gifts.currency', $this->settings->currency()),
+            'gifts.gift_date',
+        )->select('gifts.donor_id');
+
+        return Constituent::query()->whereIn('id', $donorIds);
+    }
+
+    /**
+     * Whether a query finds more records than a run is broken down for.
+     * It reads one past that many and stops, so a run of a million costs
+     * no more to ask about than a run of a few thousand.
+     *
+     * @param  Builder<Constituent>|Builder<Gift>  $records
+     */
+    private function isTooLarge(Builder $records): bool
+    {
+        $few = $records->toBase()->select($records->getModel()->getQualifiedKeyName())->limit($this->mostBrokenDown + 1);
+
+        return DB::query()->fromSub($few, 'few')->count() > $this->mostBrokenDown;
     }
 
     /**

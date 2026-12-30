@@ -1,5 +1,6 @@
 @php
     use App\Enums\ReceiptRunStatus;
+    use App\Livewire\ReceiptsWaiting;
 @endphp
 
 <x-filament-panels::page>
@@ -11,15 +12,13 @@
         <div class="grid gap-4 page-lg:grid-cols-3">
             <section class="dos-card flex flex-col gap-3 p-5">
                 <h2 class="dos-eyebrow">Unacknowledged gifts</h2>
-                <p class="dos-figure text-2xl">{{ number_format($unacknowledgedCount) }}</p>
-                <p class="text-ink-soft text-sm">Posted gifts that have no receipt yet. Each one gets its own.</p>
+                <livewire:receipts-waiting :what="ReceiptsWaiting::GIFTS" />
                 <div class="mt-auto">{{ $this->issueUnacknowledgedAction }}</div>
             </section>
 
             <section class="dos-card flex flex-col gap-3 p-5">
                 <h2 class="dos-eyebrow">A posted batch</h2>
-                <p class="dos-figure text-2xl">{{ number_format($batchCount) }}</p>
-                <p class="text-ink-soft text-sm">{{ $batchCount === 1 ? 'Batch' : 'Batches' }} with gifts still to receipt. Receipt a day's mail in one pass.</p>
+                <livewire:receipts-waiting :what="ReceiptsWaiting::BATCHES" />
                 <div class="mt-auto">{{ $this->issueBatchAction }}</div>
             </section>
 

@@ -140,3 +140,25 @@ it('gives the other member their own statement when one member already has their
         ->not->toContain(['Morales Household', $ledger->household->id, null])
         ->and($preflight->alreadyIssued)->toBe(1);
 });
+
+it('breaks a run down before it starts only up to a size', function () {
+    $batch = GiftBatch::factory()->create();
+    foreach (range(1, 3) as $day) {
+        recordGift(Constituent::factory()->create(), 5_000, giftDate: "2026-03-0{$day}", batch: $day === 1 ? $batch : null);
+    }
+    app(PostGiftBatchAction::class)->handle($batch);
+
+    $upToTwo = app()->make(ReceiptPreflightService::class, ['mostBrokenDown' => 2]);
+    $upToThree = app()->make(ReceiptPreflightService::class, ['mostBrokenDown' => 3]);
+
+    expect($upToTwo->previewForUnacknowledged()->isBrokenDown)->toBeFalse()
+        ->and($upToTwo->previewForUnacknowledged()->recipients)->toBe([])
+        ->and($upToTwo->previewForYear(2026)->isBrokenDown)->toBeFalse()
+        ->and($upToTwo->previewForYear(2025)->isBrokenDown)->toBeTrue()
+        ->and($upToTwo->previewForBatch($batch)->isBrokenDown)->toBeTrue()
+        ->and($upToTwo->previewForBatch($batch)->recipients)->toHaveCount(1)
+        ->and($upToThree->previewForUnacknowledged()->isBrokenDown)->toBeTrue()
+        ->and($upToThree->previewForUnacknowledged()->recipients)->toHaveCount(3)
+        ->and($upToThree->previewForYear(2026)->recipients)->toHaveCount(3)
+        ->and($upToTwo->forUnacknowledged()->recipients)->toHaveCount(3);
+});
