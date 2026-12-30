@@ -9,6 +9,8 @@ use App\Models\ExternalReference;
 use App\Models\Gift;
 use App\Models\Receipt;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\PostgresConnection;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 
 /**
  * The search in the top bar, for the records it finds by more than one
@@ -19,8 +21,8 @@ use Illuminate\Database\Eloquent\Builder;
  * Each word of a search must name the record through one of these. The
  * records a word names are gathered first, a lookup for each place it can
  * appear, and only those are then read in order. On PostgreSQL each lookup
- * has a trigram index, so a search takes as long with ten million gifts as
- * with ten thousand.
+ * has a trigram index, and the gifts every word names are handed over as a
+ * list of ids, so a search reads the gifts it found and not the ledger.
  */
 final readonly class WorkspaceSearchService
 {
@@ -53,9 +55,26 @@ final readonly class WorkspaceSearchService
      */
     public function gifts(Builder $gifts, string $search): void
     {
-        foreach ($this->words($search) as $word) {
-            $gifts->whereIn($gifts->qualifyColumn('id'), $this->giftsNamedBy($word));
+        $words = $this->words($search);
+
+        if (! $gifts->getQuery()->getConnection() instanceof PostgresConnection) {
+            foreach ($words as $word) {
+                $gifts->whereIn($gifts->qualifyColumn('id'), $this->giftsNamedBy($word));
+            }
+
+            return;
         }
+
+        if ($words === []) {
+            return;
+        }
+
+        $named = new IdsOfEveryLookupExpression(
+            $gifts->qualifyColumn('id'),
+            array_map(fn (string $word): QueryBuilder => $this->giftsNamedBy($word)->toBase(), $words),
+        );
+
+        $gifts->whereRaw($named, $named->bindings());
     }
 
     /**
