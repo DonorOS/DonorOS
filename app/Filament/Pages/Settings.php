@@ -11,6 +11,7 @@ use App\Actions\Payments\RetryWebhookEventAction;
 use App\Contracts\Payments\Data\GivingLinkRequest;
 use App\Contracts\Payments\PaymentGateway;
 use App\Enums\Ability;
+use App\Enums\DuotoneIcon;
 use App\Enums\RecurringFrequency;
 use App\Enums\WebhookEventStatus;
 use App\Exceptions\GatewayUnavailableException;
@@ -56,7 +57,7 @@ final class Settings extends Page
 
     protected static ?string $slug = 'settings';
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCog6Tooth;
+    protected static string|BackedEnum|null $navigationIcon = DuotoneIcon::GearSix;
 
     protected static ?int $navigationSort = 7;
 

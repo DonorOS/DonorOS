@@ -9,6 +9,7 @@ use App\Actions\Interactions\Data\InteractionData;
 use App\Actions\Interactions\LogInteractionAction;
 use App\Actions\Organization\DismissGettingStartedAction;
 use App\Enums\Ability;
+use App\Enums\DuotoneIcon;
 use App\Enums\InteractionType;
 use App\Filament\Clusters\CampaignsAndFunds\Resources\GivingPages\GivingPageResource;
 use App\Filament\Concerns\CompletesTasks;
@@ -48,7 +49,7 @@ final class Home extends Page
 
     protected static ?string $title = 'Home';
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedHome;
+    protected static string|BackedEnum|null $navigationIcon = DuotoneIcon::House;
 
     protected static ?int $navigationSort = 1;
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\Gifts;
 
+use App\Enums\DuotoneIcon;
 use App\Filament\Pages\Receipts;
 use App\Filament\Resources\GiftBatches\GiftBatchResource;
 use App\Filament\Resources\Gifts\Pages\ListGifts;
@@ -16,7 +17,6 @@ use App\Services\Search\WorkspaceSearchService;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
-use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -32,7 +32,7 @@ final class GiftResource extends Resource
 
     protected static ?string $slug = 'gifts';
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedGift;
+    protected static string|BackedEnum|null $navigationIcon = DuotoneIcon::HandHeart;
 
     protected static ?int $navigationSort = 3;
 

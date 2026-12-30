@@ -41,7 +41,7 @@ final class CampaignResource extends Resource
 
     protected static ?string $slug = 'all';
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedMegaphone;
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedFlag;
 
     protected static ?int $navigationSort = 1;
 

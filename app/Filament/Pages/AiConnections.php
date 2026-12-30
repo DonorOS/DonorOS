@@ -11,6 +11,7 @@ use App\Actions\Mcp\CreateMcpTokenAction;
 use App\Actions\Mcp\RevokeMcpAccessAction;
 use App\Actions\Mcp\UpdateMcpSettingsAction;
 use App\Enums\Ability;
+use App\Enums\DuotoneIcon;
 use App\Enums\McpTier;
 use App\Enums\McpTokenLifetime;
 use App\Exceptions\InvariantViolationException;
@@ -76,7 +77,7 @@ final class AiConnections extends Page
 
     protected static ?string $slug = 'ai';
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedChatBubbleLeftRight;
+    protected static string|BackedEnum|null $navigationIcon = DuotoneIcon::Plugs;
 
     protected static ?int $navigationSort = 6;
 

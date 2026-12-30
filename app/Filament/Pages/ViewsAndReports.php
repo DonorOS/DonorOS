@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Pages;
 
 use App\Enums\Ability;
+use App\Enums\DuotoneIcon;
 use App\Filament\Concerns\RequiresAbility;
 use App\Filament\Extensions\ExtensionParts;
 use App\Filament\Pages\Reports\ActiveDonors;
@@ -18,7 +19,6 @@ use App\Filament\Pages\Reports\RecurringAttention;
 use App\Filament\Pages\Reports\UnacknowledgedGifts;
 use BackedEnum;
 use Filament\Pages\Page;
-use Filament\Support\Icons\Heroicon;
 
 /**
  * The hub of pinned operational views. Each opens in one click and exports
@@ -48,7 +48,7 @@ final class ViewsAndReports extends Page
 
     protected static ?string $slug = 'reports';
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedChartBar;
+    protected static string|BackedEnum|null $navigationIcon = DuotoneIcon::ChartBar;
 
     protected static ?int $navigationSort = 5;
 

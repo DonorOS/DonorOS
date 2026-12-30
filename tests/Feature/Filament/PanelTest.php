@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\ConstituentType;
 use App\Enums\DemoAccount;
+use App\Enums\DuotoneIcon;
 use App\Enums\GiftEntryType;
 use App\Filament\Auth\Login;
 use App\Livewire\QuickGift;
@@ -11,6 +12,9 @@ use App\Models\Constituent;
 use App\Models\Gift;
 use App\Models\Household;
 use App\Models\User;
+use Filament\Facades\Filament;
+use Filament\Navigation\NavigationGroup;
+use Filament\Navigation\NavigationItem;
 use Livewire\Livewire;
 
 it('redirects guests to the sign-in page', function () {
@@ -181,3 +185,31 @@ it('lists the sidebar destinations in order', function () {
             'fi-main',
         ]);
 });
+
+it('gives each destination in the sidebar a two-tone icon of its own', function () {
+    $this->actingAs(User::factory()->create())->get('/')->assertOk();
+
+    $icons = collect(Filament::getNavigation())
+        ->reject(fn (NavigationGroup $group): bool => filled($group->getLabel()))
+        ->flatMap(fn (NavigationGroup $group): array => collect($group->getItems())
+            ->mapWithKeys(fn (NavigationItem $item): array => [$item->getLabel() => $item->getIcon()])
+            ->all())
+        ->all();
+
+    expect($icons)->toBe([
+        'Home' => DuotoneIcon::House,
+        'People & Households' => DuotoneIcon::UsersThree,
+        'Gifts' => DuotoneIcon::HandHeart,
+        'Campaigns & Funds' => DuotoneIcon::FlagPennant,
+        'Views & Reports' => DuotoneIcon::ChartBar,
+        'AI Connections' => DuotoneIcon::Plugs,
+        'Settings' => DuotoneIcon::GearSix,
+    ]);
+});
+
+it('draws a two-tone icon with a part for the theme to tint', function (DuotoneIcon $icon) {
+    expect(svg($icon->value)->toHtml())
+        ->toContain('fill="currentColor"')
+        ->toContain('aria-hidden="true"')
+        ->toContain('class="dos-icon-tint"');
+})->with(DuotoneIcon::cases());

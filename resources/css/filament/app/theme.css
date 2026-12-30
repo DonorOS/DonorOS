@@ -42,6 +42,8 @@
     --mint: #eaf5ef; /* an icon's tile, the open tab, a row under the pointer */
     --mint-strong: #d5ecdf; /* the open destination in the rail */
     --sun: var(--warning-100); /* the tile of what needs attention */
+    --icon-tint: color-mix(in oklab, var(--success-600) 26%, transparent); /* the second tone of an icon */
+    --icon-tint-strong: color-mix(in oklab, var(--success-600) 38%, transparent); /* and on mint */
     --hairline: var(--gray-200); /* 1px borders and dividers */
     --field: #8a958f; /* the edge of a field, 3 to 1 on a panel */
     --ink: #111111; /* headings and figures: Ink, as in the wordmark */
@@ -56,6 +58,8 @@
     --mint: color-mix(in oklab, var(--primary-400) 16%, transparent);
     --mint-strong: color-mix(in oklab, var(--primary-400) 22%, transparent);
     --sun: color-mix(in oklab, var(--warning-400) 16%, transparent);
+    --icon-tint: color-mix(in oklab, var(--success-400) 30%, transparent);
+    --icon-tint-strong: color-mix(in oklab, var(--success-400) 42%, transparent);
     --hairline: color-mix(in oklab, var(--color-white) 12%, transparent);
     --field: color-mix(in oklab, var(--color-white) 38%, transparent);
     --ink: var(--color-white);
@@ -167,6 +171,20 @@
     & .fi-sidebar-item-label {
         @apply font-semibold;
     }
+}
+
+/*
+ * An icon in two tones, from resources/svg: its lines take the color of the
+ * text, and this part the logo's green, stronger where it stands on mint.
+ */
+.dos-icon-tint {
+    fill: var(--icon-tint);
+    opacity: 1;
+}
+
+.fi-sidebar-item.fi-active .dos-icon-tint,
+.dos-tile .dos-icon-tint {
+    fill: var(--icon-tint-strong);
 }
 
 /* What lies on the page is flat: a hairline outline, no drop shadow. */

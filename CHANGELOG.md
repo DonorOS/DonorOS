@@ -2,6 +2,12 @@
 
 All notable changes to DonorOS are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and DonorOS follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- The sidebar has new icons, in two tones with the green of the logo. Gifts is a hand and a heart, on a donor's timeline too, and Campaigns & Funds is a flag. AI Connections is a plug, and no longer shares its icon with **Ask**.
+
 ## [1.9.1] - 2026-12-29
 
 Fixes for an organization with a very large file: exports, statement runs, search, and Campaigns & Funds.

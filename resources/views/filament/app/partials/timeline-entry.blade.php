@@ -1,5 +1,6 @@
 @php
     use App\Enums\Ability;
+    use App\Enums\DuotoneIcon;
     use App\Enums\InteractionType;
     use App\Enums\TimelineEntryType;
     use App\Filament\Resources\Constituents\ConstituentResource;
@@ -12,7 +13,7 @@
         'dos-tile',
         'dos-tile-sun' => $gift->isReversal(),
     ])>
-        <x-filament::icon :icon="$gift->isReversal() ? 'heroicon-o-arrow-uturn-left' : 'heroicon-o-gift'" class="size-5" />
+        <x-filament::icon :icon="$gift->isReversal() ? 'heroicon-o-arrow-uturn-left' : DuotoneIcon::HandHeart" class="size-5" />
     </span>
 
     <div class="flex min-w-0 flex-1 flex-col gap-1">

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\Constituents;
 
+use App\Enums\DuotoneIcon;
 use App\Filament\Pages\DataHealth;
 use App\Filament\Resources\Constituents\Pages\ListConstituents;
 use App\Filament\Resources\Constituents\Pages\ViewConstituent;
@@ -14,7 +15,6 @@ use App\Services\Organization\OrganizationSettingsService;
 use App\Services\Search\WorkspaceSearchService;
 use BackedEnum;
 use Filament\Resources\Resource;
-use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -37,7 +37,7 @@ final class ConstituentResource extends Resource
 
     protected static ?string $pluralModelLabel = 'People & Households';
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedUserGroup;
+    protected static string|BackedEnum|null $navigationIcon = DuotoneIcon::UsersThree;
 
     protected static ?int $navigationSort = 2;
 
