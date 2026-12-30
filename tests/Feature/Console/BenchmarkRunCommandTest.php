@@ -23,7 +23,7 @@ it('runs every scenario and reports its times and queries', function () {
     unlink($path);
 
     expect($code)->toBe(0)
-        ->and(array_column($results, 'name'))->toContain('home', 'home.figures', 'people.by-giving', 'gifts.unacknowledged', 'views', 'count.lybunt', 'view.lybunt', 'view.expiring-cards', 'profile', 'duplicates', 'search.global', 'mcp.lapsed', 'receipts.statements')
+        ->and(array_column($results, 'name'))->toContain('home', 'home.figures', 'people.by-giving', 'gifts.unacknowledged', 'views', 'count.lybunt', 'view.lybunt', 'view.expiring-cards', 'profile', 'duplicates', 'search.global', 'search.name', 'search.short', 'campaigns', 'campaigns.raised', 'funds', 'funds.raised', 'export.active-donors', 'mcp.lapsed', 'receipts.statements', 'receipts.listing')
         ->and(collect($results)->every(fn (array $result): bool => $result['failure'] === null && $result['runs'] === 1 && $result['medianMs'] >= 0))->toBeTrue()
         ->and(collect($results)->firstWhere('name', 'home')['queries'])->toBeGreaterThan(0);
 });

@@ -36,7 +36,7 @@ PostgreSQL recycles its write-ahead log as it goes, and kept about 1 GB of it on
 
 `php artisan donoros:benchmark-run` signs in as the first active admin and opens each page as a browser would. A page is opened inside the process, through the whole of the application's handling of a request but no network. It runs each scenario once to warm up and then five times, and reports the median time, the 95th percentile, and the number of queries. `--explain` adds PostgreSQL's plan for the slowest queries of each.
 
-The scenarios are Home and each part of it, People & Households by name, by lifetime giving, and searched, the gift ledger and its filters, Views & Reports and each pinned view and the count on its card, the profiles of the donor with the most gifts, the organization with the most people, and the person with the most connections, Duplicates, Data Health, search in the top bar, lapsed donors over MCP, the check of who would be sent last year's statements, and on PostgreSQL the queries a reporting tool sends to [the reporting views](reporting.md). `donoros:benchmark-run --list` names them all.
+The scenarios are Home and each part of it, People & Households by name, by lifetime giving, and searched, the gift ledger and its filters, Views & Reports and each pinned view and the count on its card, the profiles of the donor with the most gifts, the organization with the most people, and the person with the most connections, Duplicates, Data Health, search in the top bar for an email address, a surname, and three letters, Campaigns and Funds and what each has raised, the export of All Active Donors, lapsed donors over MCP, the check of who would be sent last year's statements and the first page of the run that lists them, and on PostgreSQL the queries a reporting tool sends to [the reporting views](reporting.md). `donoros:benchmark-run --list` names them all.
 
 ## Before and after
 
@@ -109,6 +109,25 @@ A profile lists eight of a constituent's roles or people and eight of their conn
 | Household role not set, counted, with none to find | 3 ms | 1 |
 | Household role not set, counted, with all 57,155 households imported and no spouse's role set | 0.11 s | 1 |
 
+## Exports, statement runs, search, and Campaigns & Funds
+
+A pass through the workspace with the large preset on file, for 1.9, found four places that did not hold up at that size. Each was measured before and after its change at 10,000,000 gifts and 1,000,000 constituents, on the same laptop while it was busy with other work, so that the times compare with one another and not with the tables above.
+
+| Work | Before | After |
+| --- | ---: | ---: |
+| All Active Donors exported, 413,825 rows | did not finish | 39 s |
+| A year's statements run listing its recipients, 304,847 donors | one job of over 60 s | three jobs, none over 30 s |
+| Search in the top bar for three letters | 2.1 s | 1.2 s |
+| Search in the top bar for a surname 5,108 people share | 0.20 s | 0.15 s |
+| Campaigns, 36 of them | 9.7 s | 43 ms, and 3.0 s for what each has raised |
+| Funds | 8.2 s | 52 ms, and 8.1 s for what each has raised |
+
+- **Exports.** An export read its list 200 rows at a time, and ran the list's whole query again for each 200: 38 seconds for every thousand rows of All Active Donors. It then built the file in memory before sending it. An export now reads its query once, through a cursor on PostgreSQL, holds 500 rows at a time, and is streamed as it is read: 56 MB of memory at its peak, whatever the length. Major Donors, 92,628 rows, takes 16 seconds, and Unacknowledged Gifts, 1,064,094 rows, about two and a half minutes. An export is allowed fifteen minutes.
+- **The date of a donor's last gift**, a column of four views and their exports, asked which gifts stand across the whole ledger for each donor: 3.4 milliseconds a donor. Asked of one donor's gifts, it takes 0.8 milliseconds for 200 donors.
+- **Statement runs.** A run listed everyone it would write to in its first job, which reads every donor of the year, and a job is allowed 60 seconds. A run now lists for 30 seconds, saves where it stands, and queues the next job, and issues nothing until the list is whole.
+- **Search.** A word of three or four letters is in many names, and PostgreSQL took the gifts of everyone it names for a large part of the ledger and read the ledger to find them. It is now handed their ids and looks each one up. "Lee", in 4,993 names with 50,213 gifts, went from 2.1 seconds to 0.5 for that query.
+- **Campaigns and Funds.** Each page summed the ledger before it drew its table, once for each campaign on the page. The table is now drawn first, the page asks for the amounts once it is shown, and what the campaigns have raised is one query.
+
 ## Reporting views
 
 A reporting tool reads [the reporting views](reporting.md). They are not stored: each query reads the ledger as it stands. Five queries such a tool sends, as the `reporting.*` scenarios:
@@ -149,6 +168,8 @@ At a million gifts, every page measured opens in under two seconds, and most in 
 - **People & Households sorted by lifetime giving** takes 4 seconds, for the same reason.
 - **Duplicates** takes 18 seconds and **Data Health** 13. Each counts every pair or every check before it shows the first.
 - **Who would be sent a year's statements**, checked before a receipt run, takes a little over a minute for 340,000 donors.
+- **What each fund has raised** takes 8 seconds, and **what each campaign has raised** 3. Both arrive after their page is drawn.
+- **Search in the top bar for one or two letters** takes about 5 seconds. A trigram index cannot narrow a word shorter than three letters.
 
 These are the candidates for the next round of work: a total kept beside each donor and updated as gifts are posted, or a count made once a night. Either would be a change to how DonorOS keeps its figures, and starts with a design.
 

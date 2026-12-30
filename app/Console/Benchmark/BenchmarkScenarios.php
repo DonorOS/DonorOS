@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace App\Console\Benchmark;
 
+use App\Enums\ReceiptRunType;
 use App\Enums\StewardshipCueType;
+use App\Filament\Clusters\CampaignsAndFunds\Resources\Campaigns\CampaignResource;
+use App\Filament\Clusters\CampaignsAndFunds\Resources\Funds\FundResource;
 use App\Filament\Pages\DataHealth;
 use App\Filament\Pages\Duplicates;
 use App\Filament\Pages\Home;
+use App\Filament\Pages\Reports\ActiveDonors;
 use App\Filament\Pages\ViewsAndReports;
 use App\Filament\Resources\Constituents\ConstituentResource;
 use App\Filament\Resources\Gifts\GiftResource;
@@ -16,12 +20,16 @@ use App\Models\Constituent;
 use App\Models\ConstituentConnection;
 use App\Models\EmailAddress;
 use App\Models\Gift;
+use App\Models\ReceiptRun;
 use App\Models\User;
 use App\Services\Benchmark\Data\BenchmarkScenario;
 use App\Services\Benchmark\PageVisitor;
 use App\Services\Dashboard\HomeDashboardService;
 use App\Services\DataHealth\DataHealthService;
+use App\Services\Giving\Data\Period;
+use App\Services\Giving\RevenueService;
 use App\Services\Mcp\LapsedDonorService;
+use App\Services\Organization\OrganizationSettingsService;
 use App\Services\Receipts\ReceiptPreflightService;
 use App\Services\Stewardship\StewardshipCuesService;
 use App\Services\Stewardship\StewardshipQueueService;
@@ -48,6 +56,8 @@ final readonly class BenchmarkScenarios
         private DataHealthService $dataHealth,
         private LapsedDonorService $lapsed,
         private ReceiptPreflightService $preflight,
+        private RevenueService $revenue,
+        private OrganizationSettingsService $settings,
         private Connection $connection,
     ) {}
 
@@ -71,6 +81,9 @@ final readonly class BenchmarkScenarios
         $surname = Constituent::query()->whereNotNull('last_name')->orderByDesc('id')->value('last_name') ?? 'Smith';
         $rare = Str::before((string) EmailAddress::query()->orderByDesc('id')->value('email'), '@');
         $lastYear = CarbonImmutable::today()->year - 1;
+        $statements = new ReceiptRun(['type' => ReceiptRunType::AnnualStatements, 'tax_year' => $lastYear]);
+        $common = Constituent::query()->toBase()->whereNotNull('last_name')->select('last_name')->groupBy('last_name')->orderByRaw('count(*) desc')->orderBy('last_name')->value('last_name') ?? 'Smith';
+        $short = Str::substr($common, 0, 3);
         $search = Filament::getGlobalSearchProvider() ?? throw new RuntimeException('The workspace has no search in its top bar.');
 
         $scenarios = [
@@ -116,8 +129,19 @@ final readonly class BenchmarkScenarios
             $page('duplicates', 'Duplicates, likely pairs', Duplicates::getUrl()),
             $page('data-health', 'Data Health, the first check', DataHealth::getUrl()),
             new BenchmarkScenario('search.global', 'Search in the top bar for one email address', fn () => $search->getResults($rare)),
+            new BenchmarkScenario('search.name', "Search in the top bar for the most common surname, [{$common}]", fn () => $search->getResults($common)),
+            new BenchmarkScenario('search.short', "Search in the top bar for three letters, [{$short}]", fn () => $search->getResults($short)),
+            $page('campaigns', 'Campaigns, drawn before what each has raised arrives', CampaignResource::getUrl('index')),
+            new BenchmarkScenario('campaigns.raised', 'What every campaign has raised, added up', fn () => $this->revenue->byCampaign(Period::allTime())),
+            $page('funds', 'Funds, drawn before what each has raised arrives', FundResource::getUrl('index')),
+            new BenchmarkScenario('funds.raised', 'What every fund has raised, this fiscal year and in all', fn () => [
+                $this->revenue->byFund($this->settings->fiscalYearToDate()),
+                $this->revenue->byFund(Period::allTime()),
+            ]),
+            new BenchmarkScenario('export.active-donors', 'All Active Donors exported, every row read', fn () => iterator_count(ActiveDonors::forExport()->exportRows())),
             new BenchmarkScenario('mcp.lapsed', 'Lapsed donors over MCP, the first page', fn () => $this->lapsed->find('lybunt', null, null, 1)),
             new BenchmarkScenario('receipts.statements', "Who would be sent last year's statement", fn () => $this->preflight->forYear($lastYear)),
+            new BenchmarkScenario('receipts.listing', "The first page of last year's statements run, as one job lists it", fn () => $this->preflight->pagesForRun($statements)->current()),
             ...$this->reporting(),
         ];
     }
