@@ -104,7 +104,8 @@ final class CampaignResource extends Resource
                     ->sortable(),
                 MoneyColumn::make('raised')
                     ->label('Raised')
-                    ->state(fn (Campaign $record, ManageCampaigns $livewire): int => $livewire->raised($record)),
+                    ->state(fn (Campaign $record, ManageCampaigns $livewire): ?int => $livewire->raised($record))
+                    ->placeholder('Adding up…'),
                 MoneyColumn::make('goal_cents')
                     ->label('Goal')
                     ->placeholder('—')

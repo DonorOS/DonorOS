@@ -21,10 +21,14 @@ use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ManageRecords;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Gate;
+use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 
 final class ManageFunds extends ManageRecords
 {
     use ReportsInvariantViolations;
+
+    private const string FIGURES_WANTED = 'fund-figures-wanted';
 
     protected static string $resource = FundResource::class;
 
@@ -40,20 +44,44 @@ final class ManageFunds extends ManageRecords
     }
 
     /**
-     * Revenue by fund id in the base currency, read once for each period.
+     * What each fund has raised in the base currency, this fiscal year and
+     * in all, by fund id, or null until it has been added up. The sums read
+     * the whole ledger, so the page opens without them and asks for them
+     * once it is shown. They are kept for as long as the page is open.
      *
-     * @var array<string, array<int, int>>
+     * @var array{year: array<int, int>, lifetime: array<int, int>}|null
      */
-    private array $raised = [];
+    #[Locked]
+    public ?array $raised = null;
 
-    public function raisedThisYear(Fund $fund): int
+    public function mount(): void
     {
-        return $this->raised('year', app(OrganizationSettingsService::class)->fiscalYearToDate())[$fund->id] ?? 0;
+        parent::mount();
+
+        $this->dispatch(self::FIGURES_WANTED)->self();
     }
 
-    public function raisedLifetime(Fund $fund): int
+    #[On(self::FIGURES_WANTED)]
+    public function loadFigures(): void
     {
-        return $this->raised('lifetime', Period::allTime())[$fund->id] ?? 0;
+        $this->raised = [
+            'year' => $this->raisedIn(app(OrganizationSettingsService::class)->fiscalYearToDate()),
+            'lifetime' => $this->raisedIn(Period::allTime()),
+        ];
+    }
+
+    /**
+     * What the fund has raised this fiscal year, or null while that is
+     * still being added up.
+     */
+    public function raisedThisYear(Fund $fund): ?int
+    {
+        return $this->raised === null ? null : ($this->raised['year'][$fund->id] ?? 0);
+    }
+
+    public function raisedLifetime(Fund $fund): ?int
+    {
+        return $this->raised === null ? null : ($this->raised['lifetime'][$fund->id] ?? 0);
     }
 
     /**
@@ -101,11 +129,11 @@ final class ManageFunds extends ManageRecords
     /**
      * @return array<int, int>
      */
-    private function raised(string $key, Period $period): array
+    private function raisedIn(Period $period): array
     {
         $currency = app(OrganizationSettingsService::class)->currency();
 
-        return $this->raised[$key] ??= app(RevenueService::class)
+        return app(RevenueService::class)
             ->byFund($period)
             ->filter(fn (FundRevenue $row): bool => $row->currency === $currency)
             ->mapWithKeys(fn (FundRevenue $row): array => [$row->fundId => $row->revenueCents])

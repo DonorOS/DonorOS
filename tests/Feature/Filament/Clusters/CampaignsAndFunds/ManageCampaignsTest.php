@@ -11,6 +11,7 @@ use App\Models\Constituent;
 use App\Models\Fund;
 use App\Models\User;
 use Filament\Notifications\Notification;
+use Illuminate\Support\Facades\DB;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
@@ -39,6 +40,7 @@ it('rolls up what a campaign raised from the designations made to it and to the 
     );
 
     manageCampaigns()
+        ->call('loadFigures')
         ->assertTableColumnFormattedStateSet('raised', '$440.00', record: $campaign)
         ->assertTableColumnFormattedStateSet('goal_cents', '$1,000.00', record: $campaign)
         ->assertTableColumnStateSet('progress', 44, record: $campaign)
@@ -49,6 +51,56 @@ it('rolls up what a campaign raised from the designations made to it and to the 
         ->assertTableColumnFormattedStateSet('raised', '$600.00', record: $other)
         ->assertTableColumnStateSet('progress', 120, record: $other)
         ->assertTableColumnStateSet('starts_on', 'From Nov 1, 2026', record: $other);
+});
+
+it('opens without what the campaigns raised, and adds it up in one reading once the page is shown', function () {
+    $fund = Fund::factory()->create();
+    $campaign = Campaign::factory()->create(['name' => 'Spring Appeal', 'goal_cents' => 100_000]);
+    $quiet = Campaign::factory()->create(['name' => 'Year-End Appeal', 'goal_cents' => 50_000]);
+    recordGift(Constituent::factory()->create(), 25_000, designations: [new DesignationData($fund, campaign: $campaign)]);
+    $ledgerReads = 0;
+    DB::listen(function ($query) use (&$ledgerReads): void {
+        $ledgerReads += (int) str_contains($query->sql, 'gift_designations');
+    });
+
+    $page = manageCampaigns()
+        ->assertDispatched('campaign-figures-wanted')
+        ->assertCanSeeTableRecords([$campaign, $quiet])
+        ->assertSee('Adding up…')
+        ->assertTableColumnFormattedStateSet('raised', null, record: $campaign)
+        ->assertTableColumnStateSet('progress', null, record: $campaign);
+
+    expect($ledgerReads)->toBe(0);
+
+    $page->dispatch('campaign-figures-wanted')
+        ->assertDontSee('Adding up…')
+        ->assertTableColumnFormattedStateSet('raised', '$250.00', record: $campaign)
+        ->assertTableColumnStateSet('progress', 25, record: $campaign)
+        ->assertTableColumnFormattedStateSet('raised', '$0.00', record: $quiet);
+
+    expect($ledgerReads)->toBe(1);
+
+    // The figures are kept while the page is open: sorting the table reads the ledger no more.
+    $page->sortTable('name')->assertTableColumnFormattedStateSet('raised', '$250.00', record: $campaign);
+
+    expect($ledgerReads)->toBe(1);
+});
+
+it('adds the figures up again when a campaign is moved beneath another', function () {
+    $fund = Fund::factory()->create();
+    $parent = Campaign::factory()->create(['name' => 'Spring Appeal']);
+    $mailing = Campaign::factory()->create(['name' => 'Spring Mailing']);
+    recordGift(Constituent::factory()->create(), 15_000, designations: [new DesignationData($fund, campaign: $mailing)]);
+
+    manageCampaigns()
+        ->call('loadFigures')
+        ->assertTableColumnFormattedStateSet('raised', '$0.00', record: $parent)
+        ->callTableAction('edit', $mailing, data: ['parent_id' => $parent->id])
+        ->assertHasNoErrors()
+        ->assertDispatched('campaign-figures-wanted')
+        ->assertTableColumnFormattedStateSet('raised', null, record: $parent)
+        ->call('loadFigures')
+        ->assertTableColumnFormattedStateSet('raised', '$150.00', record: $parent);
 });
 
 it('creates a campaign with a goal typed as money', function () {

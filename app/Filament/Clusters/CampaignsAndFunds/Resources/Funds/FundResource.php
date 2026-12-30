@@ -108,10 +108,12 @@ final class FundResource extends Resource
                     ->color(fn (Fund $record): string => $record->isArchived() ? 'gray' : 'success'),
                 MoneyColumn::make('year_to_date')
                     ->label(fn (): string => app(OrganizationSettingsService::class)->fiscalYearLabel().' raised')
-                    ->state(fn (Fund $record, ManageFunds $livewire): int => $livewire->raisedThisYear($record)),
+                    ->state(fn (Fund $record, ManageFunds $livewire): ?int => $livewire->raisedThisYear($record))
+                    ->placeholder('Adding up…'),
                 MoneyColumn::make('lifetime')
                     ->label('Lifetime raised')
-                    ->state(fn (Fund $record, ManageFunds $livewire): int => $livewire->raisedLifetime($record)),
+                    ->state(fn (Fund $record, ManageFunds $livewire): ?int => $livewire->raisedLifetime($record))
+                    ->placeholder('Adding up…'),
             ])
             ->filters([
                 SelectFilter::make('restriction')

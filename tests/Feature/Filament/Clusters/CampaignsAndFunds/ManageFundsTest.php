@@ -12,6 +12,7 @@ use App\Models\Fund;
 use App\Models\OrganizationSetting;
 use App\Models\User;
 use Filament\Notifications\Notification;
+use Illuminate\Support\Facades\DB;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
@@ -42,6 +43,7 @@ it('shows what each fund raised this year and in all, from posted designations',
 
     manageFunds()
         ->assertSee('2026 raised')
+        ->call('loadFigures')
         ->assertTableColumnFormattedStateSet('year_to_date', '$450.00', record: $general)
         ->assertTableColumnFormattedStateSet('lifetime', '$550.00', record: $general)
         ->assertTableColumnFormattedStateSet('year_to_date', '$700.00', record: $building)
@@ -53,6 +55,34 @@ it('shows what each fund raised this year and in all, from posted designations',
         ->assertTableColumnStateSet('archived_at', 'Active', record: $general);
 });
 
+it('opens without what the funds raised, and adds it up once the page is shown', function () {
+    $fund = Fund::factory()->create(['name' => 'General Fund']);
+    recordGift(Constituent::factory()->create(), 10_000, giftDate: '2026-06-01', designations: [new DesignationData($fund)]);
+    $ledgerReads = 0;
+    DB::listen(function ($query) use (&$ledgerReads): void {
+        $ledgerReads += (int) str_contains($query->sql, 'gift_designations');
+    });
+
+    $page = manageFunds()
+        ->assertDispatched('fund-figures-wanted')
+        ->assertCanSeeTableRecords([$fund])
+        ->assertSee('Adding up…')
+        ->assertTableColumnFormattedStateSet('lifetime', null, record: $fund);
+
+    expect($ledgerReads)->toBe(0);
+
+    $page->dispatch('fund-figures-wanted')
+        ->assertDontSee('Adding up…')
+        ->assertTableColumnFormattedStateSet('year_to_date', '$100.00', record: $fund)
+        ->assertTableColumnFormattedStateSet('lifetime', '$100.00', record: $fund);
+
+    // The figures are kept while the page is open: sorting the table reads the ledger no more.
+    $ledgerReads = 0;
+    $page->sortTable('name')->assertTableColumnFormattedStateSet('lifetime', '$100.00', record: $fund);
+
+    expect($ledgerReads)->toBe(0);
+});
+
 it('measures this year from the start of the fiscal year', function () {
     OrganizationSetting::factory()->fiscalYearStartingIn(7)->create();
     $fund = Fund::factory()->create();
@@ -62,6 +92,7 @@ it('measures this year from the start of the fiscal year', function () {
 
     manageFunds()
         ->assertSee('FY 2026–27 raised')
+        ->call('loadFigures')
         ->assertTableColumnFormattedStateSet('year_to_date', '$25.00', record: $fund)
         ->assertTableColumnFormattedStateSet('lifetime', '$125.00', record: $fund);
 });
@@ -131,6 +162,7 @@ it('edits a fund, archives it, and restores it', function () {
 
     manageFunds()
         ->filterTable('archived', true)
+        ->call('loadFigures')
         ->assertTableColumnFormattedStateSet('lifetime', '$100.00', record: $fund)
         ->assertTableActionHidden('archive', $fund)
         ->callTableAction('restore', $fund);
