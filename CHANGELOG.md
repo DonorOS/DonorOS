@@ -2,7 +2,9 @@
 
 All notable changes to DonorOS are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and DonorOS follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.9.1] - 2026-12-29
+
+Fixes for an organization with a very large file: exports, statement runs, search, and Campaigns & Funds.
 
 ### Upgrading
 
@@ -438,6 +440,7 @@ The first stable release.
 - Nothing leaves a demo: email is held back, Outbound Webhooks records each delivery as simulated, and the giving pages use a demo gateway that takes no payment.
 - `php artisan donoros:demo-reset`, which erases a demo's database and seeds it again, runs every six hours, and refuses to run anywhere else.
 
+[1.9.1]: https://github.com/DonorOS/DonorOS/releases/tag/v1.9.1
 [1.9.0]: https://github.com/DonorOS/DonorOS/releases/tag/v1.9.0
 [1.8.0]: https://github.com/DonorOS/DonorOS/releases/tag/v1.8.0
 [1.7.2]: https://github.com/DonorOS/DonorOS/releases/tag/v1.7.2
