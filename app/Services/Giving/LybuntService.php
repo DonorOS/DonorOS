@@ -54,12 +54,23 @@ final class LybuntService
      * `last_gift_on`. Filter, count, sort, and page it in the database,
      * and read a row with `LapsedDonor::fromRow()`. A list of every lapsed
      * donor's id does not fit in a query once there are tens of thousands.
+     *
+     * A donor's giving in a period is one sum. The date of their last gift
+     * takes each gift net of its reversals, so it is worked out for the
+     * rows that are read and for no others: a count, a total, or a list of
+     * ids never asks for it.
      */
     public function lapsedQuery(Period $previous, Period $current): Builder
     {
-        return DB::query()
+        $lapsed = DB::query()
             ->fromSub($this->donorTotals($previous), 'previous')
-            ->whereNotIn('donor_id', DB::query()->fromSub($this->donorTotals($current), 'current')->select('donor_id'));
+            ->select('previous.donor_id', 'previous.currency', 'previous.cents')
+            ->selectSub($this->lastStandingGiftOn($previous), 'last_gift_on')
+            ->whereNotExists(fn (Builder $query) => $query
+                ->fromSub($this->donorTotals($current), 'current')
+                ->whereColumn('current.donor_id', 'previous.donor_id'));
+
+        return DB::query()->fromSub($lapsed, 'lapsed');
     }
 
     /**
@@ -74,23 +85,39 @@ final class LybuntService
     }
 
     /**
-     * Each donor's net giving in the period, for donors whose total is above
-     * zero. The last gift date is that of the latest gift still standing, so
-     * a returned payment or a refund never counts as a gift.
+     * Each donor's net giving in the period, for donors whose total is
+     * above zero. A reversal is a negative entry, so the sum is the net.
      */
     private function donorTotals(Period $period): Builder
     {
         $query = Gift::query()->posted();
 
+        return $period->constrain($query, 'gift_date')
+            ->toBase()
+            ->selectRaw('donor_id, currency, sum(amount_cents) as cents')
+            ->groupBy('donor_id', 'currency')
+            ->havingRaw('sum(amount_cents) > 0');
+    }
+
+    /**
+     * The date of the latest gift in the period that still stands, for the
+     * donor and currency of the `previous` row around it. Each gift is
+     * taken net of its reversals in the period, so a returned payment or a
+     * refund never counts as a gift.
+     */
+    private function lastStandingGiftOn(Period $period): Builder
+    {
+        $query = Gift::query()->posted();
+
         $netPerGift = $period->constrain($query, 'gift_date')
             ->toBase()
-            ->selectRaw('donor_id, currency, sum(amount_cents) as net_cents, min(gift_date) as gift_date')
-            ->groupByRaw('donor_id, currency, coalesce(reverses_gift_id, id)');
+            ->whereColumn('gifts.donor_id', 'previous.donor_id')
+            ->whereColumn('gifts.currency', 'previous.currency')
+            ->selectRaw('sum(amount_cents) as net_cents, min(gift_date) as gift_date')
+            ->groupByRaw('coalesce(reverses_gift_id, id)');
 
         return DB::query()
             ->fromSub($netPerGift, 'net')
-            ->selectRaw('donor_id, currency, sum(net_cents) as cents, max(case when net_cents > 0 then gift_date end) as last_gift_on')
-            ->groupBy('donor_id', 'currency')
-            ->havingRaw('sum(net_cents) > 0');
+            ->selectRaw('max(case when net_cents > 0 then gift_date end)');
     }
 }
