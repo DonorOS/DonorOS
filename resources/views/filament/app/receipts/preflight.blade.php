@@ -14,7 +14,7 @@
             <p class="text-ink font-medium">This is a large run</p>
             <p class="text-ink-soft">
                 It is more than DonorOS breaks down before a run starts. As the run works, this page shows
-                {{ $offersEmail ? 'how many were emailed, how many went into the PDF to print,' : 'how many went into the PDF to print' }}
+                {{ $offersEmail ? 'how many went to email, how many went into the PDF to print,' : 'how many went into the PDF to print' }}
                 and who was held back and why.
             </p>
         </div>

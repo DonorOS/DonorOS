@@ -4,9 +4,29 @@
 @endphp
 
 <x-filament-panels::page>
-    <div class="flex flex-col gap-6" @if ($hasPending) wire:poll.4s @endif>
+    <div class="flex flex-col gap-6" @if ($hasPending || $waitingToBeEmailed > 0) wire:poll.4s @endif>
         @if (! $ready)
             @include('filament.app.receipts.readiness')
+        @endif
+
+        @if ($notEmailed > 0)
+            <div class="dos-card ring-warning-600/30 dark:ring-warning-400/30 flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm" data-receipts-not-emailed-notice>
+                <div>
+                    <p class="text-ink font-medium tabular-nums">
+                        {{ number_format($notEmailed) }} {{ $notEmailed === 1 ? 'receipt' : 'receipts' }} could not be emailed in the last {{ $notEmailedDays }} days
+                    </p>
+                    <p class="text-ink-soft">
+                        The mail provider did not accept {{ $notEmailed === 1 ? 'the message' : 'the messages' }}. Whoever looks after your server can find the reason in its log.
+                    </p>
+                </div>
+                {{ $this->notEmailedAction }}
+            </div>
+        @endif
+
+        @if ($waitingToBeEmailed > 0)
+            <p class="text-ink-soft text-sm tabular-nums" data-receipts-waiting-to-be-emailed>
+                {{ number_format($waitingToBeEmailed) }} {{ $waitingToBeEmailed === 1 ? 'receipt is' : 'receipts are' }} waiting to be emailed.
+            </p>
         @endif
 
         <div class="grid gap-4 page-lg:grid-cols-3">
@@ -42,7 +62,7 @@
                             <th class="dos-eyebrow px-5 py-2 font-medium">Run</th>
                             <th class="dos-eyebrow px-3 py-2 font-medium">Status</th>
                             <th class="dos-eyebrow px-3 py-2 text-right font-medium">Issued</th>
-                            <th class="dos-eyebrow px-3 py-2 text-right font-medium">Emailed</th>
+                            <th class="dos-eyebrow px-3 py-2 text-right font-medium">To email</th>
                             <th class="dos-eyebrow px-3 py-2 text-right font-medium">To print</th>
                             <th class="dos-eyebrow px-3 py-2 text-right font-medium">Held back</th>
                             <th class="px-5 py-2"><span class="sr-only">Actions</span></th>

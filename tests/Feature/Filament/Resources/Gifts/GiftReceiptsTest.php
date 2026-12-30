@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Actions\Receipts\IssueReceiptAction;
+use App\Actions\Receipts\RecordReceiptEmailAction;
+use App\Actions\Receipts\SendReceiptAction;
 use App\Enums\DeliveryMethod;
 use App\Filament\Resources\Gifts\Pages\ViewGift;
 use App\Mail\ReceiptMail;
@@ -15,6 +17,7 @@ use App\Models\Receipt;
 use App\Models\User;
 use App\Services\Organization\OrganizationSettingsService;
 use App\Services\Receipts\ReceiptDocumentService;
+use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Mail;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -92,7 +95,8 @@ it('issues a receipt and emails it to the donor', function () {
         'delivery_method' => DeliveryMethod::Email->value,
         'total_tax_deductible_cents' => 12_500,
         'issued_by' => $staff->id,
-        'emailed_to' => 'ada@example.org',
+        'email_queued_at' => now(),
+        'emailed_to' => null,
     ]);
     Mail::assertQueued(ReceiptMail::class, fn (ReceiptMail $mail): bool => $mail->hasTo('ada@example.org'));
     expect($gift->refresh()->receiptInForce()?->receipt_number)->toBe(1);
@@ -197,10 +201,54 @@ it('emails a receipt again from its history', function () {
 
     giftReceipts($gift)
         ->callAction('resendReceipt', arguments: ['receipt' => $receipt->id])
-        ->assertNotified('Receipt sent');
+        ->assertNotified(Notification::make()->success()->title('Receipt on its way')->body('It is waiting to be emailed. Its line on this page says when it has gone.'));
 
-    $this->assertDatabaseHas('receipts', ['id' => $receipt->id, 'emailed_to' => 'ada@example.org', 'emailed_at' => now()]);
+    $this->assertDatabaseHas('receipts', ['id' => $receipt->id, 'email_queued_at' => now(), 'emailed_to' => null, 'emailed_at' => null]);
     Mail::assertQueuedCount(1);
+});
+
+it('says of a receipt\'s email only what has happened to it', function () {
+    $gift = giftFromAda();
+    $receipt = app(SendReceiptAction::class)->handle(printedReceipt($gift));
+
+    giftReceipts($gift)
+        ->assertSee('Waiting to be emailed since Dec 12, 2026 10:00 am')
+        ->assertDontSee('Emailed to')
+        ->assertDontSee('Could not be emailed');
+
+    app(RecordReceiptEmailAction::class)->sent($receipt, 'ada@example.org');
+
+    giftReceipts($gift)
+        ->assertSee('Emailed to ada@example.org on Dec 12, 2026')
+        ->assertDontSee('Waiting to be emailed')
+        ->assertDontSee('Could not be emailed');
+});
+
+it('says that a receipt could not be emailed, and offers to send it again', function () {
+    $gift = giftFromAda();
+    $receipt = app(SendReceiptAction::class)->handle(printedReceipt($gift));
+    app(RecordReceiptEmailAction::class)->failed($receipt);
+
+    giftReceipts($gift)
+        ->assertSeeInOrder(['No. 000001', 'Could not be emailed on Dec 12, 2026. Send it again, or download the PDF to print and mail.', 'Download PDF', 'Resend email'])
+        ->assertDontSee('Emailed to')
+        ->assertDontSee('Waiting to be emailed');
+});
+
+it('keeps saying when a receipt was emailed while a later email of it waits or has failed', function () {
+    $gift = giftFromAda();
+    $receipt = printedReceipt($gift);
+    app(SendReceiptAction::class)->handle($receipt);
+    app(RecordReceiptEmailAction::class)->sent($receipt, 'ada@example.org');
+
+    $this->travelTo('2026-12-20 15:30:00');
+    app(SendReceiptAction::class)->handle($receipt);
+
+    giftReceipts($gift)->assertSeeInOrder(['Emailed to ada@example.org on Dec 12, 2026', 'Waiting to be emailed again since Dec 20, 2026 3:30 pm']);
+
+    app(RecordReceiptEmailAction::class)->failed($receipt);
+
+    giftReceipts($gift)->assertSeeInOrder(['Emailed to ada@example.org on Dec 12, 2026', 'Could not be emailed on Dec 20, 2026.']);
 });
 
 it('does not offer to email a receipt again until the installation sends email', function () {

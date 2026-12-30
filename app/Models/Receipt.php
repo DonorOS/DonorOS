@@ -8,8 +8,11 @@ use App\Casts\DateOnly;
 use App\Enums\DeliveryMethod;
 use App\Enums\ReceiptType;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Database\Factories\ReceiptFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -45,6 +48,8 @@ use Illuminate\Support\Carbon;
  * @property int|null $receipt_run_id
  * @property string|null $emailed_to
  * @property Carbon|null $emailed_at
+ * @property Carbon|null $email_queued_at
+ * @property Carbon|null $email_failed_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Constituent|null $constituent
@@ -86,6 +91,50 @@ class Receipt extends Model
     public function isVoided(): bool
     {
         return $this->voided_at !== null;
+    }
+
+    /**
+     * Receipts with an email on the queue that no mail provider has taken
+     * yet. Few wait at a time, and an index holds only those.
+     *
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function waitingToBeEmailed(Builder $query): void
+    {
+        $query->whereNotNull($this->qualifyColumn('email_queued_at'));
+    }
+
+    /**
+     * Receipts in force whose last email could not be sent, on or after a
+     * moment. An index holds only the receipts whose email failed.
+     *
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function notEmailedSince(Builder $query, CarbonInterface $since): void
+    {
+        $query
+            ->where($this->qualifyColumn('email_failed_at'), '>=', $since)
+            ->whereNull($this->qualifyColumn('voided_at'));
+    }
+
+    /**
+     * Whether an email of this receipt has been asked for and has not yet
+     * been handed to the mail provider.
+     */
+    public function isWaitingToBeEmailed(): bool
+    {
+        return $this->email_queued_at !== null;
+    }
+
+    /**
+     * Whether the email of this receipt that was last asked for could not
+     * be sent.
+     */
+    public function couldNotBeEmailed(): bool
+    {
+        return $this->email_failed_at !== null;
     }
 
     /**
@@ -183,6 +232,8 @@ class Receipt extends Model
             'issued_at' => 'datetime',
             'voided_at' => 'datetime',
             'emailed_at' => 'datetime',
+            'email_queued_at' => 'datetime',
+            'email_failed_at' => 'datetime',
         ];
     }
 }

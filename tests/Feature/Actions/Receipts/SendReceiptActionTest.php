@@ -38,13 +38,20 @@ beforeEach(function () {
     Mail::fake();
 });
 
-it('emails a receipt to the donor\'s primary address and records where it went', function () {
+it('queues a receipt for the donor\'s primary address, and records that it is waiting and not that it was emailed', function () {
     $receipt = receiptToEmail();
 
-    $sent = app(SendReceiptAction::class)->handle($receipt);
+    $waiting = app(SendReceiptAction::class)->handle($receipt);
 
-    expect($sent->emailed_to)->toBe('ada@example.org');
-    $this->assertDatabaseHas('receipts', ['id' => $receipt->id, 'emailed_to' => 'ada@example.org', 'emailed_at' => now()]);
+    expect($waiting->isWaitingToBeEmailed())->toBeTrue()
+        ->and($waiting->emailed_to)->toBeNull();
+    $this->assertDatabaseHas('receipts', [
+        'id' => $receipt->id,
+        'email_queued_at' => now(),
+        'email_failed_at' => null,
+        'emailed_to' => null,
+        'emailed_at' => null,
+    ]);
     Mail::assertQueued(ReceiptMail::class, fn (ReceiptMail $mail): bool => $mail->hasTo('ada@example.org') && $mail->receipt->is($receipt));
     Mail::assertQueuedCount(1);
 });

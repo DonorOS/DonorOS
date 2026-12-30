@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Enums\PaymentMethod;
 use App\Models\Constituent;
 use App\Models\Gift;
+use App\Models\Receipt;
 use App\Services\Search\WorkspaceSearchService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -61,6 +62,13 @@ it('finds a gift by its donor and by every number the top bar searches, through 
         ->toContain('gifts_processor_payment_id_trigram_index')
         ->toContain('receipts_receipt_number_trigram_index')
         ->toContain('external_references_external_id_trigram_index');
+});
+
+it('finds the receipts whose email waits or could not be sent through an index that holds only those', function () {
+    Receipt::factory()->create();
+
+    expect(indexedPlanFor(Receipt::query()->waitingToBeEmailed()))->toContain('receipts_email_queued_index')
+        ->and(indexedPlanFor(Receipt::query()->notEmailedSince(now()->subDays(30))))->toContain('receipts_email_failed_index');
 });
 
 it('tells whether a gift still stands from the index of posted reversals', function () {

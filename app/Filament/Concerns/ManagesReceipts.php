@@ -68,9 +68,13 @@ trait ManagesReceipts
             ->modalDescription('The PDF of the receipt as it was issued is sent to the primary email address on file.')
             ->modalSubmitActionLabel('Send email')
             ->action(function (array $arguments, Action $action, SendReceiptAction $send): void {
-                $receipt = $this->attempt($action, fn () => $send->handle($this->receiptInScope($arguments)));
+                $receipt = $this->attempt($action, fn () => $send->handle($this->receiptInScope($arguments)))->refresh();
 
-                Notification::make()->success()->title('Receipt sent')->body(e("Emailed to {$receipt->emailed_to}."))->send();
+                match (true) {
+                    $receipt->couldNotBeEmailed() => Notification::make()->warning()->title('Receipt could not be emailed')->body(e(self::emailStanding($receipt)))->send(),
+                    $receipt->isWaitingToBeEmailed() => Notification::make()->success()->title('Receipt on its way')->body(e(self::emailStanding($receipt)))->send(),
+                    default => Notification::make()->success()->title('Receipt emailed')->body(e(self::emailStanding($receipt)))->send(),
+                };
 
                 $this->receiptChanged();
             });
@@ -188,10 +192,12 @@ trait ManagesReceipts
 
     protected function notifyIssued(Receipt $receipt): void
     {
+        $receipt->refresh();
+
         Notification::make()
             ->success()
             ->title(e("Receipt {$receipt->formattedNumber()} issued"))
-            ->body(e($receipt->emailed_to === null ? 'Download the PDF to print and mail.' : "Emailed to {$receipt->emailed_to}."))
+            ->body(e(self::emailStanding($receipt) ?? 'Download the PDF to print and mail.'))
             ->actions([
                 Action::make('download')
                     ->label('Download PDF')
@@ -199,6 +205,22 @@ trait ManagesReceipts
                     ->url(route('filament.app.receipts.pdf', ['receipt' => $receipt])),
             ])
             ->send();
+    }
+
+    /**
+     * What to tell someone of a receipt's email, from what the receipt
+     * records now: that the mail provider has taken it, that it is waiting,
+     * or that it could not be sent. Null for a receipt nobody has asked to
+     * email.
+     */
+    private static function emailStanding(Receipt $receipt): ?string
+    {
+        return match (true) {
+            $receipt->couldNotBeEmailed() => 'It could not be emailed. Whoever looks after your server can find the reason in its log. You can send it again, or download the PDF to print and mail.',
+            $receipt->isWaitingToBeEmailed() => 'It is waiting to be emailed. Its line on this page says when it has gone.',
+            $receipt->emailed_to !== null => "Emailed to {$receipt->emailed_to}.",
+            default => null,
+        };
     }
 
     /**

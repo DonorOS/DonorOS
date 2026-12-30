@@ -39,12 +39,14 @@ use Filament\Notifications\Notification;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
 use Livewire\Features\SupportTesting\Testable;
 use Tests\Fixtures\Assistant\ScriptedAssistant;
 use Tests\Fixtures\Extensions\RecordsWrites;
 use Tests\Fixtures\FakeGateway;
 use Tests\Fixtures\FakeStripe;
+use Tests\Fixtures\Mail\RefusingTransport;
 use Tests\Fixtures\Payments\NorthwindEvents;
 use Tests\Fixtures\StripeEvents;
 use Tests\TestCase;
@@ -229,6 +231,29 @@ function organizationReadyForReceipts(mixed ...$attributes): OrganizationSetting
 function emailIsSetUp(): void
 {
     config(['mail.default' => 'smtp']);
+}
+
+/**
+ * Give the installation a mail provider that accepts every message, and
+ * keeps it where a test can read it. Do not fake mail: the message is sent
+ * for real, so a test sees what is recorded once the provider has taken it.
+ */
+function emailProviderAccepts(): void
+{
+    config(['mail.default' => 'smtp', 'mail.mailers.smtp' => ['transport' => 'array']]);
+    Mail::purge('smtp');
+}
+
+/**
+ * Give the installation a mail provider that refuses every message. The
+ * suite's queue is `sync`, so the refusal reaches whoever asked: expect a
+ * `TransportException` around the call.
+ */
+function emailProviderRefuses(): void
+{
+    Mail::extend('refusing', fn (): RefusingTransport => new RefusingTransport);
+    config(['mail.default' => 'smtp', 'mail.mailers.smtp' => ['transport' => 'refusing']]);
+    Mail::purge('smtp');
 }
 
 /**

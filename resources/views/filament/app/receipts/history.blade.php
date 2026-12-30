@@ -24,6 +24,11 @@
                 <p class="text-ink-muted text-xs">
                     @if ($receipt->emailed_at !== null)
                         Emailed to {{ $receipt->emailed_to }} on {{ $receipt->emailed_at->format('M j, Y') }}
+                        @if ($receipt->isWaitingToBeEmailed())
+                            · Waiting to be emailed again since {{ $receipt->email_queued_at->format('M j, Y g:i a') }}
+                        @endif
+                    @elseif ($receipt->isWaitingToBeEmailed())
+                        Waiting to be emailed since {{ $receipt->email_queued_at->format('M j, Y g:i a') }}
                     @else
                         {{ $receipt->delivery_method->getLabel() }}
                     @endif
@@ -34,6 +39,12 @@
                         @endif
                     @endif
                 </p>
+
+                @if ($receipt->couldNotBeEmailed() && ! $receipt->isVoided())
+                    <p class="text-warning-700 dark:text-warning-400 text-xs font-medium" data-receipt-email-failed>
+                        Could not be emailed on {{ $receipt->email_failed_at->format('M j, Y') }}. Send it again, or download the PDF to print and mail.
+                    </p>
+                @endif
 
                 <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
                     <a href="{{ route('filament.app.receipts.pdf', ['receipt' => $receipt]) }}" class="dos-link text-sm">Download PDF</a>

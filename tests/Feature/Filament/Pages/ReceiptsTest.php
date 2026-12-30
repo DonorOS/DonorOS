@@ -3,9 +3,15 @@
 declare(strict_types=1);
 
 use App\Actions\Gifts\PostGiftBatchAction;
+use App\Actions\Receipts\IssueReceiptAction;
+use App\Actions\Receipts\RecordReceiptEmailAction;
+use App\Actions\Receipts\SendReceiptAction;
+use App\Actions\Receipts\VoidReceiptAction;
+use App\Enums\DeliveryMethod;
 use App\Enums\ReceiptRunStatus;
 use App\Enums\ReceiptRunType;
 use App\Filament\Pages\Receipts;
+use App\Filament\Resources\Constituents\ConstituentResource;
 use App\Livewire\ReceiptsWaiting;
 use App\Mail\ReceiptMail;
 use App\Models\Address;
@@ -14,10 +20,12 @@ use App\Models\EmailAddress;
 use App\Models\Gift;
 use App\Models\GiftBatch;
 use App\Models\OrganizationSetting;
+use App\Models\Receipt;
 use App\Models\ReceiptRun;
 use App\Models\User;
 use App\Services\Organization\OrganizationSettingsService;
 use App\Services\Receipts\ReceiptDeliveryService;
+use App\Services\Receipts\ReceiptDocumentService;
 use App\Services\Receipts\ReceiptPreflightService;
 use Illuminate\Support\Facades\Mail;
 use Livewire\Features\SupportTesting\Testable;
@@ -50,6 +58,20 @@ function hubDonor(string $firstName, ?string $email = null, bool $hasAddress = f
     }
 
     return $donor;
+}
+
+/**
+ * The receipt of a gift from a donor with an email address, with its email
+ * asked for and still on the queue.
+ */
+function hubReceiptWaitingToBeEmailed(string $firstName): Receipt
+{
+    $receipt = app(IssueReceiptAction::class)->handle(
+        app(ReceiptDocumentService::class)->forGift(recordGift(hubDonor($firstName, strtolower($firstName).'@example.org'), 10_000)),
+        DeliveryMethod::Email,
+    );
+
+    return app(SendReceiptAction::class)->handle($receipt);
 }
 
 beforeEach(function () {
@@ -193,7 +215,8 @@ it('issues the year-end statements for a tax year', function () {
         ->assertSeeInOrder(['Runs', '2026 giving statements', 'Finished']);
 
     $this->assertDatabaseHas('receipt_runs', ['type' => ReceiptRunType::AnnualStatements->value, 'tax_year' => 2026, 'recipient_count' => 4, 'issued_count' => 1, 'held_count' => 3]);
-    $this->assertDatabaseHas('receipts', ['household_id' => $ledger->household->id, 'emailed_to' => 'elena@example.org']);
+    $this->assertDatabaseHas('receipts', ['household_id' => $ledger->household->id, 'email_queued_at' => now(), 'emailed_to' => null]);
+    Mail::assertQueued(ReceiptMail::class, fn (ReceiptMail $mail): bool => $mail->hasTo('elena@example.org'));
 });
 
 it('follows a run that is still being worked through', function () {
@@ -280,7 +303,7 @@ it('starts a run too large to break down first, and says the run will count how 
     openReceipts()
         ->mountAction('issueUnacknowledged')
         ->assertMountedActionModalSeeHtml('data-receipt-run-not-broken-down')
-        ->assertMountedActionModalSee(['This is a large run', 'how many were emailed, how many went into the PDF to print'])
+        ->assertMountedActionModalSee(['This is a large run', 'how many went to email, how many went into the PDF to print'])
         ->assertMountedActionModalDontSee('Ready to email')
         ->callMountedAction()
         ->assertNotified('Receipts are being issued');
@@ -295,6 +318,92 @@ it('says when nothing is waiting, and asks for a choice before there is one', fu
     'nothing waiting' => [fn () => app(ReceiptPreflightService::class)->forUnacknowledged(), 'Nothing is waiting for a receipt here.'],
     'no choice yet' => [fn () => null, 'Choose what to receipt to see how each one will go out.'],
 ]);
+
+it('says how many receipts are waiting to be emailed, and follows them until they have gone', function () {
+    $amara = hubReceiptWaitingToBeEmailed('Amara');
+    $bayo = hubReceiptWaitingToBeEmailed('Bayo');
+
+    openReceipts()
+        ->assertSee('2 receipts are waiting to be emailed.')
+        ->assertSeeHtml('wire:poll.4s')
+        ->assertDontSee('could not be emailed');
+
+    app(RecordReceiptEmailAction::class)->sent($amara, 'amara@example.org');
+
+    openReceipts()->assertSee('1 receipt is waiting to be emailed.');
+
+    app(RecordReceiptEmailAction::class)->sent($bayo, 'bayo@example.org');
+
+    openReceipts()
+        ->assertDontSee('waiting to be emailed')
+        ->assertDontSeeHtml('wire:poll');
+});
+
+it('says how many receipts could not be emailed, and lists each with its donor and its PDF', function () {
+    $amara = hubReceiptWaitingToBeEmailed('Amara');
+    hubReceiptWaitingToBeEmailed('Bayo');
+    app(RecordReceiptEmailAction::class)->failed($amara);
+
+    openReceipts()
+        ->assertSeeInOrder(['1 receipt could not be emailed in the last 30 days', 'The mail provider did not accept the message.', 'See which'])
+        ->mountAction('notEmailed')
+        ->assertMountedActionModalSee(['Receipts that could not be emailed', 'No. 000001', 'Amara Okonkwo', 'Dec 12, 2026'])
+        ->assertMountedActionModalSeeHtml([
+            ConstituentResource::getUrl('view', ['record' => $amara->constituent_id]),
+            route('filament.app.receipts.pdf', ['receipt' => $amara]),
+        ])
+        ->assertMountedActionModalDontSee('Bayo Okonkwo');
+});
+
+it('leads from a joint statement that could not be emailed to the member the household is written to', function () {
+    $ledger = SampleLedger::create();
+    EmailAddress::factory()->primary()->create(['constituent_id' => $ledger->elena->id, 'email' => 'elena@example.org']);
+    $statement = app(SendReceiptAction::class)->handle(app(IssueReceiptAction::class)->handle(
+        app(ReceiptDocumentService::class)->forHouseholdYear($ledger->household, 2026),
+        DeliveryMethod::Email,
+    ));
+    app(RecordReceiptEmailAction::class)->failed($statement);
+
+    openReceipts()
+        ->mountAction('notEmailed')
+        ->assertMountedActionModalSee($statement->recipient_name)
+        ->assertMountedActionModalSeeHtml(ConstituentResource::getUrl('view', ['record' => $ledger->elena->id]))
+        ->assertMountedActionModalDontSeeHtml(ConstituentResource::getUrl('view', ['record' => $ledger->david->id]));
+});
+
+it('no longer lists a failure that was put right, a receipt that was voided, or one from before the days it shows', function () {
+    $record = app(RecordReceiptEmailAction::class);
+    $sentAgain = hubReceiptWaitingToBeEmailed('Amara');
+    $voided = hubReceiptWaitingToBeEmailed('Bayo');
+    $old = hubReceiptWaitingToBeEmailed('Chidi');
+    $record->failed($sentAgain);
+    $record->failed($voided);
+    $record->failed($old);
+
+    openReceipts()->assertSee('3 receipts could not be emailed in the last 30 days');
+
+    $record->sent(app(SendReceiptAction::class)->handle($sentAgain), 'amara@example.org');
+    app(VoidReceiptAction::class)->handle($voided, 'Issued in error');
+
+    openReceipts()
+        ->assertSee('1 receipt could not be emailed in the last 30 days')
+        ->mountAction('notEmailed')
+        ->assertMountedActionModalSee('Chidi Okonkwo')
+        ->assertMountedActionModalDontSee(['Amara Okonkwo', 'Bayo Okonkwo']);
+
+    $this->travelTo('2027-01-12 10:00:01');
+
+    openReceipts()->assertDontSee('could not be emailed');
+    expect($old->refresh()->couldNotBeEmailed())->toBeTrue();
+});
+
+it('heads a run\'s email column with what it counts: receipts handed to email', function () {
+    ReceiptRun::factory()->finished()->create(['type' => ReceiptRunType::Unacknowledged]);
+
+    openReceipts()
+        ->assertSeeInOrder(['Issued', 'To email', 'To print', 'Held back'])
+        ->assertDontSee('Emailed');
+});
 
 it('lists who a run held back, and why', function () {
     $this->view('filament.app.receipts.exceptions', [

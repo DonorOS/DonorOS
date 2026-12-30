@@ -2,6 +2,16 @@
 
 All notable changes to DonorOS are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and DonorOS follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Upgrading
+
+- The upgrade adds two columns to `receipts`, which the stack applies when it starts. A receipt emailed before the upgrade keeps the date it shows.
+
+### Fixed
+
+- **A receipt says it was emailed only once it was.** A receipt was marked as emailed when its message was put on the queue, and stayed so when the mail provider refused the message. A receipt now says that it is waiting to be emailed until the provider has accepted the message, and that it could not be emailed when the provider refuses it or the queue gives up. The Receipts tab says how many are waiting and how many could not be emailed in the last 30 days, and lists those with a link to each donor and each PDF. A run's column is headed **To email**, which is what it counts. Why a message was refused is in the server's log, and is not kept with the receipt.
+
 ## [1.9.2] - 2026-12-30
 
 Pages that open at once for an organization with a very large file, a faster search for a letter or two, and new icons in the sidebar.

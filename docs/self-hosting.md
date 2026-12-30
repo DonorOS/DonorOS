@@ -104,6 +104,8 @@ MAIL_FROM_NAME="Riverbend Community Fund"
 
 Use the port your provider gives, usually 587 or 465. `MAIL_FROM_ADDRESS` must be an address your provider lets you send from. To test it, invite a colleague from Settings, under Team & Access.
 
+A receipt is shown as emailed once your provider has accepted its message. Until then it is shown as waiting to be emailed. If the provider refuses the message, the receipt says that it could not be emailed, and the Receipts tab lists it: the reason is in the log of `worker`, as [Finding out what is wrong](#finding-out-what-is-wrong) shows. A message your provider accepts and cannot deliver is reported by the provider, or to `MAIL_FROM_ADDRESS`, and DonorOS does not see it.
+
 ## 3. HTTPS
 
 **Create the first admin account before you go on,** while only the server itself can reach DonorOS. Use `http://localhost:8000` there, or the tunnel in section 1.

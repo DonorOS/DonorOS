@@ -8,7 +8,9 @@ use App\Enums\GiftBatchStatus;
 use App\Enums\ReceiptRunStatus;
 use App\Models\Gift;
 use App\Models\GiftBatch;
+use App\Models\Receipt;
 use App\Models\ReceiptRun;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
@@ -17,6 +19,17 @@ use Illuminate\Database\Eloquent\Collection;
  */
 final class ReceiptRunService
 {
+    /**
+     * How long the Receipts tab keeps saying that a receipt could not be
+     * emailed. The receipt's own line says so for as long as it is true.
+     */
+    public const int NOT_EMAILED_SHOWN_DAYS = 30;
+
+    /**
+     * The most receipts that could not be emailed that are listed at once.
+     */
+    public const int NOT_EMAILED_LISTED = 50;
+
     /**
      * @return Collection<int, ReceiptRun>
      */
@@ -31,6 +44,39 @@ final class ReceiptRunService
     public function hasPending(): bool
     {
         return ReceiptRun::query()->whereIn('status', [ReceiptRunStatus::Queued, ReceiptRunStatus::Running])->exists();
+    }
+
+    /**
+     * How many receipts have an email on the queue that no mail provider
+     * has taken yet.
+     */
+    public function waitingToBeEmailedCount(): int
+    {
+        return Receipt::query()->waitingToBeEmailed()->count();
+    }
+
+    /**
+     * How many receipts in force could not be emailed lately.
+     */
+    public function notEmailedCount(): int
+    {
+        return $this->notEmailed()->count();
+    }
+
+    /**
+     * The receipts that could not be emailed lately, the latest first, each
+     * with whom it is for.
+     *
+     * @return Collection<int, Receipt>
+     */
+    public function notEmailedReceipts(int $limit = self::NOT_EMAILED_LISTED): Collection
+    {
+        return $this->notEmailed()
+            ->with(['constituent', 'household.members'])
+            ->orderByDesc('email_failed_at')
+            ->orderByDesc('id')
+            ->limit($limit)
+            ->get();
     }
 
     public function unacknowledgedCount(): int
@@ -81,5 +127,16 @@ final class ReceiptRunService
         }
 
         return $years;
+    }
+
+    /**
+     * Receipts in force whose last email could not be sent, within the days
+     * the tab shows.
+     *
+     * @return Builder<Receipt>
+     */
+    private function notEmailed(): Builder
+    {
+        return Receipt::query()->notEmailedSince(now()->subDays(self::NOT_EMAILED_SHOWN_DAYS));
     }
 }

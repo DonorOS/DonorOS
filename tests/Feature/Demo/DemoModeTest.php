@@ -114,7 +114,14 @@ it('offers to email a receipt as an installation that sends email does, holds it
         ->assertHasNoFormErrors()
         ->assertNotified('No email was sent');
 
+    // The receipt is shown as it would be had the message gone.
     expect(deliveredMail())->toBe(0);
+    $this->assertDatabaseHas('receipts', [
+        'receipt_number' => 1,
+        'emailed_to' => $donor->primaryEmail->email,
+        'email_queued_at' => null,
+        'email_failed_at' => null,
+    ]);
 });
 
 it('holds back mail that is sent where nobody is watching, and leaves no notice', function () {

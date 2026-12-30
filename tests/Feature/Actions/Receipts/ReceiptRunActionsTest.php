@@ -150,12 +150,14 @@ it('issues, emails, and holds back according to what each donor allows', functio
         'receipt_run_id' => $run->id,
         'constituent_id' => $emailed->donor_id,
         'delivery_method' => DeliveryMethod::Email->value,
-        'emailed_to' => 'aiko@example.org',
+        'email_queued_at' => now(),
+        'emailed_to' => null,
     ]);
     $this->assertDatabaseHas('receipts', [
         'receipt_run_id' => $run->id,
         'constituent_id' => $printed->donor_id,
         'delivery_method' => DeliveryMethod::PdfPrint->value,
+        'email_queued_at' => null,
         'emailed_to' => null,
     ]);
     Mail::assertQueued(ReceiptMail::class, fn (ReceiptMail $mail): bool => $mail->hasTo('aiko@example.org'));
@@ -172,7 +174,7 @@ it('prints what it would have emailed until the installation sends email, and em
 
     expect($run->only(['issued_count', 'emailed_count', 'print_count', 'held_count']))->toBe(['issued_count' => 1, 'emailed_count' => 0, 'print_count' => 1, 'held_count' => 1])
         ->and($run->exceptions)->toBe([['name' => 'Botan Nakamura', 'reason' => 'DonorOS is not set up to send email, and no mailing address.']])
-        ->and(Receipt::query()->sole()->only(['emailed_to', 'emailed_at']))->toBe(['emailed_to' => null, 'emailed_at' => null]);
+        ->and(Receipt::query()->sole()->only(['emailed_to', 'emailed_at', 'email_queued_at']))->toBe(['emailed_to' => null, 'emailed_at' => null, 'email_queued_at' => null]);
     Mail::assertNothingQueued();
 
     emailIsSetUp();
@@ -190,8 +192,8 @@ it('never emails a donor marked Do Not Email, whatever the run', function () {
     workRun(ReceiptRunType::AnnualStatements, taxYear: 2026);
 
     Mail::assertNothingQueued();
-    $this->assertDatabaseMissing('receipts', ['emailed_to' => 'botan@example.org']);
     $this->assertDatabaseCount('receipts', 2);
+    expect(Receipt::query()->whereNotNull('email_queued_at')->orWhereNotNull('emailed_at')->count())->toBe(0);
 });
 
 it('issues only what is still waiting when a run is started again', function () {
@@ -251,14 +253,16 @@ it('issues a joint statement to a household and an individual one to everyone el
         'constituent_id' => null,
         'total_amount_cents' => 145_000,
         'total_tax_deductible_cents' => 137_000,
-        'emailed_to' => 'elena@example.org',
+        'email_queued_at' => now(),
     ]);
+    Mail::assertQueued(ReceiptMail::class, fn (ReceiptMail $mail): bool => $mail->hasTo('elena@example.org'));
     $this->assertDatabaseHas('receipts', [
         'type' => ReceiptType::AnnualStatement->value,
         'constituent_id' => $ledger->sam->id,
         'total_amount_cents' => 30_000,
-        'emailed_to' => 'sam@example.org',
+        'email_queued_at' => now(),
     ]);
+    Mail::assertQueued(ReceiptMail::class, fn (ReceiptMail $mail): bool => $mail->hasTo('sam@example.org'));
     $this->assertDatabaseMissing('receipts', ['constituent_id' => $ledger->elena->id]);
     $this->assertDatabaseMissing('receipts', ['constituent_id' => $ledger->david->id]);
 });

@@ -81,7 +81,8 @@ it('issues a joint statement from the household view and emails it to the primar
         'household_id' => $ledger->household->id,
         'total_amount_cents' => 145_000,
         'total_tax_deductible_cents' => 137_000,
-        'emailed_to' => 'elena@example.org',
+        'email_queued_at' => now(),
+        'emailed_to' => null,
     ]);
     Mail::assertQueued(ReceiptMail::class, fn (ReceiptMail $mail): bool => $mail->hasTo('elena@example.org'));
 });

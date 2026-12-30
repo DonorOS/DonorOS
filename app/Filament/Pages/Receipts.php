@@ -6,13 +6,16 @@ namespace App\Filament\Pages;
 
 use App\Actions\Receipts\StartReceiptRunAction;
 use App\Enums\Ability;
+use App\Enums\HouseholdRole;
 use App\Enums\ReceiptRunType;
 use App\Filament\Concerns\HasGiftsSubNavigation;
 use App\Filament\Concerns\ReportsInvariantViolations;
 use App\Filament\Concerns\RequiresAbility;
+use App\Filament\Resources\Constituents\ConstituentResource;
 use App\Filament\Resources\Gifts\GiftResource;
 use App\Livewire\ReceiptsWaiting;
 use App\Models\GiftBatch;
+use App\Models\Receipt;
 use App\Models\ReceiptRun;
 use App\Models\User;
 use App\Services\Organization\OrganizationSettingsService;
@@ -145,10 +148,42 @@ final class Receipts extends Page
     }
 
     /**
+     * The receipts that could not be emailed lately, each with a link to
+     * the page it can be sent again from.
+     */
+    public function notEmailedAction(): Action
+    {
+        return Action::make('notEmailed')
+            ->label('See which')
+            ->color('gray')
+            ->modalWidth(Width::TwoExtraLarge)
+            ->modalHeading('Receipts that could not be emailed')
+            ->modalDescription('Each was issued, and its email was not accepted by the mail provider. Open the donor to send it again, or download its PDF to print and mail.')
+            ->modalContent(function (ReceiptRunService $runs) {
+                $receipts = $runs->notEmailedReceipts();
+
+                return view('filament.app.receipts.not-emailed', [
+                    'receipts' => $receipts->map(fn (Receipt $receipt): array => [
+                        'number' => $receipt->formattedNumber(),
+                        'name' => $receipt->recipient_name,
+                        'failedOn' => $receipt->email_failed_at?->format('M j, Y'),
+                        'url' => self::donorUrl($receipt),
+                        'pdf' => route('filament.app.receipts.pdf', ['receipt' => $receipt]),
+                    ])->all(),
+                    'more' => max(0, $runs->notEmailedCount() - $receipts->count()),
+                ]);
+            })
+            ->modalSubmitAction(false)
+            ->modalCancelActionLabel('Close');
+    }
+
+    /**
      * What is waiting for a receipt is counted apart from the page, by
      * `ReceiptsWaiting`, which is told to count again when a run starts and
      * when the last one under way has ended. The page is drawn every few
-     * seconds while a run is worked through, and counts nothing itself.
+     * seconds while a run is worked through or an email is waiting. It
+     * counts only the receipts whose email is waiting or could not be sent,
+     * each through an index that holds no other receipt.
      *
      * @return array<string, mixed>
      */
@@ -156,6 +191,7 @@ final class Receipts extends Page
     {
         $runs = app(ReceiptRunService::class);
         $hasPending = $runs->hasPending();
+        $waitingToBeEmailed = $runs->waitingToBeEmailedCount();
 
         if ($this->runWasPending && ! $hasPending) {
             $this->dispatch(ReceiptsWaiting::COUNT_AGAIN);
@@ -167,6 +203,9 @@ final class Receipts extends Page
             'ready' => app(OrganizationSettingsService::class)->current()->isReadyForReceipts(),
             'runs' => $runs->recent(),
             'hasPending' => $hasPending,
+            'waitingToBeEmailed' => $waitingToBeEmailed,
+            'notEmailed' => $runs->notEmailedCount(),
+            'notEmailedDays' => ReceiptRunService::NOT_EMAILED_SHOWN_DAYS,
         ];
     }
 
@@ -197,6 +236,20 @@ final class Receipts extends Page
                     ->body('You can leave this page. The run carries on, and its progress is kept here.')
                     ->send();
             });
+    }
+
+    /**
+     * The page a receipt can be sent again from: its donor's, or for a
+     * joint statement that of the member the household is written to.
+     */
+    private static function donorUrl(Receipt $receipt): ?string
+    {
+        $members = $receipt->household?->members;
+        $donor = $receipt->constituent_id
+            ?? $members?->firstWhere('household_role', HouseholdRole::Primary)?->id
+            ?? $members?->sortBy('id')->first()?->id;
+
+        return $donor === null ? null : ConstituentResource::profileUrl($donor);
     }
 
     private function batch(mixed $id): ?GiftBatch

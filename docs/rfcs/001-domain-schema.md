@@ -862,11 +862,14 @@ A receipt is a numbered record of something sent to a donor. It stores what was 
 | `void_reason` | `varchar(255)` | yes | | |
 | `replaces_receipt_id` | `bigint` | yes | | FK `receipts`, restrict. Unique |
 | `receipt_run_id` | `bigint` | yes | | FK `receipt_runs`, restrict. The bulk run that issued it |
-| `emailed_to` | `varchar(255)` | yes | | The address it was last sent to |
-| `emailed_at` | `timestamptz` | yes | | When it was last sent |
+| `emailed_to` | `varchar(255)` | yes | | The address the mail provider last accepted it for |
+| `emailed_at` | `timestamptz` | yes | | When the provider last accepted it |
+| `email_queued_at` | `timestamptz` | yes | | When an email still on the queue was asked for. Null once the provider has answered |
+| `email_failed_at` | `timestamptz` | yes | | When the email last asked for could not be sent. Null once it is asked for again |
 
-- Checks: exactly one of `constituent_id` and `household_id` is set; an annual statement has a period; `emailed_to` and `emailed_at` are both set or both null.
-- Indexes: `(constituent_id)`, `(household_id)`, `(receipt_run_id)`.
+- Checks: exactly one of `constituent_id` and `household_id` is set; an annual statement has a period; `emailed_to` and `emailed_at` are both set or both null; `email_queued_at` and `email_failed_at` are never both set.
+- Indexes: `(constituent_id)`, `(household_id)`, `(receipt_run_id)`, `(email_queued_at)` where it is set, `(email_failed_at)` where it is set.
+- A receipt is emailed when the mail provider has accepted its message, and not when the message is put on the queue. Until then it is waiting, and a message the provider refuses leaves it marked as not sent. Nothing of what the provider said is kept. A message the provider accepts can still fail to arrive: the provider reports that, or the address the mail is sent from receives it, and DonorOS does not see it.
 
 Rules:
 
@@ -895,7 +898,7 @@ A run issues many receipts at once: for a posted batch, for every gift that has 
 | `listing_cursor` | `jsonb` | yes | | Where the listing of recipients stands: the last record read. Null before the listing begins and once it is whole |
 | `recipient_count` | `integer` | no | `0` | Recipients the run set out to reach |
 | `issued_count` | `integer` | no | `0` | Receipts issued |
-| `emailed_count` | `integer` | no | `0` | Of those, sent by email |
+| `emailed_count` | `integer` | no | `0` | Of those, handed to email. Whether each was accepted is on the receipt |
 | `print_count` | `integer` | no | `0` | Of those, to be printed and mailed |
 | `held_count` | `integer` | no | `0` | Recipients held back |
 | `failed_count` | `integer` | no | `0` | Recipients whose receipt could not be issued |
@@ -929,7 +932,7 @@ One row for each receipt a run sets out to issue, listed when the run begins. It
 | Status | Meaning |
 | --- | --- |
 | `pending` | Not yet reached |
-| `issued` | A receipt was issued, and emailed where the channel is `email` |
+| `issued` | A receipt was issued, and its email asked for where the channel is `email` |
 | `held` | Cannot be sent a receipt. Set when the run begins, with the reason |
 | `failed` | A rule refused the receipt, with the rule's own words |
 | `skipped` | Nothing was left to receipt by the time the recipient was reached |

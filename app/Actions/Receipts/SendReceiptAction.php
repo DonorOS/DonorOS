@@ -13,12 +13,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 
 /**
- * Emails a receipt to its recipient as a PDF of the document that was
- * issued, and records where and when it went.
+ * Asks for a receipt to be emailed to its recipient, as a PDF of the
+ * document that was issued, and records that the email is waiting.
  *
  * It is sent only to someone who has a primary email address and is not
  * marked Do Not Email. The message goes onto the queue once the record of it
- * is saved.
+ * is saved. Nothing here says that it was emailed: `RecordReceiptEmailAction`
+ * records that when the mail provider has accepted the message, or that it
+ * could not be sent.
  */
 final class SendReceiptAction
 {
@@ -44,9 +46,11 @@ final class SendReceiptAction
                 throw new InvariantViolationException("This receipt cannot be emailed: {$plan->reason}");
             }
 
-            $receipt->forceFill(['emailed_to' => $plan->email, 'emailed_at' => now()])->save();
+            $askedAt = now()->toImmutable()->startOfSecond();
 
-            Mail::to($plan->email)->queue((new ReceiptMail($receipt))->afterCommit());
+            $receipt->forceFill(['email_queued_at' => $askedAt, 'email_failed_at' => null])->save();
+
+            Mail::to($plan->email)->queue((new ReceiptMail($receipt, $askedAt))->afterCommit());
 
             return $receipt;
         });

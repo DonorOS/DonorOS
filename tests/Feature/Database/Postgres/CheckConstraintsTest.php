@@ -183,6 +183,7 @@ it('refuses a row that breaks a rule of the schema', function (string $constrain
     'a run with a negative count' => ['receipt_runs_counts_non_negative', fn () => ReceiptRun::factory()->create(['held_count' => -1])],
     'a receipt emailed to no one' => ['receipts_emailed_pair', fn () => Receipt::factory()->create(['emailed_at' => now()])],
     'a receipt with an address it was never sent to' => ['receipts_emailed_pair', fn () => Receipt::factory()->create(['emailed_to' => 'ada@example.org'])],
+    'a receipt whose email both waits and has failed' => ['receipts_email_outcome', fn () => Receipt::factory()->create(['email_queued_at' => now(), 'email_failed_at' => now()])],
     'a webhook event with a negative count of attempts' => ['payment_webhook_events_attempts_non_negative', fn () => PaymentWebhookEvent::factory()->create(['attempts' => -1])],
     'a processed webhook event with no time it was processed' => ['payment_webhook_events_processed_state', fn () => PaymentWebhookEvent::factory()->processed()->create(['processed_at' => null])],
     'a failed webhook event marked as processed' => ['payment_webhook_events_processed_state', fn () => PaymentWebhookEvent::factory()->failed()->create(['processed_at' => now()])],
