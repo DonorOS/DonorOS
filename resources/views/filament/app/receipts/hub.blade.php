@@ -60,7 +60,9 @@
                                 </td>
                                 <td class="px-3 py-2.5">
                                     <x-filament::badge :color="$run->status->getColor()">{{ $run->status->getLabel() }}</x-filament::badge>
-                                    @if ($run->status === ReceiptRunStatus::Running && $run->recipient_count > 0)
+                                    @if ($run->isListing())
+                                        <span class="text-ink-muted mt-1 block text-xs tabular-nums">Listing recipients: {{ number_format($run->recipient_count) }} so far</span>
+                                    @elseif ($run->status === ReceiptRunStatus::Running && $run->recipient_count > 0)
                                         <span class="text-ink-muted mt-1 block text-xs tabular-nums">{{ number_format($run->issued_count + $run->held_count + $run->failed_count) }} of {{ number_format($run->recipient_count) }}</span>
                                     @endif
                                 </td>

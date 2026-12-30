@@ -15,6 +15,7 @@ use App\Models\ReceiptRun;
 use App\Services\Giving\Data\Period;
 use App\Services\Organization\OrganizationSettingsService;
 use App\Services\Receipts\Data\ReceiptPreflight;
+use App\Services\Receipts\Data\ReceiptPreflightPage;
 use App\Services\Receipts\Data\ReceiptRecipient;
 use Closure;
 use Generator;
@@ -35,23 +36,34 @@ use Illuminate\Database\Eloquent\Model;
 final class ReceiptPreflightService
 {
     /**
-     * How many records are loaded at once. A year's donors are read a
-     * slice at a time, so a run of a hundred thousand statements needs
-     * no more memory than a run of a thousand.
+     * How many records are loaded at once, and the most a page reads. A
+     * year's donors are read a slice at a time, so a run of a hundred
+     * thousand statements needs no more memory than a run of a thousand.
      */
-    private const int SLICE = 1_000;
+    public const int SLICE = 1_000;
 
     public function __construct(
         private readonly ReceiptDeliveryService $delivery,
         private readonly OrganizationSettingsService $settings,
+        private readonly int $slice = self::SLICE,
     ) {}
 
-    public function forRun(ReceiptRun $run): ReceiptPreflight
+    /**
+     * A run's recipients a page at a time, in the order the run lists them,
+     * from where a listing has reached. A run that lists in more than one
+     * job passes the households it has already listed, so that none is
+     * written to twice.
+     *
+     * @param  array{0: string, 1: int}|null  $after  The last record a listing has read, or null to begin.
+     * @param  array<int, true>  $listedHouseholds
+     * @return Generator<int, ReceiptPreflightPage>
+     */
+    public function pagesForRun(ReceiptRun $run, ?array $after = null, array $listedHouseholds = []): Generator
     {
         return match ($run->type) {
-            ReceiptRunType::Batch => $run->batch === null ? new ReceiptPreflight([]) : $this->forBatch($run->batch),
-            ReceiptRunType::Unacknowledged => $this->forUnacknowledged(),
-            ReceiptRunType::AnnualStatements => $this->forYear((int) $run->tax_year),
+            ReceiptRunType::Batch => $run->batch === null ? $this->noPages() : $this->pagesOfGifts($this->giftsOfBatch($run->batch), $after),
+            ReceiptRunType::Unacknowledged => $this->pagesOfGifts(Gift::query()->unacknowledged(), $after),
+            ReceiptRunType::AnnualStatements => $this->pagesOfYear((int) $run->tax_year, $after, $listedHouseholds),
         };
     }
 
@@ -60,7 +72,7 @@ final class ReceiptPreflightService
      */
     public function forBatch(GiftBatch $batch): ReceiptPreflight
     {
-        return $this->forGifts(Gift::query()->unacknowledged()->where('gifts.batch_id', $batch->id));
+        return $this->whole($this->pagesOfGifts($this->giftsOfBatch($batch)));
     }
 
     /**
@@ -68,13 +80,59 @@ final class ReceiptPreflightService
      */
     public function forUnacknowledged(): ReceiptPreflight
     {
-        return $this->forGifts(Gift::query()->unacknowledged());
+        return $this->whole($this->pagesOfGifts(Gift::query()->unacknowledged()));
     }
 
     /**
      * The statements for a calendar year that have not been issued.
      */
     public function forYear(int $year): ReceiptPreflight
+    {
+        return $this->whole($this->pagesOfYear($year));
+    }
+
+    /**
+     * Every page, added up.
+     *
+     * @param  Generator<int, ReceiptPreflightPage>  $pages
+     */
+    private function whole(Generator $pages): ReceiptPreflight
+    {
+        $recipients = [];
+        $alreadyIssued = 0;
+
+        foreach ($pages as $page) {
+            array_push($recipients, ...$page->recipients);
+            $alreadyIssued += $page->alreadyIssued;
+        }
+
+        return new ReceiptPreflight($recipients, $alreadyIssued);
+    }
+
+    /**
+     * @return Generator<int, ReceiptPreflightPage>
+     */
+    private function noPages(): Generator
+    {
+        yield from [];
+    }
+
+    /**
+     * @return Builder<Gift>
+     */
+    private function giftsOfBatch(GiftBatch $batch): Builder
+    {
+        return Gift::query()->unacknowledged()->where('gifts.batch_id', $batch->id);
+    }
+
+    /**
+     * A year's donors by name, a page at a time.
+     *
+     * @param  array{0: string, 1: int}|null  $after
+     * @param  array<int, true>  $listedHouseholds
+     * @return Generator<int, ReceiptPreflightPage>
+     */
+    private function pagesOfYear(int $year, ?array $after = null, array $listedHouseholds = []): Generator
     {
         $period = Period::year($year);
 
@@ -93,56 +151,65 @@ final class ReceiptPreflightService
 
         $issuedToConstituents = $this->idSet($issued->pluck('constituent_id')->all());
         $issuedToHouseholds = $this->idSet($issued->pluck('household_id')->all());
+        $seenHouseholds = $listedHouseholds;
 
-        $recipients = [];
-        $seenHouseholds = [];
-        $alreadyIssued = 0;
+        $donors = Constituent::query()->whereIn('id', $donorIds)->orderBy('sort_name')->orderBy('id');
 
-        $ids = $this->orderedIds(Constituent::query()->whereIn('id', $donorIds)->orderBy('sort_name')->orderBy('id'));
+        if ($after !== null) {
+            $donors->whereRaw('(constituents.sort_name, constituents.id) > (?, ?)', $after);
+        }
+
         $load = fn (array $slice): Collection => Constituent::query()
             ->whereKey($slice)
             ->with(['primaryEmail', 'addresses', 'household.addresses', 'household.members.primaryEmail'])
             ->get();
 
-        foreach ($this->inSlices($ids, $load) as $donor) {
-            $household = $donor->household;
+        foreach ($this->inSlices($this->orderedIds($donors), $load) as $slice) {
+            $recipients = [];
+            $alreadyIssued = 0;
 
-            if ($household !== null && $this->getsJointStatement($household, $issuedToConstituents)) {
-                if (isset($seenHouseholds[$household->id])) {
+            foreach ($slice as $donor) {
+                $household = $donor->household;
+
+                if ($household !== null && $this->getsJointStatement($household, $issuedToConstituents)) {
+                    if (isset($seenHouseholds[$household->id])) {
+                        continue;
+                    }
+
+                    $seenHouseholds[$household->id] = true;
+
+                    if (isset($issuedToHouseholds[$household->id])) {
+                        $alreadyIssued++;
+
+                        continue;
+                    }
+
+                    $recipients[] = new ReceiptRecipient(
+                        name: $household->name,
+                        plan: $this->delivery->planFor($household),
+                        householdId: $household->id,
+                    );
+
                     continue;
                 }
 
-                $seenHouseholds[$household->id] = true;
-
-                if (isset($issuedToHouseholds[$household->id])) {
+                if (isset($issuedToConstituents[$donor->id])) {
                     $alreadyIssued++;
 
                     continue;
                 }
 
                 $recipients[] = new ReceiptRecipient(
-                    name: $household->name,
-                    plan: $this->delivery->planFor($household),
-                    householdId: $household->id,
+                    name: $donor->display_name,
+                    plan: $this->delivery->planFor($donor),
+                    constituentId: $donor->id,
                 );
-
-                continue;
             }
 
-            if (isset($issuedToConstituents[$donor->id])) {
-                $alreadyIssued++;
+            $last = $slice[array_key_last($slice)];
 
-                continue;
-            }
-
-            $recipients[] = new ReceiptRecipient(
-                name: $donor->display_name,
-                plan: $this->delivery->planFor($donor),
-                constituentId: $donor->id,
-            );
+            yield new ReceiptPreflightPage($recipients, $alreadyIssued, [$last->sort_name, $last->id]);
         }
-
-        return new ReceiptPreflight($recipients, $alreadyIssued);
     }
 
     /**
@@ -159,27 +226,41 @@ final class ReceiptPreflightService
     }
 
     /**
+     * Gifts by date, a page at a time.
+     *
      * @param  Builder<Gift>  $gifts
+     * @param  array{0: string, 1: int}|null  $after
+     * @return Generator<int, ReceiptPreflightPage>
      */
-    private function forGifts(Builder $gifts): ReceiptPreflight
+    private function pagesOfGifts(Builder $gifts, ?array $after = null): Generator
     {
-        $recipients = [];
-        $ids = $this->orderedIds($gifts->orderBy('gifts.gift_date')->orderBy('gifts.id'));
+        $gifts->orderBy('gifts.gift_date')->orderBy('gifts.id');
+
+        if ($after !== null) {
+            $gifts->whereRaw('(gifts.gift_date, gifts.id) > (?, ?)', $after);
+        }
+
         $load = fn (array $slice): Collection => Gift::query()
             ->whereKey($slice)
             ->with(['donor.primaryEmail', 'donor.addresses', 'donor.household.addresses'])
             ->get();
 
-        foreach ($this->inSlices($ids, $load) as $gift) {
-            $recipients[] = new ReceiptRecipient(
-                name: $gift->donor->display_name,
-                plan: $this->delivery->planFor($gift->donor),
-                giftId: $gift->id,
-                constituentId: $gift->donor_id,
-            );
-        }
+        foreach ($this->inSlices($this->orderedIds($gifts), $load) as $slice) {
+            $recipients = [];
 
-        return new ReceiptPreflight($recipients);
+            foreach ($slice as $gift) {
+                $recipients[] = new ReceiptRecipient(
+                    name: $gift->donor->display_name,
+                    plan: $this->delivery->planFor($gift->donor),
+                    giftId: $gift->id,
+                    constituentId: $gift->donor_id,
+                );
+            }
+
+            $last = $slice[array_key_last($slice)];
+
+            yield new ReceiptPreflightPage($recipients, 0, [$last->gift_date->toDateString(), $last->id]);
+        }
     }
 
     /**
@@ -194,26 +275,32 @@ final class ReceiptPreflightService
     }
 
     /**
-     * Records in the order of their ids, loaded a slice at a time with the
-     * relations each slice's loader asks for.
+     * Records in the order of their ids, a slice at a time, loaded with the
+     * relations each slice's loader asks for. A slice none of whose records
+     * is still on file is passed over.
      *
      * @template TModel of Model
      *
      * @param  list<int>  $ids
      * @param  Closure(list<int>): Collection<int, TModel>  $load
-     * @return Generator<int, TModel>
+     * @return Generator<int, non-empty-list<TModel>>
      */
     private function inSlices(array $ids, Closure $load): Generator
     {
-        foreach (array_chunk($ids, self::SLICE) as $slice) {
+        foreach (array_chunk($ids, max(1, $this->slice)) as $slice) {
             $records = $load($slice)->keyBy(fn (Model $record): int => (int) $record->getKey());
+            $found = [];
 
             foreach ($slice as $id) {
                 $record = $records->get($id);
 
                 if ($record !== null) {
-                    yield $record;
+                    $found[] = $record;
                 }
+            }
+
+            if ($found !== []) {
+                yield $found;
             }
         }
     }

@@ -16,6 +16,7 @@ use App\Models\ReceiptRunRecipient;
 use App\Models\User;
 use App\Services\Organization\OrganizationSettingsService;
 use App\Services\Receipts\Data\ReceiptDocument;
+use App\Services\Receipts\Data\ReceiptPreflightPage;
 use App\Services\Receipts\ReceiptDocumentService;
 use App\Services\Receipts\ReceiptPreflightService;
 use Illuminate\Support\Facades\DB;
@@ -25,11 +26,16 @@ use Illuminate\Support\Facades\DB;
  * the ones that may be emailed, leaves the rest for the printable packet,
  * and holds back anyone who cannot be sent a receipt, with the reason.
  *
- * The run's recipients are listed when it begins. A recipient's receipt and
- * what became of the recipient are saved together, under a lock on the
- * recipient's row, so one that is refused does not undo the others and none
- * is receipted twice, whether the run was interrupted or two workers took
- * it up at the same moment. A later run issues only what is still missing.
+ * The run's recipients are listed when it begins, a page at a time: a page
+ * and where the listing stands are saved together, under a lock on the run,
+ * so a long list is made over several jobs and no page is listed twice.
+ * Nothing is issued until the last is listed.
+ *
+ * A recipient's receipt and what became of the recipient are saved
+ * together, under a lock on the recipient's row, so one that is refused
+ * does not undo the others and none is receipted twice, whether the run
+ * was interrupted or two workers took it up at the same moment. A later
+ * run issues only what is still missing.
  */
 final class ProcessReceiptRunAction
 {
@@ -39,7 +45,10 @@ final class ProcessReceiptRunAction
      */
     public const int SLICE_RECIPIENTS = 25;
 
-    private const int SLICE_SECONDS = 30;
+    /**
+     * How long one call lists and issues before it hands over to the next.
+     */
+    public const int SLICE_SECONDS = 30;
 
     public function __construct(
         private readonly ReceiptPreflightService $preflight,
@@ -47,6 +56,7 @@ final class ProcessReceiptRunAction
         private readonly IssueReceiptAction $issue,
         private readonly SendReceiptAction $send,
         private readonly OrganizationSettingsService $settings,
+        private readonly int $sliceSeconds = self::SLICE_SECONDS,
     ) {}
 
     /**
@@ -55,13 +65,14 @@ final class ProcessReceiptRunAction
      */
     public function handle(ReceiptRun $run, int $recipients = self::SLICE_RECIPIENTS): ReceiptRun
     {
-        $run = $this->begin($run);
+        $deadline = hrtime(true) + $this->sliceSeconds * 1_000_000_000;
+        $run = $this->list($run, $deadline);
 
-        if ($run->status !== ReceiptRunStatus::Running) {
+        // A run that is still listing is taken up again by the next job.
+        if ($run->status !== ReceiptRunStatus::Running || $run->listing_cursor !== null) {
             return $run;
         }
 
-        $deadline = hrtime(true) + self::SLICE_SECONDS * 1_000_000_000;
         $issuedBy = $run->createdBy;
         $currency = $this->settings->currency();
 
@@ -124,29 +135,100 @@ final class ProcessReceiptRunAction
     }
 
     /**
-     * Take a run that is waiting and list its recipients, or pick up one
-     * that is under way.
+     * List the run's recipients, from where the listing stands, until all
+     * are listed or the slice's time is up. A run with a year of donors to
+     * read lists them over several jobs, and issues nothing until the last
+     * is listed.
+     */
+    private function list(ReceiptRun $run, int $deadline): ReceiptRun
+    {
+        $run = $this->begin($run);
+
+        if ($run->status !== ReceiptRunStatus::Running || $run->listing_cursor === null) {
+            return $run;
+        }
+
+        $after = $run->listing_cursor['after'];
+        $listedHouseholds = [];
+
+        foreach ($run->recipients()->whereNotNull('household_id')->toBase()->pluck('household_id') as $householdId) {
+            $listedHouseholds[(int) $householdId] = true;
+        }
+
+        foreach ($this->preflight->pagesForRun($run, $after, $listedHouseholds) as $page) {
+            $listed = $this->listPage($run, $page, $after);
+
+            if ($listed === null) {
+                return $run->refresh();
+            }
+
+            $run = $listed;
+            $after = $page->through;
+
+            if (hrtime(true) >= $deadline) {
+                return $run;
+            }
+        }
+
+        return DB::transaction(function () use ($run, $after): ReceiptRun {
+            $run = ReceiptRun::query()->whereKey($run->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($this->isListingFrom($run, $after)) {
+                $run->forceFill(['listing_cursor' => null, ...$this->tally($run)])->save();
+            }
+
+            return $run;
+        });
+    }
+
+    /**
+     * Take a run that is waiting, or pick up one that is under way.
      */
     private function begin(ReceiptRun $run): ReceiptRun
     {
         return DB::transaction(function () use ($run): ReceiptRun {
             $run = ReceiptRun::query()->whereKey($run->getKey())->lockForUpdate()->firstOrFail();
 
-            if ($run->status !== ReceiptRunStatus::Queued) {
-                return $run;
+            if ($run->status === ReceiptRunStatus::Queued) {
+                $run->forceFill([
+                    'status' => ReceiptRunStatus::Running,
+                    'started_at' => now(),
+                    'listing_cursor' => ['after' => null],
+                ])->save();
             }
 
-            $recipients = $this->preflight->forRun($run)->recipients;
+            return $run;
+        });
+    }
 
-            foreach (array_chunk($recipients, 500, preserve_keys: true) as $chunk) {
+    /**
+     * Save a page of recipients with where the listing now stands, under
+     * a lock on the run, so that a page is listed once. Nothing is saved,
+     * and null returned, when the listing has moved on since the page was
+     * read: another worker has taken the run up.
+     *
+     * @param  array{0: string, 1: int}|null  $after  Where the listing stood when the page was read.
+     */
+    private function listPage(ReceiptRun $run, ReceiptPreflightPage $page, ?array $after): ?ReceiptRun
+    {
+        return DB::transaction(function () use ($run, $page, $after): ?ReceiptRun {
+            $run = ReceiptRun::query()->whereKey($run->getKey())->lockForUpdate()->firstOrFail();
+
+            if (! $this->isListingFrom($run, $after)) {
+                return null;
+            }
+
+            $position = $run->recipient_count;
+
+            foreach (array_chunk($page->recipients, 500) as $chunk) {
                 $rows = [];
 
-                foreach ($chunk as $index => $recipient) {
+                foreach ($chunk as $recipient) {
                     $channel = $recipient->plan->channel;
 
                     $rows[] = [
                         'receipt_run_id' => $run->id,
-                        'position' => $index + 1,
+                        'position' => ++$position,
                         'name' => $recipient->name,
                         'gift_id' => $recipient->giftId,
                         'constituent_id' => $recipient->constituentId,
@@ -161,14 +243,24 @@ final class ProcessReceiptRunAction
             }
 
             $run->forceFill([
-                'status' => ReceiptRunStatus::Running,
-                'started_at' => now(),
-                'recipient_count' => count($recipients),
-                ...$this->tally($run),
+                'listing_cursor' => ['after' => $page->through],
+                'recipient_count' => $position,
             ])->save();
 
             return $run;
         });
+    }
+
+    /**
+     * Whether the run is still listing, and has read as far as this.
+     *
+     * @param  array{0: string, 1: int}|null  $after
+     */
+    private function isListingFrom(ReceiptRun $run, ?array $after): bool
+    {
+        return $run->status === ReceiptRunStatus::Running
+            && $run->listing_cursor !== null
+            && $run->listing_cursor['after'] === $after;
     }
 
     /**

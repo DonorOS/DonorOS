@@ -25,6 +25,7 @@ use App\Models\ReceiptRun;
 use App\Models\ReceiptRunRecipient;
 use App\Models\User;
 use App\Services\Organization\OrganizationSettingsService;
+use App\Services\Receipts\ReceiptPreflightService;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Tests\Fixtures\SampleLedger;
@@ -300,6 +301,150 @@ it('works a long run a slice at a time, each job queueing the next', function ()
     Queue::assertPushed(ProcessReceiptRun::class, 2);
     $this->assertDatabaseCount('receipts', 3);
     Mail::assertQueuedCount(3);
+});
+
+/**
+ * The action as it is on a slow server with a long list: a page holds two
+ * records, and a call's time is up as soon as it has done one thing.
+ */
+function processWithShortSlices(): ProcessReceiptRunAction
+{
+    app()->when(ReceiptPreflightService::class)->needs('$slice')->give(2);
+    app()->when(ProcessReceiptRunAction::class)->needs('$sliceSeconds')->give(0);
+
+    return app(ProcessReceiptRunAction::class);
+}
+
+it('lists a long run over several jobs, and issues nothing until the last recipient is listed', function () {
+    $gifts = [];
+
+    foreach (['Aiko', 'Botan', 'Chiyo', 'Daichi', 'Emi'] as $day => $name) {
+        $gifts[] = recordGift(runDonor($name, mb_strtolower($name).'@example.org'), 10_000, giftDate: '2026-03-0'.($day + 1))->id;
+    }
+    Queue::fake();
+    $run = app(StartReceiptRunAction::class)->handle(ReceiptRunType::Unacknowledged);
+    $process = processWithShortSlices();
+    $listed = [];
+
+    // Three pages, a job each, and a fourth that finds no more to list.
+    foreach (range(1, 3) as $job) {
+        (new ProcessReceiptRun($run))->handle($process);
+        $listed[] = [$run->refresh()->status, $run->recipient_count, $run->listing_cursor !== null, Receipt::query()->count()];
+    }
+
+    expect($listed)->toBe([
+        [ReceiptRunStatus::Running, 2, true, 0],
+        [ReceiptRunStatus::Running, 4, true, 0],
+        [ReceiptRunStatus::Running, 5, true, 0],
+    ]);
+    Queue::assertPushed(ProcessReceiptRun::class, 4);
+
+    (new ProcessReceiptRun($run))->handle($process);
+
+    expect($run->refresh()->listing_cursor)->toBeNull()
+        ->and($run->issued_count)->toBe(1)
+        ->and($run->recipients()->orderBy('position')->get()->map->only(['position', 'gift_id'])->all())->toBe(
+            array_map(fn (int $index): array => ['position' => $index + 1, 'gift_id' => $gifts[$index]], array_keys($gifts)),
+        );
+
+    while ($run->refresh()->status === ReceiptRunStatus::Running) {
+        (new ProcessReceiptRun($run))->handle($process);
+    }
+
+    expect($run->only(['status', 'recipient_count', 'issued_count']))->toBe(['status' => ReceiptRunStatus::Finished, 'recipient_count' => 5, 'issued_count' => 5]);
+    $this->assertDatabaseCount('receipt_run_recipients', 5);
+    $this->assertDatabaseCount('receipts', 5);
+});
+
+it('carries a listing on from where it stopped, with nobody listed twice', function () {
+    foreach (['Aiko', 'Botan', 'Chiyo', 'Daichi', 'Emi'] as $day => $name) {
+        recordGift(runDonor($name, mb_strtolower($name).'@example.org'), 10_000, giftDate: '2026-03-0'.($day + 1));
+    }
+    $run = ReceiptRun::factory()->create(['type' => ReceiptRunType::Unacknowledged]);
+    app()->when(ReceiptPreflightService::class)->needs('$slice')->give(2);
+    $process = app(ProcessReceiptRunAction::class);
+
+    // The job is cut short while it saves its second page.
+    $pages = 0;
+    ReceiptRun::updating(function (ReceiptRun $saved) use (&$pages): void {
+        if ($saved->isDirty('listing_cursor') && ($saved->listing_cursor['after'] ?? null) !== null && ++$pages === 2) {
+            throw new RuntimeException('The worker was stopped.');
+        }
+    });
+
+    expect(fn () => $process->handle($run))->toThrow(RuntimeException::class, 'The worker was stopped.')
+        ->and($run->refresh()->only(['status', 'recipient_count']))->toBe(['status' => ReceiptRunStatus::Running, 'recipient_count' => 2])
+        ->and($run->listing_cursor)->toBe(['after' => ['2026-03-02', $run->recipients()->where('position', 2)->sole()->gift_id]]);
+    $this->assertDatabaseCount('receipt_run_recipients', 2);
+
+    $run = $process->handle($run);
+
+    expect($run->only(['status', 'recipient_count', 'issued_count']))->toBe(['status' => ReceiptRunStatus::Finished, 'recipient_count' => 5, 'issued_count' => 5])
+        ->and($run->recipients()->orderBy('position')->pluck('name')->all())->toBe([
+            'Aiko Nakamura', 'Botan Nakamura', 'Chiyo Nakamura', 'Daichi Nakamura', 'Emi Nakamura',
+        ]);
+    $this->assertDatabaseCount('receipts', 5);
+});
+
+it('writes one joint statement to a household whose members are listed by different jobs', function () {
+    SampleLedger::create();
+    $first = runDonor('Aaron', 'aaron@example.org');
+    $last = Constituent::factory()->inHousehold($first->household)->create(['first_name' => 'Zed', 'last_name' => 'Zimmer']);
+    recordGift($first, 10_000, giftDate: '2026-02-01');
+    recordGift($last, 20_000, giftDate: '2026-02-02');
+    $whole = app(ReceiptPreflightService::class)->forYear(2026);
+    $run = ReceiptRun::factory()->forYear(2026)->create();
+    $process = processWithShortSlices();
+
+    while ($run->refresh()->status->isPending()) {
+        $process->handle($run);
+    }
+
+    $listed = $run->recipients()->orderBy('position')->get();
+
+    expect($listed->pluck('name')->all())->toBe(array_map(fn ($recipient): string => $recipient->name, $whole->recipients))
+        ->and($listed->where('household_id', $first->household_id))->toHaveCount(1)
+        ->and(count($whole->recipients))->toBeGreaterThan(2)
+        ->and(Receipt::query()->where('household_id', $first->household_id)->count())->toBe(1);
+});
+
+it('lets a second worker that reads the same page save none of it', function () {
+    foreach (['Aiko', 'Botan', 'Chiyo'] as $day => $name) {
+        recordGift(runDonor($name, mb_strtolower($name).'@example.org'), 10_000, giftDate: '2026-03-0'.($day + 1));
+    }
+    $run = ReceiptRun::factory()->create(['type' => ReceiptRunType::Unacknowledged]);
+    $process = processWithShortSlices();
+
+    // While this worker reads the first page, another lists the whole run.
+    $taken = false;
+    Gift::retrieved(function () use ($run, &$taken): void {
+        if (! $taken) {
+            $taken = true;
+            app()->when(ProcessReceiptRunAction::class)->needs('$sliceSeconds')->give(ProcessReceiptRunAction::SLICE_SECONDS);
+            app(ProcessReceiptRunAction::class)->handle($run);
+        }
+    });
+
+    $process->handle($run);
+
+    expect($run->refresh()->only(['status', 'recipient_count', 'issued_count']))->toBe(['status' => ReceiptRunStatus::Finished, 'recipient_count' => 3, 'issued_count' => 3]);
+    $this->assertDatabaseCount('receipt_run_recipients', 3);
+    $this->assertDatabaseCount('receipts', 3);
+});
+
+it('carries on issuing for a run that was under way before a listing kept its place', function () {
+    $gift = recordGift(runDonor('Aiko', 'aiko@example.org'), 10_000, giftDate: '2026-03-01');
+    recordGift(runDonor('Botan', 'botan@example.org'), 10_000, giftDate: '2026-03-02');
+    $run = ReceiptRun::factory()->create(['type' => ReceiptRunType::Unacknowledged, 'status' => ReceiptRunStatus::Running, 'recipient_count' => 1]);
+    ReceiptRunRecipient::query()->insert([
+        'receipt_run_id' => $run->id, 'position' => 1, 'name' => 'Aiko Nakamura', 'gift_id' => $gift->id,
+        'constituent_id' => $gift->donor_id, 'channel' => 'email', 'status' => 'pending',
+    ]);
+
+    $run = app(ProcessReceiptRunAction::class)->handle($run);
+
+    expect($run->only(['status', 'recipient_count', 'issued_count']))->toBe(['status' => ReceiptRunStatus::Finished, 'recipient_count' => 1, 'issued_count' => 1]);
+    $this->assertDatabaseCount('receipt_run_recipients', 1);
 });
 
 it('receipts nobody twice when a slice is worked again', function () {

@@ -173,6 +173,19 @@ it('follows a run that is still being worked through', function () {
         ->assertSeeHtml('wire:poll.4s');
 });
 
+it('says so while a run is still listing whom it will write to', function () {
+    ReceiptRun::factory()->forYear(2026)->create([
+        'status' => ReceiptRunStatus::Running,
+        'recipient_count' => 3_560,
+        'listing_cursor' => ['after' => ['James, Carlos', 154_552]],
+    ]);
+
+    openReceipts()
+        ->assertSeeInOrder(['In progress', 'Listing recipients: 3,560 so far'])
+        ->assertDontSee('0 of 3,560')
+        ->assertSeeHtml('wire:poll.4s');
+});
+
 it('stops polling once every run has finished', function () {
     ReceiptRun::factory()->finished()->create(['type' => ReceiptRunType::Unacknowledged]);
 

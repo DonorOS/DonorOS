@@ -32,6 +32,7 @@ use Illuminate\Support\Carbon;
  * @property int $held_count
  * @property int $failed_count
  * @property list<array{name: string, reason: string}> $exceptions
+ * @property array{after: array{0: string, 1: int}|null}|null $listing_cursor Where the listing of recipients stands: null before it begins and once it is complete.
  * @property int|null $created_by
  * @property Carbon|null $started_at
  * @property Carbon|null $finished_at
@@ -53,6 +54,15 @@ class ReceiptRun extends Model
         'status' => 'queued',
         'exceptions' => '[]',
     ];
+
+    /**
+     * Whether the run is still listing whom it will write to, before it
+     * issues anything.
+     */
+    public function isListing(): bool
+    {
+        return $this->status === ReceiptRunStatus::Running && $this->listing_cursor !== null;
+    }
 
     /**
      * What the run covers, in words.
@@ -116,6 +126,7 @@ class ReceiptRun extends Model
             'held_count' => 'integer',
             'failed_count' => 'integer',
             'exceptions' => 'array',
+            'listing_cursor' => 'array',
             'started_at' => 'datetime',
             'finished_at' => 'datetime',
         ];
