@@ -2,6 +2,16 @@
 
 All notable changes to DonorOS are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and DonorOS follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Upgrading
+
+- This release adds no migration and no setting.
+
+### Fixed
+
+- **The check of an uploaded file of gifts counts what the import will record.** Where two or more rows with legacy IDs of their own looked like one gift on file that had no ID, the check listed every one of them as already on file. The import then took the gift on file for the first row and recorded the others as new gifts, which is right for a file that numbers its gifts apart, and is not what the check had said. The check now takes a gift on file for one such row, as the import does, and lists the others as new. The same holds for refunds. No gift was recorded wrongly: only the check's count and each row's line were off.
+
 ## [1.9.4] - 2026-12-30
 
 An uploaded file brings in two people it numbers apart as two.

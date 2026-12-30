@@ -6,6 +6,7 @@ namespace App\Services\Imports;
 
 use App\Enums\ConstituentType;
 use App\Enums\GiftEntryType;
+use App\Enums\ImportRowStatus;
 use App\Enums\MatchKeyKind;
 use App\Enums\ReversalReason;
 use App\Models\Address;
@@ -13,12 +14,14 @@ use App\Models\Constituent;
 use App\Models\ConstituentMatchKey;
 use App\Models\Gift;
 use App\Models\Household;
+use App\Models\ImportRunRow;
 use App\Models\Interaction;
 use App\Services\Constituents\MatchKeyService;
 use App\Services\Imports\Data\ConstituentMatch;
 use App\Services\Imports\Data\GiftMatch;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 
 /**
  * Finds the record on file that a row describes.
@@ -346,12 +349,15 @@ final class ImportMatcher
      * The gift on file a row describes. A row with a legacy ID of its own
      * is not the gift that carries another ID from the same source: two
      * gifts of one amount on one day are two gifts when their source
-     * numbers them apart.
+     * numbers them apart. For the same reason a gift with no ID from the
+     * source is the gift of one such row, and the check says which row it
+     * is checking, so that the next finds the gift taken.
      *
      * @param  array<string, mixed>  $values
      * @param  string  $source  The name the run keeps identifiers under.
+     * @param  ImportRunRow|null  $checking  The row a check is reading, where a check asks.
      */
-    public function gift(Constituent $donor, array $values, string $source): ?GiftMatch
+    public function gift(Constituent $donor, array $values, string $source, ?ImportRunRow $checking = null): ?GiftMatch
     {
         $legacyId = $values['legacy_gift_id'] ?? null;
 
@@ -374,12 +380,35 @@ final class ImportMatcher
             ->when(is_string($checkNumber), fn (Builder $query) => $query->where(fn (Builder $query) => $query
                 ->whereNull('check_number')
                 ->orWhere('check_number', $checkNumber)))
-            ->when(is_string($legacyId), fn (Builder $query) => $query
-                ->whereDoesntHave('externalReferences', fn (Builder $query) => $query->where('source', $source)))
+            ->when(is_string($legacyId), fn (Builder $query) => $this->numberedApart($query, $source, (string) $legacyId, $checking))
             ->orderBy('id')
             ->first();
 
         return $match === null ? null : new GiftMatch($match);
+    }
+
+    /**
+     * Leave out the entries a row with a legacy ID of its own cannot be:
+     * one that carries an ID from the row's source, and, while a run is
+     * checked, one that an earlier row of the run with another ID is taken
+     * for. The import keeps that row's ID with the entry, so the entry
+     * will carry one by the time this row is imported.
+     *
+     * @param  Builder<Gift>  $query
+     * @return Builder<Gift>
+     */
+    private function numberedApart(Builder $query, string $source, string $legacyId, ?ImportRunRow $checking): Builder
+    {
+        return $query
+            ->whereDoesntHave('externalReferences', fn (Builder $query) => $query->where('source', $source))
+            ->when($checking !== null, fn (Builder $query) => $query->whereNotExists(fn (QueryBuilder $taken) => $taken
+                ->from('import_run_rows')
+                ->whereColumn('import_run_rows.gift_id', 'gifts.id')
+                ->where('import_run_rows.import_run_id', $checking?->import_run_id)
+                ->where('import_run_rows.row_number', '<', $checking?->row_number)
+                ->where('import_run_rows.status', ImportRowStatus::Match)
+                ->whereNotNull('import_run_rows.source_id')
+                ->where('import_run_rows.source_id', '<>', ImportRunRow::sourceId($legacyId))));
     }
 
     /**
@@ -407,8 +436,9 @@ final class ImportMatcher
      *
      * @param  Gift|null  $refunded  The gift the row refunds, when it is on file.
      * @param  array<string, mixed>  $values
+     * @param  ImportRunRow|null  $checking  The row a check is reading, where a check asks.
      */
-    public function refund(?Gift $refunded, array $values, string $source): ?GiftMatch
+    public function refund(?Gift $refunded, array $values, string $source, ?ImportRunRow $checking = null): ?GiftMatch
     {
         $legacyId = $values['legacy_gift_id'] ?? null;
 
@@ -431,8 +461,7 @@ final class ImportMatcher
             ->where('reversal_reason', ReversalReason::Refund)
             ->whereDate('gift_date', (string) $values['gift_date'])
             ->where('amount_cents', (int) $values['amount_cents'])
-            ->when(is_string($legacyId), fn (Builder $query) => $query
-                ->whereDoesntHave('externalReferences', fn (Builder $query) => $query->where('source', $source)))
+            ->when(is_string($legacyId), fn (Builder $query) => $this->numberedApart($query, $source, (string) $legacyId, $checking))
             ->orderBy('id')
             ->first();
 

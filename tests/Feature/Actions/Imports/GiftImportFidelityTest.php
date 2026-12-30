@@ -389,6 +389,23 @@ describe('a refund', function () {
         'not when the amount is another' => [',R-7,-10,4/1/2024,G-1', DuplicatePolicy::Skip, null, 3],
     ]);
 
+    it('takes a refund on file without an ID for one row only, when a file numbers its refunds apart', function () {
+        $gift = recordGift($this->ada, 10_000, giftDate: '2024-03-15');
+        $gift->externalReferences()->create(['source' => 'legacy_import', 'external_id' => 'G-1']);
+        $refund = app(ReverseGiftAction::class)->handle($gift, ReversalReason::Refund, 2_500, '2024-04-01');
+
+        $run = checkImport(ImportType::Gifts, "Donor ID,Gift ID,Amount,Date,Refund Of\n,R-1,-25,4/1/2024,G-1\n,R-2,-25,4/1/2024,G-1\n");
+
+        expect(array_column(importRows($run), 0))->toBe(['match', 'new'])
+            ->and($run->rows()->orderBy('row_number')->pluck('gift_id')->all())->toBe([$refund->id, null]);
+
+        $run = runImport($run);
+
+        expect(array_column(importRows($run), 0))->toBe(['skipped', 'created'])
+            ->and($refund->externalReferences()->pluck('external_id')->all())->toBe(['R-1'])
+            ->and((int) Gift::query()->posted()->sum('amount_cents'))->toBe(5_000);
+    });
+
     it('leaves out a refund of more than is left of the gift, in the ledger\'s own words', function () {
         $run = runImport(checkImport(ImportType::Gifts, "Donor ID,Gift ID,Amount,Date,Refund Of\nC-1001,G-1,100,3/15/2024,\n,R-1,-60,4/1/2024,G-1\n,R-2,-60,4/2/2024,G-1\n"));
         $gift = entryKnownAs('G-1');

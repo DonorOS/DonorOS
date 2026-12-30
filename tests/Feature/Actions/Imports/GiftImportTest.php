@@ -295,6 +295,66 @@ it('does what it was told with a gift that is already on file', function (Duplic
     'create new' => [DuplicatePolicy::CreateNew, ['skipped', 'created', 'created'], 4],
 ]);
 
+it('takes a gift on file without an ID for one row only, when a file numbers its gifts apart', function (int $onFile, array $checked, array $imported) {
+    $gifts = collect(range(1, $onFile))->map(fn (): Gift => recordGift($this->ada, 10000, giftDate: '2024-03-15'));
+
+    $run = checkImport(ImportType::Gifts, <<<'CSV'
+        Donor ID,Gift ID,Amount,Date
+        C-1001,G-1,100,3/15/2024
+        C-1001,G-2,100,3/15/2024
+        C-1001,G-3,100,3/15/2024
+        CSV);
+
+    // The check says what the import will do: the gift on file is the gift of the first row that looks like it.
+    expect(array_column(importRows($run), 0))->toBe($checked)
+        ->and($run->rows()->orderBy('row_number')->pluck('gift_id')->filter()->values()->all())->toBe($gifts->pluck('id')->all())
+        ->and($run->only(['new_count', 'match_count']))->toBe(['new_count' => 3 - $onFile, 'match_count' => $onFile]);
+
+    $run = runImport($run);
+
+    expect(array_column(importRows($run), 0))->toBe($imported)
+        ->and($run->only(['created_count', 'skipped_count']))->toBe(['created_count' => 3 - $onFile, 'skipped_count' => $onFile])
+        ->and(Gift::query()->with('externalReferences')->orderBy('id')->get()->map(fn (Gift $gift): array => $gift->externalReferences->pluck('external_id')->all())->all())
+        ->toBe([['G-1'], ['G-2'], ['G-3']]);
+})->with([
+    'one on file' => [1, ['match', 'new', 'new'], ['skipped', 'created', 'created']],
+    'two on file, each taken once' => [2, ['match', 'match', 'new'], ['skipped', 'skipped', 'created']],
+]);
+
+it('takes a gift on file for every part of the gift that comes to it, and for no other gift', function () {
+    $gift = recordGift($this->ada, 10000, giftDate: '2024-03-15');
+
+    $run = checkImport(ImportType::Gifts, <<<'CSV'
+        Donor ID,Gift ID,Amount,Date
+        C-1001,G-1,60,3/15/2024
+        C-1001,G-1,40,3/15/2024
+        C-1001,G-2,100,3/15/2024
+        CSV);
+
+    expect(array_column(importRows($run), 0))->toBe(['match', 'match', 'new'])
+        ->and($run->rows()->orderBy('row_number')->pluck('gift_id')->all())->toBe([$gift->id, $gift->id, null]);
+
+    $run = runImport($run);
+
+    expect(array_column(importRows($run), 0))->toBe(['skipped', 'skipped', 'created'])
+        ->and($gift->externalReferences()->pluck('external_id')->all())->toBe(['G-1'])
+        ->and(Gift::query()->count())->toBe(2);
+});
+
+it('still takes a gift on file for every row that has no ID to tell it apart', function () {
+    $gift = recordGift($this->ada, 10000, giftDate: '2024-03-15');
+
+    $run = checkImport(ImportType::Gifts, "Donor ID,Gift ID,Amount,Date\nC-1001,,100,3/15/2024\nC-1001,,100,3/15/2024\nC-1001,G-1,100,3/15/2024\n");
+
+    expect(array_column(importRows($run), 0))->toBe(['match', 'match', 'match']);
+
+    $run = runImport($run);
+
+    expect(array_column(importRows($run), 0))->toBe(['skipped', 'skipped', 'skipped'])
+        ->and($gift->externalReferences()->pluck('external_id')->all())->toBe(['G-1'])
+        ->and(Gift::query()->count())->toBe(1);
+});
+
 it('never fills in a gift that is on file', function () {
     $run = checkImport(ImportType::Gifts, "Donor ID,Amount,Date\nC-1001,100,3/15/2024\n");
 

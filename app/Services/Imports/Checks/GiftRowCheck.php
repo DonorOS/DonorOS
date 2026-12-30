@@ -73,7 +73,7 @@ final class GiftRowCheck
         return match (true) {
             $problem !== null => RowFinding::issue($problem, $values, $donor),
             $isRefund => $this->refund($run, $row, $values),
-            default => $this->standing($run, $values, $donor, (int) $values['amount_cents']),
+            default => $this->standing($run, $row, $values, $donor, (int) $values['amount_cents']),
         };
     }
 
@@ -123,7 +123,7 @@ final class GiftRowCheck
 
         // The gift on file, if there is one, is the gift of every part. It is looked for by what the parts come to.
         $totalCents = (int) $values['amount_cents'] + (int) $earlier->sum(fn (ImportRunRow $part): int => (int) ($part->parsed['amount_cents'] ?? 0));
-        $finding = $this->standing($run, $values, $donor, $totalCents);
+        $finding = $this->standing($run, $row, $values, $donor, $totalCents);
         $isLookAlike = $finding->status === ImportRowStatus::New && $finding->message !== null;
 
         $this->parts->mark($run, $row->row_number, $legacyId, [
@@ -220,15 +220,17 @@ final class GiftRowCheck
 
     /**
      * Whether the gift is new or on file, by its legacy ID or, failing
-     * that, by its donor, its date, and its amount.
+     * that, by its donor, its date, and its amount. A gift on file is the
+     * gift of one ID: the matcher is told the row, and leaves out a gift
+     * an earlier row with another ID is taken for, as the import will.
      *
      * @param  array<string, mixed>  $values
      * @param  int  $amountCents  The row's amount, or the total of the gift's parts so far.
      */
-    private function standing(ImportRun $run, array $values, ?Constituent $donor, int $amountCents): RowFinding
+    private function standing(ImportRun $run, ImportRunRow $row, array $values, ?Constituent $donor, int $amountCents): RowFinding
     {
         // A donor who is not on file yet has no gift on file.
-        $match = $donor === null ? null : $this->matcher->gift($donor, [...$values, 'amount_cents' => $amountCents], $run->reference_source);
+        $match = $donor === null ? null : $this->matcher->gift($donor, [...$values, 'amount_cents' => $amountCents], $run->reference_source, $row);
 
         if ($donor === null || $match === null) {
             return RowFinding::fresh($values, $donor);
@@ -257,7 +259,7 @@ final class GiftRowCheck
         $source = $run->reference_source;
         $refundOf = (string) $values['refund_of_legacy_gift_id'];
         $refunded = $this->matcher->refunded($refundOf, $source);
-        $match = $this->matcher->refund($refunded, $values, $source);
+        $match = $this->matcher->refund($refunded, $values, $source, $row);
 
         if ($match !== null && $match->isCertain) {
             return RowFinding::onFile("Already on file as gift {$match->gift->id}, with the same legacy ID.", $values, $match->gift->donor, $match->gift);

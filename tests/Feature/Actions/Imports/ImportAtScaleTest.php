@@ -388,6 +388,36 @@ it('checks and imports split gifts and refunds by reading the rows of each gift 
         ->and((int) Gift::query()->sum('amount_cents'))->toBe(6 * 7_500);
 });
 
+it('takes each gift on file for one of the rows a file numbers apart, with no more queries as the run goes on', function () {
+    Queue::fake();
+    OrganizationSetting::query()->sole()->forceFill(['default_fund_id' => Fund::factory()->create()->id])->save();
+    app(OrganizationSettingsService::class)->forget();
+    $donor = importedDonor('C-1');
+
+    foreach (range(1, 6) as $ignored) {
+        recordGift($donor, 10_000, giftDate: '2024-03-15');
+    }
+
+    $rows = array_map(fn (int $number): string => "C-1,G-{$number},100.00,3/15/2024", range(1, 12));
+    $run = app(StartImportAction::class)->handle(ImportType::Gifts, 'gifts.csv', "Donor ID,Gift ID,Amount,Date\n".implode("\n", $rows)."\n");
+    $run = app(SaveImportMappingAction::class)->handle($run, $run->mapping, ImportOptionsData::fromArray($run->options));
+
+    $checked = workOfThreeSlices(fn () => app(CheckImportRunAction::class)->handle($run, 3));
+
+    expect($checked[3])->toBe($checked[2]);
+
+    $run = app(ConfirmImportAction::class)->handle(app(CheckImportRunAction::class)->handle($run), DuplicatePolicy::Skip);
+
+    expect($run->only(['match_count', 'new_count']))->toBe(['match_count' => 6, 'new_count' => 6]);
+
+    $imported = workOfThreeSlices(fn () => app(ProcessImportRunAction::class)->handle($run, 3));
+    $run = app(ProcessImportRunAction::class)->handle($run);
+
+    expect($imported[2]['rows'])->toBe($imported[1]['rows'])
+        ->and($run->only(['skipped_count', 'created_count']))->toBe(['skipped_count' => 6, 'created_count' => 6])
+        ->and(Gift::query()->count())->toBe(12);
+});
+
 it('records a gift once when two workers take up its rows', function () {
     $run = app(CheckImportRunAction::class)->handle(splitGiftsToCheck(2));
     $run = app(ConfirmImportAction::class)->handle($run, DuplicatePolicy::Skip);

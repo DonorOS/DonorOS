@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 use App\Actions\Gifts\ReverseGiftAction;
 use App\Enums\ConstituentType;
+use App\Enums\ImportRowStatus;
 use App\Enums\ReversalReason;
 use App\Models\Constituent;
 use App\Models\Household;
+use App\Models\ImportRun;
+use App\Models\ImportRunRow;
 use App\Models\Interaction;
 use App\Services\Imports\ImportMatcher;
 use Illuminate\Support\Facades\Event;
@@ -108,6 +111,30 @@ it('does not take a gift for one its source numbers apart', function (array $row
     'an ID from another source: the same gift, as far as anyone can tell' => [['legacy_gift_id' => 'G-2'], ImportMatcher::SOURCE, true],
     'no ID at all' => [[], NORTHWIND, true],
 ]);
+
+it('leaves out, while a run is checked, a gift that an earlier row with another ID is taken for', function () {
+    $donor = Constituent::factory()->create();
+    $first = recordGift($donor, 10_000, giftDate: '2024-03-15');
+    $second = recordGift($donor, 10_000, giftDate: '2024-03-15');
+    $run = ImportRun::factory()->create();
+    ImportRunRow::factory()->for($run, 'run')->create(['row_number' => 3, 'status' => ImportRowStatus::Match, 'source_id' => 'G-1', 'gift_id' => $first->id]);
+    $before = ImportRunRow::factory()->for($run, 'run')->create(['row_number' => 2]);
+    $after = ImportRunRow::factory()->for($run, 'run')->create(['row_number' => 4]);
+    $ofAnotherRun = ImportRunRow::factory()->create(['row_number' => 4]);
+
+    $matcher = app(ImportMatcher::class);
+    $gift = fn (?string $legacyId, ?ImportRunRow $checking): ?int => $matcher
+        ->gift($donor, ['gift_date' => '2024-03-15', 'amount_cents' => 10_000, 'legacy_gift_id' => $legacyId], ImportMatcher::SOURCE, $checking)?->gift->id;
+
+    expect($gift('G-2', $after))->toBe($second->id)
+        // Another part of the gift the row was taken for, a row without an ID, and a row before it all find the first.
+        ->and($gift('G-1', $after))->toBe($first->id)
+        ->and($gift(null, $after))->toBe($first->id)
+        ->and($gift('G-2', $before))->toBe($first->id)
+        // So does a row of another run, and the import, which asks about no row.
+        ->and($gift('G-2', $ofAnotherRun))->toBe($first->id)
+        ->and($gift('G-2', null))->toBe($first->id);
+});
 
 it('finds the gift a refund names by the ID its own source gave it, and never takes a refund for one', function () {
     $donor = Constituent::factory()->create();
