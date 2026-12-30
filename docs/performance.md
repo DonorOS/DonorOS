@@ -116,7 +116,7 @@ A pass through the workspace with the large preset on file, for 1.9, found four 
 | Work | Before | After |
 | --- | ---: | ---: |
 | All Active Donors exported, 413,825 rows | did not finish | 39 s |
-| A year's statements run listing its recipients, 304,847 donors | one job of over 60 s | three jobs, none over 30 s |
+| A year's statements run listing its recipients, 304,847 donors | one job of 60 to 75 s | three jobs, none over 30 s |
 | Search in the top bar for three letters | 2.1 s | 1.2 s |
 | Search in the top bar for a surname 5,108 people share | 0.20 s | 0.15 s |
 | Campaigns, 36 of them | 9.7 s | 43 ms, and 3.0 s for what each has raised |
@@ -124,7 +124,7 @@ A pass through the workspace with the large preset on file, for 1.9, found four 
 
 - **Exports.** An export read its list 200 rows at a time, and ran the list's whole query again for each 200: 38 seconds for every thousand rows of All Active Donors. It then built the file in memory before sending it. An export now reads its query once, through a cursor on PostgreSQL, holds 500 rows at a time, and is streamed as it is read: 56 MB of memory at its peak, whatever the length. Major Donors, 92,628 rows, takes 16 seconds, and Unacknowledged Gifts, 1,064,094 rows, about two and a half minutes. An export is allowed fifteen minutes.
 - **The date of a donor's last gift**, a column of four views and their exports, asked which gifts stand across the whole ledger for each donor: 3.4 milliseconds a donor. Asked of one donor's gifts, it takes 0.8 milliseconds for 200 donors.
-- **Statement runs.** A run listed everyone it would write to in its first job, which reads every donor of the year, and a job is allowed 60 seconds. A run now lists for 30 seconds, saves where it stands, and queues the next job, and issues nothing until the list is whole.
+- **Statement runs.** A run listed everyone it would write to in its first job, which reads every donor of the year. That took 60 to 75 seconds, and a job that passes 75 fails its run. A run now lists for 30 seconds, saves where it stands, and queues the next job, and issues nothing until the list is whole.
 - **Search.** A word of three or four letters is in many names, and PostgreSQL took the gifts of everyone it names for a large part of the ledger and read the ledger to find them. It is now handed their ids and looks each one up. "Lee", in 4,993 names with 50,213 gifts, went from 2.1 seconds to 0.5 for that query.
 - **Campaigns and Funds.** Each page summed the ledger before it drew its table, once for each campaign on the page. The table is now drawn first, the page asks for the amounts once it is shown, and what the campaigns have raised is one query.
 
