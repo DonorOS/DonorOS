@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Filament\Pages\DataHealth;
 use App\Filament\Pages\Duplicates;
 use App\Jobs\BuildMatchKeys;
+use App\Livewire\DataHealthCount;
 use App\Models\Constituent;
 use App\Models\EmailAddress;
 use App\Models\OrganizationSetting;
@@ -34,7 +35,7 @@ it('shows what each check found, with a way into its list', function () {
     personOnFile('Elena', 'Morales', email: 'elena@example.org');
     buildMatchKeys();
 
-    openDataHealth()
+    Livewire::actingAs(User::factory()->create())->withoutLazyLoading()->test(DataHealth::class)
         ->assertOk()
         ->assertSeeInOrder(['Likely duplicates', 'Cannot be sent a receipt', 'Deceased with open items', 'No way to reach', 'Household role not set', 'Incomplete name', 'Dormant'])
         ->assertSeeHtml('href="'.Duplicates::getUrl().'"')
@@ -42,6 +43,40 @@ it('shows what each check found, with a way into its list', function () {
         ->assertSeeInOrder(['data-check="likely-duplicates"', 'data-count="1"', 'pair', 'data-check="cannot-be-receipted"', 'data-count="0"', 'None', 'data-check="incomplete-name"', 'data-count="1"', 'record'], false)
         ->assertActionHidden('export')
         ->assertDontSee('still comparing');
+});
+
+it('names the checks before it counts them', function () {
+    Constituent::factory()->create(['first_name' => 'Cher', 'last_name' => null]);
+
+    $this->actingAs(User::factory()->create())
+        ->get('/data-health')
+        ->assertOk()
+        ->assertSeeInOrder(['Likely duplicates', 'Cannot be sent a receipt', 'Incomplete name', 'Dormant'])
+        ->assertSeeHtml('data-counting')
+        ->assertDontSeeHtml('data-count=');
+});
+
+it('counts a check only for someone who may see the records, and only a check there is', function () {
+    Livewire::withoutLazyLoading()->test(DataHealthCount::class, ['check' => 'incomplete-name'])->assertForbidden();
+    Livewire::actingAs(User::factory()->viewer()->create())->withoutLazyLoading()->test(DataHealthCount::class, ['check' => 'incomplete-name'])->assertForbidden();
+    Livewire::actingAs(User::factory()->create())->withoutLazyLoading()->test(DataHealthCount::class, ['check' => 'everything'])->assertForbidden();
+
+    Constituent::factory()->count(2)->create(['last_name' => null]);
+
+    Livewire::actingAs(User::factory()->finance()->create())->withoutLazyLoading()->test(DataHealthCount::class, ['check' => 'incomplete-name'])
+        ->assertSeeHtml('data-count="2"')
+        ->assertSee('records')
+        ->assertDontSeeHtml('wire:poll');
+});
+
+it('counts the duplicates again while the records are still being compared', function () {
+    Queue::fake();
+    personOnFile('Elena', 'Morales', email: 'elena@example.org');
+    OrganizationSetting::query()->update(['match_keys_built_at' => null]);
+    $staff = User::factory()->create();
+
+    Livewire::actingAs($staff)->withoutLazyLoading()->test(DataHealthCount::class, ['check' => 'likely-duplicates'])->assertSeeHtml('wire:poll.15s');
+    Livewire::actingAs($staff)->withoutLazyLoading()->test(DataHealthCount::class, ['check' => 'dormant'])->assertDontSeeHtml('wire:poll');
 });
 
 it('lists the records one check found, with what is particular to each', function () {

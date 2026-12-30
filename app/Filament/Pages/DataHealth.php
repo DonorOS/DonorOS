@@ -192,6 +192,10 @@ final class DataHealth extends Page implements HasTable
     }
 
     /**
+     * The checks are named at once, and each is counted apart by
+     * `DataHealthCount`, so that the page waits for none of them and a
+     * quick check is not held up by a slow one.
+     *
      * @return array<string, mixed>
      */
     protected function getViewData(): array
@@ -202,9 +206,29 @@ final class DataHealth extends Page implements HasTable
         return [
             'selected' => $selected,
             'isChecking' => $health->isChecking(),
-            // The counts are worked out only where they are shown.
-            'findings' => $selected !== null ? [] : array_map(self::present(...), $health->summary()),
+            'checks' => $selected !== null ? [] : array_map(fn (DataHealthCheck $check): array => [
+                'key' => $check->key(),
+                'label' => $check->label(),
+                'description' => $check->description(),
+                'url' => self::urlFor($check->key()),
+            ], $health->checks()),
         ];
+    }
+
+    /**
+     * Where a check's list is. Duplicates are reviewed on a page of their own.
+     */
+    public static function urlFor(string $check): string
+    {
+        return $check === LikelyDuplicatesCheck::KEY ? Duplicates::getUrl() : self::getUrl(['check' => $check]);
+    }
+
+    /**
+     * What a check counts. Duplicates are counted in pairs.
+     */
+    public static function unit(string $check, int $count): string
+    {
+        return Str::plural($check === LikelyDuplicatesCheck::KEY ? 'pair' : 'record', $count);
     }
 
     /**
@@ -215,12 +239,10 @@ final class DataHealth extends Page implements HasTable
      */
     public static function present(DataHealthFinding $finding): array
     {
-        $isDuplicates = $finding->key === LikelyDuplicatesCheck::KEY;
-
         return [
             'finding' => $finding,
-            'unit' => Str::plural($isDuplicates ? 'pair' : 'record', $finding->count),
-            'url' => $isDuplicates ? Duplicates::getUrl() : self::getUrl(['check' => $finding->key]),
+            'unit' => self::unit($finding->key, $finding->count),
+            'url' => self::urlFor($finding->key),
         ];
     }
 
