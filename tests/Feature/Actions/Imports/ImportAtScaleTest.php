@@ -131,6 +131,27 @@ it('finds each person\'s organization without reading the rest of the run', func
         ->and(Affiliation::query()->count())->toBe(9);
 });
 
+it('tells apart the people a file numbers apart without reading the rest of the run', function () {
+    Queue::fake();
+    $rows = array_map(fn (int $number): string => "C-{$number},Olga,Fairbanks,{$number} Fir Lane,97477", range(1, 12));
+    $run = app(StartImportAction::class)->handle(ImportType::Constituents, 'namesakes.csv', "Donor ID,First Name,Last Name,Address,Zip\n".implode("\n", $rows)."\n");
+    $run = app(SaveImportMappingAction::class)->handle($run, $run->mapping, new ImportOptionsData);
+
+    $check = workOfThreeSlices(fn () => app(CheckImportRunAction::class)->handle($run, 3));
+
+    // Each row after the first reads the one row it looks like, and none of the rows between.
+    expect(array_column($check, 'rows'))->toBe([8, 9, 9])
+        ->and($check[3]['queries'])->toBe($check[2]['queries']);
+
+    $run = app(ConfirmImportAction::class)->handle(app(CheckImportRunAction::class)->handle($run), DuplicatePolicy::Skip);
+    $work = workOfThreeSlices(fn () => app(ProcessImportRunAction::class)->handle($run, 3));
+
+    expect($run->refresh()->only(['new_count', 'match_count']))->toBe(['new_count' => 12, 'match_count' => 0])
+        ->and(array_column($work, 'rows'))->toBe([6, 6, 6])
+        ->and($work[3]['queries'])->toBe($work[2]['queries'])
+        ->and(Constituent::query()->count())->toBe(9);
+});
+
 it('settles who is the primary member of each household without reading the rest of the run', function () {
     Queue::fake();
     $rows = array_map(fn (int $number): string => "C-{$number}a,Ben{$number},Vale,H-{$number},Spouse\nC-{$number}b,Ada{$number},Vale,H-{$number},Primary", range(1, 12));

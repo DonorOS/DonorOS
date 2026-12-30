@@ -17,6 +17,7 @@ use App\Models\Interaction;
 use App\Services\Constituents\MatchKeyService;
 use App\Services\Imports\Data\ConstituentMatch;
 use App\Services\Imports\Data\GiftMatch;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -63,6 +64,17 @@ final class ImportMatcher
     ) {}
 
     /**
+     * The constituent on file a row describes: the one with its legacy ID,
+     * or failing that one with its name and email address, an organization
+     * with its name, or a person with its name in its postal code.
+     *
+     * A row with a legacy ID of its own is not the record that carries
+     * another ID from the same source: two people of one name in one
+     * postal code are two people when their source numbers them apart. Such
+     * a row is taken for a record its source has not numbered, if one
+     * resembles it. Otherwise the record it resembles comes back marked as
+     * having another ID, for a note to say whom the row looks like.
+     *
      * @param  array<string, mixed>  $values  A constituent row as `ConstituentRowInterpreter` read it.
      * @param  string  $source  The name the run keeps identifiers under.
      */
@@ -78,61 +90,119 @@ final class ImportMatcher
             }
         }
 
+        $lookAlike = null;
+
+        foreach ($this->resemblances($values) as [$by, $candidates, $only]) {
+            $match = $this->resembling($candidates, $by, is_string($legacyId) ? $source : null, $only);
+
+            if ($match !== null && ! $match->hasAnotherId) {
+                return $match;
+            }
+
+            $lookAlike ??= $match;
+        }
+
+        return $lookAlike;
+    }
+
+    /**
+     * The ways a row can resemble a record on file, in the order they are
+     * tried: what the two share, the records to look among, and what a
+     * record must also pass once it is read.
+     *
+     * @param  array<string, mixed>  $values
+     * @return list<array{string, Builder<Constituent>, (Closure(Constituent): bool)|null}>
+     */
+    private function resemblances(array $values): array
+    {
         $name = $this->nameKey($values);
         $email = $values['email'] ?? null;
+        $sameName = fn (Constituent $constituent): bool => $this->nameKey($constituent->only(['first_name', 'last_name', 'organization_name'])) === $name;
+        $resemblances = [];
 
         if (is_string($email)) {
-            $match = Constituent::query()
-                ->whereHas('emailAddresses', fn (Builder $query) => $query->where('email', $email))
-                ->orderBy('id')
-                ->get()
-                ->first(fn (Constituent $constituent): bool => $this->nameKey($constituent->only(['first_name', 'last_name', 'organization_name'])) === $name);
-
-            if ($match !== null) {
-                return new ConstituentMatch($match, 'email and name');
-            }
+            $resemblances[] = [
+                'email and name',
+                Constituent::query()->whereHas('emailAddresses', fn (Builder $query) => $query->where('email', $email)),
+                $sameName,
+            ];
         }
 
         if ($values['type'] === ConstituentType::Organization->value) {
-            $match = Constituent::query()
-                ->where('type', ConstituentType::Organization)
-                ->whereRaw('lower(organization_name) = ?', [mb_strtolower((string) $values['organization_name'])])
-                ->orderBy('id')
-                ->first();
+            $resemblances[] = [
+                'name',
+                Constituent::query()
+                    ->where('type', ConstituentType::Organization)
+                    ->whereRaw('lower(organization_name) = ?', [mb_strtolower((string) $values['organization_name'])]),
+                null,
+            ];
 
-            return $match === null ? null : new ConstituentMatch($match, 'name');
+            return $resemblances;
         }
 
         $postalCode = $this->postalKey($values['address']['postal_code'] ?? null);
 
         if ($postalCode === null || $name === '') {
-            return null;
+            return $resemblances;
         }
 
-        $match = $this->keys->isBuilt()
-            ? Constituent::query()
-                ->where('type', ConstituentType::Individual)
-                ->whereIn('id', ConstituentMatchKey::query()
-                    ->select('constituent_id')
-                    ->where('kind', MatchKeyKind::NamePostal)
-                    ->where('key', $this->keys->namePostalKey($name, $postalCode)))
-                ->orderBy('id')
-                ->first()
-            : $this->individualBeforeKeys($values, $name, $postalCode);
+        $resemblances[] = $this->keys->isBuilt()
+            ? [
+                'name and postal code',
+                Constituent::query()
+                    ->where('type', ConstituentType::Individual)
+                    ->whereIn('id', ConstituentMatchKey::query()
+                        ->select('constituent_id')
+                        ->where('kind', MatchKeyKind::NamePostal)
+                        ->where('key', $this->keys->namePostalKey($name, $postalCode))),
+                null,
+            ]
+            : [
+                'name and postal code',
+                $this->individualsBeforeKeys($values),
+                fn (Constituent $constituent): bool => $this->nameKey($constituent->only(['first_name', 'last_name'])) === $name
+                    && $this->hasPostalCode($constituent, $postalCode),
+            ];
 
-        return $match === null ? null : new ConstituentMatch($match, 'name and postal code');
+        return $resemblances;
     }
 
     /**
-     * The person with a name and a postal code, read from the records
-     * themselves. An installation that had constituents before match keys
-     * existed builds them once, on the queue. Until it has, the keys do
-     * not yet hold everyone, and this reads every constituent of the
-     * surname.
+     * The earliest of the records a row resembles. A row with a legacy ID
+     * of its own takes one its source has not numbered before one it has.
+     *
+     * @param  Builder<Constituent>  $candidates
+     * @param  string|null  $numberedBy  The source of the row's own legacy ID, when it has one.
+     * @param  (Closure(Constituent): bool)|null  $only  What a record must also pass, once it is read.
+     */
+    private function resembling(Builder $candidates, string $by, ?string $numberedBy, ?Closure $only): ?ConstituentMatch
+    {
+        $candidates = $candidates
+            ->when($numberedBy !== null, fn (Builder $query) => $query
+                ->withExists(['externalReferences as has_another_id' => fn (Builder $query) => $query->where('source', $numberedBy)])
+                ->orderBy('has_another_id'))
+            ->orderBy('id');
+
+        $match = $only === null ? $candidates->first() : $candidates->get()->first($only);
+
+        return $match === null ? null : new ConstituentMatch(
+            $match,
+            $by,
+            hasAnotherId: $numberedBy !== null && (bool) $match->getAttribute('has_another_id'),
+        );
+    }
+
+    /**
+     * The people of a row's surname, to be compared by name and postal
+     * code as they are read. An installation that had constituents before
+     * match keys existed builds them once, on the queue. Until it has, the
+     * keys do not yet hold everyone, and this reads every constituent of
+     * the surname.
      *
      * @param  array<string, mixed>  $values
+     * @return Builder<Constituent>
      */
-    private function individualBeforeKeys(array $values, string $name, string $postalCode): ?Constituent
+    private function individualsBeforeKeys(array $values): Builder
     {
         return Constituent::query()
             ->where('type', ConstituentType::Individual)
@@ -140,11 +210,7 @@ final class ImportMatcher
                 is_string($values['last_name'] ?? null),
                 fn (Builder $query) => $query->whereRaw('lower(last_name) = ?', [mb_strtolower((string) $values['last_name'])]),
                 fn (Builder $query) => $query->whereRaw('lower(first_name) = ?', [mb_strtolower((string) $values['first_name'])]),
-            )
-            ->orderBy('id')
-            ->get()
-            ->first(fn (Constituent $constituent): bool => $this->nameKey($constituent->only(['first_name', 'last_name'])) === $name
-                && $this->hasPostalCode($constituent, $postalCode));
+            );
     }
 
     /**

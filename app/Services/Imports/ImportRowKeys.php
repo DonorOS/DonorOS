@@ -48,6 +48,35 @@ final class ImportRowKeys
     }
 
     /**
+     * The earlier row that has each of the keys, for the keys that one
+     * has, in the order the keys are given.
+     *
+     * @return array<string, int> The row's number, by its key.
+     */
+    public function earlierRows(ImportRun $run, int $rowNumber, string ...$keys): array
+    {
+        if ($keys === []) {
+            return [];
+        }
+
+        $rows = ImportRunRowKey::query()
+            ->where('import_run_id', $run->id)
+            ->whereIn('key', array_map($this->hash(...), $keys))
+            ->where('row_number', '<', $rowNumber)
+            ->pluck('row_number', 'key');
+
+        $found = [];
+
+        foreach ($keys as $key) {
+            if (isset($rows[$this->hash($key)])) {
+                $found[$key] = (int) $rows[$this->hash($key)];
+            }
+        }
+
+        return $found;
+    }
+
+    /**
      * Keep a row's keys for the rows after it. A key an earlier row has
      * stays that row's.
      */

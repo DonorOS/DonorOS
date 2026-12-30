@@ -36,6 +36,20 @@ it('tries a row\'s keys in the order they are given', function () {
         ->and($keys->earlierRow($run, 9, 'id:C-8', 'email:ada@example.org:adalovelace'))->toBe(2);
 });
 
+it('finds the earlier row of each key that has one, in the order the keys are given', function () {
+    $run = ImportRun::factory()->create();
+    $keys = app(ImportRowKeys::class);
+
+    $keys->remember($run, 2, 'email:ada@example.org:adalovelace');
+    $keys->remember($run, 3, 'id:C-7', 'email:ada@example.org:adalovelace');
+    $keys->remember($run, 9, 'postal:97477:adalovelace');
+
+    expect($keys->earlierRows($run, 9, 'id:C-7', 'postal:97477:adalovelace', 'email:ada@example.org:adalovelace'))
+        ->toBe(['id:C-7' => 3, 'email:ada@example.org:adalovelace' => 2])
+        ->and($keys->earlierRows($run, 3, 'id:C-7', 'email:ada@example.org:adalovelace'))->toBe(['email:ada@example.org:adalovelace' => 2])
+        ->and($keys->earlierRows($run, 9))->toBe([]);
+});
+
 it('does not take a row for an earlier row of itself', function () {
     $run = ImportRun::factory()->create();
     $keys = app(ImportRowKeys::class);

@@ -40,6 +40,17 @@ it('checks a file without recording a single gift', function () {
     }
 });
 
+it('records each gift for its own donor when a file numbers two people of one name apart', function () {
+    runImport(checkImport(ImportType::Constituents, "Donor ID,First Name,Last Name,Address,Zip\nC-1,Olga,Fairbanks,12 Fir Lane,97477\nC-2,Olga,Fairbanks,40 Oak Street,97477\n"));
+
+    $run = runImport(checkImport(ImportType::Gifts, "Donor ID,Gift ID,Amount,Date\nC-1,G-1,100,3/15/2024\nC-2,G-2,250,3/16/2024\n"));
+
+    expect($run->created_count)->toBe(2)
+        ->and(Gift::query()->with('donor.externalReferences')->orderBy('amount_cents')->get()
+            ->map(fn (Gift $gift): array => [$gift->amount_cents, $gift->donor->externalReferences->pluck('external_id')->all()])->all())
+        ->toBe([[10000, ['C-1']], [25000, ['C-2']]]);
+});
+
 it('records each row as a posted gift', function () {
     $building = Fund::factory()->restricted()->create(['name' => 'Building Fund', 'code' => 'BLDG', 'gl_code' => '4200']);
     $spring = Campaign::factory()->create(['name' => 'Spring Appeal', 'code' => 'SPR24']);

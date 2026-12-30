@@ -545,6 +545,131 @@ it('treats a row that repeats an earlier row of the file as already on file', fu
         ->and(Constituent::query()->count())->toBe(2);
 });
 
+const LOOKS_LIKE = ' Comes in as a record of its own. Compare the two after the import, and merge them if they are one.';
+
+it('brings in two records a file numbers apart as two, however alike they are', function (string $csv, string $by, string $name, DuplicatePolicy $policy) {
+    $run = checkImport(ImportType::Constituents, $csv);
+
+    expect($run->only(['new_count', 'match_count']))->toBe(['new_count' => 2, 'match_count' => 0])
+        ->and(importRows($run))->toBe([2 => ['new', null], 3 => ['new', 'Looks like row 2 of this file, which has another legacy ID.'.LOOKS_LIKE]]);
+
+    $run = runImport($run, $policy);
+
+    expect(importRows($run))->toBe([
+        2 => ['created', "Imported as {$name}."],
+        3 => ['created', "Imported as {$name}. Looks like {$name}, who has the same {$by} and another legacy ID. Compare the two, and merge them if they are one."],
+    ])
+        ->and(Constituent::query()->count())->toBe(2)
+        ->and(ExternalReference::query()->where('referenceable_type', 'constituent')->orderBy('external_id')->pluck('external_id', 'referenceable_id')->all())
+        ->toBe([$run->rows()->where('row_number', 2)->sole()->constituent_id => 'C-1', $run->rows()->where('row_number', 3)->sole()->constituent_id => 'C-2'])
+        ->and(PhoneNumber::query()->orderBy('number')->pluck('number')->all())->toBe(['541-555-0101', '541-555-0102']);
+})->with([
+    'two people of one name in one postal code' => [
+        "Donor ID,First Name,Last Name,Phone,Address,Zip\nC-1,Olga,Fairbanks,541-555-0101,12 Fir Lane,97477\nC-2,Olga,Fairbanks,541-555-0102,40 Oak Street,97477\n",
+        'name and postal code',
+        'Olga Fairbanks',
+    ],
+    'two people of one name who share an email address' => [
+        "Donor ID,First Name,Last Name,Email,Phone\nC-1,Olga,Fairbanks,olga@example.org,541-555-0101\nC-2,Olga,Fairbanks,olga@example.org,541-555-0102\n",
+        'email and name',
+        'Olga Fairbanks',
+    ],
+    'two organizations of one name' => [
+        "Donor ID,Organization,Phone,Address,Zip\nC-1,First Community Church,541-555-0101,1 Main Street,97477\nC-2,First Community Church,541-555-0102,8 High Street,97401\n",
+        'name',
+        'First Community Church',
+    ],
+])->with([
+    'skipping what is on file' => [DuplicatePolicy::Skip],
+    'filling in what is blank' => [DuplicatePolicy::UpdateBlanks],
+    'creating new records' => [DuplicatePolicy::CreateNew],
+]);
+
+it('does not take a row with an ID of its own for a record that has another from an earlier file', function () {
+    $onFile = personOnFile('Olga', 'Fairbanks', postalCode: '97477');
+    $onFile->externalReferences()->create(['source' => 'legacy_import', 'external_id' => 'C-1']);
+    buildMatchKeys();
+
+    $run = checkImport(ImportType::Constituents, "Donor ID,First Name,Last Name,Address,Zip\nC-2,Olga,Fairbanks,40 Oak Street,97477\n");
+
+    expect(importRows($run))->toBe([2 => ['new', 'Looks like Olga Fairbanks, who is on file with the same name and postal code and another legacy ID.'.LOOKS_LIKE]])
+        ->and($run->rows()->sole()->constituent_id)->toBeNull();
+
+    $run = runImport($run);
+
+    expect(Constituent::query()->count())->toBe(2)
+        ->and($onFile->externalReferences()->pluck('external_id')->all())->toBe(['C-1'])
+        ->and($run->rows()->sole()->constituent_id)->not->toBe($onFile->id);
+});
+
+it('still takes a row with an ID for a record that has none from its file', function (Closure $numbered) {
+    $onFile = personOnFile('Olga', 'Fairbanks', postalCode: '97477');
+    $numbered($onFile);
+    buildMatchKeys();
+
+    $run = checkImport(ImportType::Constituents, "Donor ID,First Name,Last Name,Address,Zip\nC-2,Olga,Fairbanks,40 Oak Street,97477\n");
+
+    expect(importRows($run))->toBe([2 => ['match', 'Already on file as Olga Fairbanks, with the same name and postal code.']]);
+
+    runImport($run);
+
+    expect(Constituent::query()->count())->toBe(1)
+        ->and($onFile->externalReferences()->where('source', 'legacy_import')->pluck('external_id')->all())->toBe(['C-2']);
+})->with([
+    'a record entered by hand' => [fn () => fn (Constituent $onFile) => null],
+    'a record another system numbered' => [fn () => fn (Constituent $onFile) => $onFile->externalReferences()->create(['source' => 'legacy_import:northwind', 'external_id' => 'C-1'])],
+]);
+
+it('takes one row for a record entered by hand, and brings in the next that looks like it as a record of its own', function (DuplicatePolicy $policy, int $constituents, array $ids) {
+    $onFile = personOnFile('Olga', 'Fairbanks', postalCode: '97477');
+    buildMatchKeys();
+
+    $run = checkImport(ImportType::Constituents, "Donor ID,First Name,Last Name,Address,Zip\nC-1,Olga,Fairbanks,12 Fir Lane,97477\nC-2,Olga,Fairbanks,40 Oak Street,97477\n");
+
+    expect(importRows($run))->toBe([
+        2 => ['match', 'Already on file as Olga Fairbanks, with the same name and postal code.'],
+        3 => ['new', 'Looks like Olga Fairbanks, who is on file with the same name and postal code. Row 2 of this file is taken for them and has another legacy ID.'.LOOKS_LIKE],
+    ]);
+
+    $run = runImport($run, $policy);
+
+    expect(Constituent::query()->count())->toBe($constituents)
+        ->and($onFile->externalReferences()->pluck('external_id')->all())->toBe($ids)
+        ->and($run->only(['created_count', 'skipped_count']))->toBe(['created_count' => $constituents - 1, 'skipped_count' => 3 - $constituents]);
+})->with([
+    'skipping what is on file' => [DuplicatePolicy::Skip, 2, ['C-1']],
+    'creating new records' => [DuplicatePolicy::CreateNew, 3, []],
+]);
+
+it('takes one numbered row for an earlier row that has no ID, and brings in the next as a record of its own', function () {
+    $run = checkImport(ImportType::Constituents, "Donor ID,First Name,Last Name,Address,Zip\n,Olga,Fairbanks,12 Fir Lane,97477\nC-1,Olga,Fairbanks,12 Fir Lane,97477\nC-2,Olga,Fairbanks,40 Oak Street,97477\n,Olga,Fairbanks,12 Fir Lane,97477\n");
+
+    expect(importRows($run))->toBe([
+        2 => ['new', null],
+        3 => ['match', 'The same as row 2 of this file.'],
+        4 => ['new', 'Looks like row 2 of this file. Row 3 is taken for it and has another legacy ID.'.LOOKS_LIKE],
+        5 => ['match', 'The same as row 2 of this file.'],
+    ]);
+
+    $run = runImport($run);
+    $first = $run->rows()->where('row_number', 2)->sole()->constituent_id;
+
+    expect($run->only(['created_count', 'skipped_count']))->toBe(['created_count' => 2, 'skipped_count' => 2])
+        ->and(Constituent::query()->count())->toBe(2)
+        ->and(ExternalReference::query()->where('referenceable_type', 'constituent')->orderBy('external_id')->pluck('external_id', 'referenceable_id')->all())
+        ->toBe([$first => 'C-1', $run->rows()->where('row_number', 4)->sole()->constituent_id => 'C-2']);
+});
+
+it('takes a row that gives an earlier row\'s ID again as that row', function () {
+    $run = checkImport(ImportType::Constituents, "Donor ID,First Name,Last Name,Address,Zip\nC-1,Olga,Fairbanks,12 Fir Lane,97477\nC-1,Olga,Fairbanks,12 Fir Lane,97477\n");
+
+    expect(importRows($run))->toBe([2 => ['new', null], 3 => ['match', 'The same as row 2 of this file.']]);
+
+    runImport($run);
+
+    expect(Constituent::query()->count())->toBe(1);
+});
+
 it('imports a file once, however often it is uploaded', function (DuplicatePolicy $policy) {
     runImport(checkImport(ImportType::Constituents, PEOPLE_CSV));
 

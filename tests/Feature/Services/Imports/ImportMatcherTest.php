@@ -186,3 +186,43 @@ it('takes the earliest of two people with one name in one postal code', function
 
     expect($match?->constituent->id)->toBe($first->id);
 });
+
+it('does not take a constituent for one their source numbers apart', function (array $row, string $source, bool $isSame) {
+    organizationReadyForReceipts();
+    $ada = personOnFile('Ada', 'Lovelace', email: 'ada@example.org', postalCode: '97477');
+    $ada->externalReferences()->create(['source' => NORTHWIND, 'external_id' => 'C-1']);
+    buildMatchKeys();
+
+    $match = app(ImportMatcher::class)->constituent(
+        ['type' => ConstituentType::Individual->value, 'legacy_id' => null, 'first_name' => 'Ada', 'last_name' => 'Lovelace', 'email' => null, 'address' => ['postal_code' => '97477'], ...$row],
+        $source,
+    );
+
+    expect($match?->constituent->id)->toBe($ada->id)
+        ->and($match?->hasAnotherId)->toBe(! $isSame)
+        ->and($match?->isCertain)->toBeFalse();
+})->with([
+    'another ID from the same source: someone else of that name' => [['legacy_id' => 'C-2'], NORTHWIND, false],
+    'another ID from the same source, and the same email address' => [['legacy_id' => 'C-2', 'email' => 'ada@example.org'], NORTHWIND, false],
+    'an ID from another source: the same person, as far as anyone can tell' => [['legacy_id' => 'C-2'], ImportMatcher::SOURCE, true],
+    'no ID at all' => [[], NORTHWIND, true],
+]);
+
+it('takes a row with an ID for the record its source has not numbered, before one it has', function () {
+    organizationReadyForReceipts();
+    $numbered = personOnFile('Ada', 'Lovelace', email: 'ada@example.org', postalCode: '97477');
+    $numbered->externalReferences()->create(['source' => NORTHWIND, 'external_id' => 'C-1']);
+    $byHand = personOnFile('Ada', 'Lovelace', postalCode: '97477');
+    buildMatchKeys();
+
+    $row = ['type' => ConstituentType::Individual->value, 'first_name' => 'Ada', 'last_name' => 'Lovelace', 'email' => 'ada@example.org', 'address' => ['postal_code' => '97477']];
+    $matcher = app(ImportMatcher::class);
+
+    $match = $matcher->constituent([...$row, 'legacy_id' => 'C-2'], NORTHWIND);
+
+    expect($match?->constituent->id)->toBe($byHand->id)
+        ->and($match?->by)->toBe('name and postal code')
+        ->and($match?->hasAnotherId)->toBeFalse()
+        // A row without an ID takes the earliest that resembles it, as it always has.
+        ->and($matcher->constituent([...$row, 'legacy_id' => null], NORTHWIND)?->constituent->id)->toBe($numbered->id);
+});

@@ -6,6 +6,7 @@ namespace App\Services\Imports;
 
 use App\Enums\HouseholdRole;
 use App\Enums\ImportRowStatus;
+use App\Enums\ImportRunStatus;
 use App\Enums\ImportType;
 use App\Models\ImportRun;
 use App\Models\ImportRunRow;
@@ -218,6 +219,21 @@ final class ImportRunService
             ->whereIn('status', [ImportRowStatus::New, ImportRowStatus::Created])
             ->where('parsed->affiliation_left_out', true)
             ->count();
+    }
+
+    /**
+     * How many rows of a checked file of constituents come in as a record
+     * of their own beside a record or an earlier row they look like,
+     * because each has a legacy ID of its own. The check leaves a note with
+     * each, and with no other new row.
+     */
+    public function lookAlikesCount(ImportRun $run): int
+    {
+        if ($run->type !== ImportType::Constituents || $run->status !== ImportRunStatus::Ready || $run->belongsToMigration()) {
+            return 0;
+        }
+
+        return $run->rows()->where('status', ImportRowStatus::New)->whereNotNull('message')->count();
     }
 
     /**

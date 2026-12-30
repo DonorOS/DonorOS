@@ -398,6 +398,7 @@ final class ViewImport extends Page implements HasTable
             'noun' => $run->type->noun(2),
             'figures' => $this->figures($run),
             'acknowledgedCount' => $run->status === ImportRunStatus::Ready ? $imports->acknowledgedCount($run) : 0,
+            'lookAlikes' => $imports->lookAlikesCount($run),
             // Counted from the rows once the queue has done with them, and not while it is at work.
             'moreContactDetails' => $run->status->isWorking() ? 0 : $imports->moreContactDetailsCount($run),
             'unstatedHouseholdRoles' => $run->status->isWorking() ? 0 : $imports->unstatedHouseholdRolesCount($run),

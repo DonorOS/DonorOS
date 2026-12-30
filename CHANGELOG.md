@@ -2,6 +2,27 @@
 
 All notable changes to DonorOS are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and DonorOS follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Upgrading
+
+- This release adds no migration and no setting.
+- **If you have imported a file of constituents with legacy IDs, look for two people brought in as one.** The fix below says how that happened. A record that two rows were taken for holds both of their IDs, as does a record a person merged. This statement lists them:
+
+  ```sql
+  select referenceable_id as constituent_id, count(*) as ids
+  from external_references
+  where referenceable_type = 'constituent' and source = 'legacy_import'
+  group by referenceable_id
+  having count(*) > 1;
+  ```
+
+- People who are on file with an ID from an uploaded file now come in again when a later file gives them another ID. If that file is from a different system, leave its ID column unmatched: [Rows already on file](docs/migrating.md#rows-already-on-file) says what then happens.
+
+### Fixed
+
+- **An uploaded file no longer brings two people in as one because they look alike.** A constituent row with a legacy ID of its own was taken for a record on file, or for an earlier row of the file, that had the same name and postal code, the same name and email address, or, for an organization, the same name, even where the other had a different ID. With **Skip them**, the row's ID was then kept with the other record: that person's gifts were recorded as the other's, and their email address, phone number, and address were not brought in. A file numbers its records apart, so such a row now comes in as a record of its own. The check says which record it looks like, the page says how many such rows there are, and the row's line in the finished import names the record again, for a person to compare the two and merge them if they are one. A row is still taken for a record that has no ID from an uploaded file, such as one entered by hand, and only one row is. A migration from another system was not affected: it takes only an ID as proof that a record is on file.
+
 ## [1.9.3] - 2026-12-30
 
 A receipt and an invitation each say what became of their email.
