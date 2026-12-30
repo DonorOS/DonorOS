@@ -14,6 +14,7 @@ use App\Models\EmailAddress;
 use App\Models\PhoneNumber;
 use App\Services\Constituents\Data\DuplicatePair;
 use App\Services\Constituents\Data\DuplicateRecord;
+use App\Services\Constituents\Data\DuplicateReview;
 use App\Services\Giving\Data\Period;
 use App\Services\Organization\OrganizationSettingsService;
 use Carbon\CarbonImmutable;
@@ -119,7 +120,23 @@ final class DuplicateConstituentService
      */
     public function count(DuplicateConfidence $confidence): int
     {
-        return DB::query()->fromSub($this->pairs($confidence), 'pairs')->count();
+        return $this->counts()[$confidence->value];
+    }
+
+    /**
+     * How many pairs of each confidence are waiting for review, by the
+     * confidence's value. The pairs are found once for both.
+     *
+     * @return array{likely: int, possible: int}
+     */
+    public function counts(): array
+    {
+        $found = DB::query()
+            ->fromSub($this->pairs(), 'pairs')
+            ->selectRaw('count(*) as every_pair, coalesce(sum(likely), 0) as likely_pairs')
+            ->first();
+
+        return $this->countsFrom($found);
     }
 
     /**
@@ -144,13 +161,38 @@ final class DuplicateConstituentService
      */
     public function page(DuplicateConfidence $confidence, int $page = 1, int $perPage = self::PER_PAGE): LengthAwarePaginator
     {
+        return $this->review($confidence, $page, $perPage)->pairs;
+    }
+
+    /**
+     * A page of the pairs of that confidence, with how many pairs of each
+     * confidence are waiting. Finding the pairs is the work, whatever is
+     * asked of them, so one statement finds them for the page and for both
+     * counts. A page past the last is the last.
+     */
+    public function review(DuplicateConfidence $confidence, int $page = 1, int $perPage = self::PER_PAGE): DuplicateReview
+    {
         $page = max(1, $page);
 
-        $rows = $this->pairs($confidence)
-            ->orderBy('a.constituent_id')
-            ->orderBy('b.constituent_id')
+        $counted = DB::query()
+            ->fromSub($this->pairs(), 'pairs')
+            ->select('pairs.constituent_id', 'pairs.other_constituent_id', 'pairs.likely')
+            ->selectRaw('count(*) over () as every_pair, sum(pairs.likely) over () as likely_pairs');
+
+        $rows = DB::query()
+            ->fromSub($counted, 'counted')
+            ->where('likely', $confidence === DuplicateConfidence::Likely ? 1 : 0)
+            ->orderBy('constituent_id')
+            ->orderBy('other_constituent_id')
             ->forPage($page, $perPage)
             ->get();
+
+        $counts = $rows->isEmpty() ? $this->counts() : $this->countsFrom($rows->first());
+        $lastPage = max(1, (int) ceil($counts[$confidence->value] / $perPage));
+
+        if ($rows->isEmpty() && $page > $lastPage) {
+            return $this->review($confidence, $lastPage, $perPage);
+        }
 
         $ids = array_values(array_unique([
             ...$rows->map(fn (object $row): int => (int) $row->constituent_id)->all(),
@@ -169,7 +211,10 @@ final class DuplicateConstituentService
             ))
             ->values();
 
-        return new LengthAwarePaginator($pairs, $this->count($confidence), $perPage, $page);
+        return new DuplicateReview(
+            pairs: new LengthAwarePaginator($pairs, $counts[$confidence->value], $perPage, $page),
+            counts: $counts,
+        );
     }
 
     /**
@@ -201,6 +246,22 @@ final class DuplicateConstituentService
     public function dismissedCount(): int
     {
         return DuplicateDismissal::query()->count();
+    }
+
+    /**
+     * The counts in a row that holds `every_pair` and `likely_pairs`.
+     *
+     * @return array{likely: int, possible: int}
+     */
+    private function countsFrom(?object $row): array
+    {
+        $every = (int) ($row->every_pair ?? 0);
+        $likely = (int) ($row->likely_pairs ?? 0);
+
+        return [
+            DuplicateConfidence::Likely->value => $likely,
+            DuplicateConfidence::Possible->value => $every - $likely,
+        ];
     }
 
     /**

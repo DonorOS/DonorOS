@@ -181,21 +181,26 @@ final class Duplicates extends Page
         $duplicates = app(DuplicateConstituentService::class);
         $confidence = DuplicateConfidence::tryFrom($this->tab);
 
-        $shown = $confidence === null
-            ? $duplicates->dismissed($this->pageNumber)
-            : $duplicates->page($confidence, $this->pageNumber);
+        // A merge or a dismissal can empty the last page: the service then gives the page that is now last.
+        if ($confidence !== null) {
+            $review = $duplicates->review($confidence, $this->pageNumber);
+            $shown = $review->pairs;
+            $counts = $review->counts;
+        } else {
+            $shown = $duplicates->dismissed($this->pageNumber);
+            $counts = $duplicates->counts();
 
-        // A merge or a dismissal can empty the last page. Step back to the one that is now last.
-        if ($shown->isEmpty() && $shown->total() > 0 && $this->pageNumber > $shown->lastPage()) {
-            $this->pageNumber = $shown->lastPage();
-
-            return $this->getViewData();
+            if ($shown->isEmpty() && $shown->total() > 0 && $this->pageNumber > $shown->lastPage()) {
+                $shown = $duplicates->dismissed($shown->lastPage());
+            }
         }
+
+        $this->pageNumber = $shown->currentPage();
 
         return [
             'tabs' => [
-                DuplicateConfidence::Likely->value => ['label' => 'Likely', 'count' => $duplicates->count(DuplicateConfidence::Likely)],
-                DuplicateConfidence::Possible->value => ['label' => 'Possible', 'count' => $duplicates->count(DuplicateConfidence::Possible)],
+                DuplicateConfidence::Likely->value => ['label' => 'Likely', 'count' => $counts[DuplicateConfidence::Likely->value]],
+                DuplicateConfidence::Possible->value => ['label' => 'Possible', 'count' => $counts[DuplicateConfidence::Possible->value]],
                 self::SET_ASIDE => ['label' => 'Set aside', 'count' => $duplicates->dismissedCount()],
             ],
             'confidence' => $confidence,

@@ -243,6 +243,52 @@ it('pages through the pairs in a steady order', function () {
         ->and($first->items()[0]->first->constituent->id)->toBeLessThan($second->items()[0]->first->constituent->id);
 });
 
+it('finds the pairs once for a page and for the counts of both confidences', function () {
+    foreach (range(1, 3) as $family) {
+        personOnFile('Elena', "Morales{$family}", email: "elena{$family}@example.org");
+        personOnFile('Elena', "Morales{$family}", email: "elena{$family}@example.org");
+    }
+    personOnFile('Marcus', 'Bell', street: '12 Mill St', postalCode: '97477');
+    personOnFile('Marcus', 'Bell', street: '40 Oak Ave', postalCode: '97477');
+    buildMatchKeys();
+    $duplicates = app(DuplicateConstituentService::class);
+
+    DB::enableQueryLog();
+    $review = $duplicates->review(DuplicateConfidence::Likely, 2, 2);
+    $comparisons = collect(DB::getQueryLog())->filter(fn (array $query): bool => str_contains($query['query'], 'count(*) between 2 and'));
+    DB::disableQueryLog();
+    DB::flushQueryLog();
+
+    expect($comparisons)->toHaveCount(1)
+        ->and($review->counts)->toBe(['likely' => 3, 'possible' => 1])
+        ->and($review->pairs->total())->toBe(3)
+        ->and($review->pairs->currentPage())->toBe(2)
+        ->and($review->pairs->items())->toHaveCount(1)
+        ->and($duplicates->counts())->toBe(['likely' => 3, 'possible' => 1])
+        ->and($duplicates->review(DuplicateConfidence::Possible)->counts)->toBe(['likely' => 3, 'possible' => 1])
+        ->and($duplicates->review(DuplicateConfidence::Possible)->pairs->items())->toHaveCount(1);
+});
+
+it('gives the last page when asked for one past it, and the counts when there are no pairs', function () {
+    $duplicates = app(DuplicateConstituentService::class);
+
+    expect($duplicates->counts())->toBe(['likely' => 0, 'possible' => 0])
+        ->and($duplicates->review(DuplicateConfidence::Likely, 4)->pairs->currentPage())->toBe(1);
+
+    foreach (range(1, 3) as $family) {
+        personOnFile('Elena', "Morales{$family}", email: "elena{$family}@example.org");
+        personOnFile('Elena', "Morales{$family}", email: "elena{$family}@example.org");
+    }
+    buildMatchKeys();
+
+    $review = $duplicates->review(DuplicateConfidence::Likely, 9, 2);
+
+    expect($review->pairs->currentPage())->toBe(2)
+        ->and($review->pairs->items())->toHaveCount(1)
+        ->and($review->counts)->toBe(['likely' => 3, 'possible' => 0])
+        ->and($duplicates->review(DuplicateConfidence::Possible, 9, 2)->pairs->currentPage())->toBe(1);
+});
+
 it('finds the pairs with statements that are no larger for more of them', function () {
     $enter = fn (int $from, int $to) => collect(range($from, $to))->each(function (int $family): void {
         personOnFile('Elena', "Morales{$family}", email: "elena{$family}@example.org");
