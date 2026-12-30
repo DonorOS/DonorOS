@@ -9,6 +9,7 @@ use App\Enums\HouseholdRole;
 use App\Models\Concerns\Archivable;
 use App\Services\Giving\Data\Period;
 use App\Services\Search\LiteralSearchService;
+use App\Services\Search\TrigramSearch;
 use Database\Factories\ConstituentFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -126,12 +127,26 @@ class Constituent extends Model
      * on PostgreSQL. Asked as one condition, the email address would make
      * the database read every constituent.
      *
+     * One or two characters are the exception. No index finds a text that
+     * short, and most constituents hold it, so gathering them all first is
+     * the slow way. It is asked of each constituent as the list is read in
+     * its order, and a page or a picker stops at the rows it shows.
+     *
      * @param  Builder<static>  $query
      */
     #[Scope]
     protected function search(Builder $query, string $term): void
     {
         $search = app(LiteralSearchService::class);
+        $byEmail = $search->whereContains(EmailAddress::query()->select('constituent_id'), 'email', $term);
+
+        if (TrigramSearch::isTooShortFor($term)) {
+            $query->where(fn (Builder $named) => $search
+                ->whereContains($search->whereContains($named, $this->qualifyColumn('display_name'), $term), $this->qualifyColumn('sort_name'), $term, 'or')
+                ->orWhereIn($this->qualifyColumn('id'), $byEmail));
+
+            return;
+        }
 
         $byName = $search->whereContains(
             $search->whereContains(self::query()->select('id'), 'display_name', $term),
@@ -139,7 +154,6 @@ class Constituent extends Model
             $term,
             'or',
         );
-        $byEmail = $search->whereContains(EmailAddress::query()->select('constituent_id'), 'email', $term);
 
         $query->whereIn($this->qualifyColumn('id'), $byName->union($byEmail));
     }

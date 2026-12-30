@@ -51,11 +51,20 @@ final readonly class WorkspaceSearchService
     /**
      * Keep the gifts that every word of the search names.
      *
+     * A word of one or two characters is asked of each gift as the ledger
+     * is read in its order: no index finds a text that short, most gifts
+     * hold it, and the search stops at the gifts it shows.
+     *
      * @param  Builder<Gift>  $gifts
      */
     public function gifts(Builder $gifts, string $search): void
     {
-        $words = $this->words($search);
+        $every = $this->words($search);
+        $words = array_values(array_filter($every, fn (string $word): bool => ! TrigramSearch::isTooShortFor($word)));
+
+        foreach (array_diff($every, $words) as $word) {
+            $this->keepGiftsHolding($gifts, $word);
+        }
 
         if (! $gifts->getQuery()->getConnection() instanceof PostgresConnection) {
             foreach ($words as $word) {
@@ -75,6 +84,38 @@ final readonly class WorkspaceSearchService
         );
 
         $gifts->whereRaw($named, $named->bindings());
+    }
+
+    /**
+     * Keep the gifts one short word names, as a condition on each gift. It
+     * names the gifts `giftsNamedBy()` finds: change the two together.
+     *
+     * @param  Builder<Gift>  $gifts
+     */
+    private function keepGiftsHolding(Builder $gifts, string $word): void
+    {
+        $id = $gifts->qualifyColumn('id');
+        $donors = $this->search->whereContains(Constituent::query()->select('id'), 'display_name', $word);
+        $references = $this->search->whereContains(
+            ExternalReference::query()->select('referenceable_id')->where('referenceable_type', (new Gift)->getMorphClass()),
+            'external_id',
+            $word,
+        );
+
+        $gifts->where(function (Builder $named) use ($gifts, $id, $word, $donors, $references): void {
+            $this->search->whereContains($named, $gifts->qualifyColumn('check_number'), $word);
+            $this->search->whereContains($named, $gifts->qualifyColumn('processor_payment_id'), $word, 'or');
+            $named->orWhereIn($gifts->qualifyColumn('donor_id'), $donors)->orWhereIn($id, $references);
+
+            // A receipt number is a whole number, so only a word of digits is part of one.
+            if (ctype_digit($word)) {
+                $named->orWhereExists(fn (QueryBuilder $receipts) => $receipts
+                    ->from('gift_receipt')
+                    ->join('receipts', 'receipts.id', '=', 'gift_receipt.receipt_id')
+                    ->whereColumn('gift_receipt.gift_id', $id)
+                    ->whereRaw('cast(receipts.receipt_number as text) like ?', ['%'.$word.'%']));
+            }
+        });
     }
 
     /**

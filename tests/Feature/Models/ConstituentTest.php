@@ -26,6 +26,12 @@ it('finds constituents by name or email address', function (string $term, array 
     'an email address' => ['countess@', ['ada']],
     'surrounding spaces' => ['  Lovelace ', ['ada']],
     'no match' => ['Turing', []],
+    'two letters of a name' => ['Lo', ['ada']],
+    'two letters of a name as lists sort it' => ['e,', ['ada']],
+    'one character of an email address' => ['@', ['ada']],
+    'two letters that a name and an email address both hold' => ['un', ['ada', 'credit']],
+    'two letters nobody has' => ['zq', []],
+    'one character that is a wildcard in a pattern' => ['_', []],
 ]);
 
 it('adds a constituent\'s net hard credit for a period', function () {

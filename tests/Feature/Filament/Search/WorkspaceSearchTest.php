@@ -83,7 +83,36 @@ it('finds a gift by its donor, check number, payment id, receipt number, or an i
     'the receipt number' => ['5550142'],
     'an id from another system' => ['LEGACY-90210'],
     'the donor and the check number together' => ['ada 774410'],
+    'two letters of the donor' => ['Lo'],
+    'two digits of the check number' => ['77'],
+    'two characters of the payment id' => ['Qx'],
+    'two digits of the receipt number' => ['55'],
+    'two characters of an id from another system' => ['Y-'],
+    'two letters of the donor and the check number together' => ['Lo 774410'],
+    'two short words' => ['Lo 77'],
 ]);
+
+it('finds a gift only when a word of one or two characters names it too', function () {
+    recordGift(Constituent::factory()->create(['first_name' => 'Ada', 'last_name' => 'Lovelace']), 25_000, checkNumber: '774410');
+    recordGift(Constituent::factory()->create(['first_name' => 'Grace', 'last_name' => 'Hopper']), 10_000, checkNumber: '1201');
+
+    expect(searchWorkspace('Ho 774410')['gifts'] ?? [])->toBe([])
+        ->and(searchWorkspace('Lo 12')['gifts'] ?? [])->toBe([])
+        ->and(searchWorkspace('_')['gifts'] ?? [])->toBe([])
+        ->and(array_keys(searchWorkspace('Ho 12')['gifts'] ?? []))->toBe(['$100.00 from Grace Hopper'])
+        ->and(array_keys(searchWorkspace('e')['gifts'] ?? []))->toBe(['$100.00 from Grace Hopper', '$250.00 from Ada Lovelace']);
+});
+
+it('finds constituents by one or two characters of a name or an email address', function () {
+    $ada = Constituent::factory()->create(['first_name' => 'Ada', 'last_name' => 'Lovelace']);
+    EmailAddress::factory()->create(['constituent_id' => $ada->id, 'email' => 'countess@example.org']);
+    Constituent::factory()->create(['first_name' => 'Grace', 'last_name' => 'Hopper']);
+
+    expect(array_keys(searchWorkspace('Lo')['People & Households'] ?? []))->toBe(['Ada Lovelace'])
+        ->and(array_keys(searchWorkspace('@')['People & Households'] ?? []))->toBe(['Ada Lovelace'])
+        ->and(array_keys(searchWorkspace('Lo @')['People & Households'] ?? []))->toBe(['Ada Lovelace'])
+        ->and(searchWorkspace('zq'))->toBe([]);
+});
 
 it('finds a gift only when every word names it', function () {
     recordGift(Constituent::factory()->create(['first_name' => 'Ada', 'last_name' => 'Lovelace']), 25_000, checkNumber: '774410');
