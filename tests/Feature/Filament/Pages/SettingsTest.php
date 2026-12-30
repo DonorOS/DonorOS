@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use App\Filament\Pages\Home;
 use App\Filament\Pages\Settings;
+use App\Livewire\HomeFigures;
 use App\Models\Constituent;
 use App\Models\Fund;
 use App\Models\OrganizationSetting;
@@ -54,7 +54,7 @@ it('saves the organization profile, and the Home page measures against the new g
         'annual_goal_cents' => 30_000_000,
     ]);
 
-    Livewire::test(Home::class)->assertSeeInOrder(['FY 2026–27 revenue', '$75,000', '25% of the $300,000 goal']);
+    Livewire::withoutLazyLoading()->test(HomeFigures::class)->assertSeeInOrder(['FY 2026–27 revenue', '$75,000', '25% of the $300,000 goal']);
 });
 
 it('clears the goal when the field is left blank', function () {
@@ -64,7 +64,7 @@ it('clears the goal when the field is left blank', function () {
 
     expect(OrganizationSetting::query()->sole()->annual_goal_cents)->toBeNull();
 
-    Livewire::test(Home::class)->assertSee('Set an annual goal');
+    Livewire::withoutLazyLoading()->test(HomeFigures::class)->assertSee('Set an annual goal');
 });
 
 it('refuses settings that are incomplete or not money', function (array $data, array $errors) {

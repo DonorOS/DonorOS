@@ -7,6 +7,7 @@ use App\Enums\DemoAccount;
 use App\Enums\DuotoneIcon;
 use App\Enums\GiftEntryType;
 use App\Filament\Auth\Login;
+use App\Livewire\HomeFigures;
 use App\Livewire\QuickGift;
 use App\Models\Constituent;
 use App\Models\Gift;
@@ -143,12 +144,15 @@ it('renders the workspace against the demo data', function () {
     $reversal = Gift::query()->where('entry_type', GiftEntryType::Reversal)->orderBy('id')->firstOrFail();
 
     $this->get('/')->assertOk()->assertSeeInOrder([
+        '2026 revenue', 'Donor retention', 'Monthly sustainers', 'Unacknowledged gifts',
+        'Stewardship queue', '13 items',
+        'Recent gifts', 'Hard credit',
+    ]);
+    Livewire::withoutLazyLoading()->test(HomeFigures::class)->assertSeeInOrder([
         '2026 revenue', '$211,949.25', '70% of the $300,000 goal',
         'Donor retention', '71%',
         'Monthly sustainers', '14', '$435.00 each month',
         'Unacknowledged gifts', '72',
-        'Stewardship queue', '13 items',
-        'Recent gifts', 'Hard credit',
     ]);
     $this->get('/people')->assertOk()->assertSee('Showing 1 to 25 of 164 results');
     $this->get('/gifts')->assertOk()->assertSee('Showing 1 to 25 of 831 results');

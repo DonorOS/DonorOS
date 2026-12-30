@@ -190,16 +190,12 @@ final class Home extends Page
         $queue = app(StewardshipQueueService::class)->items();
 
         return [
-            'kpis' => $dashboard->kpis(),
             'queue' => $queue->take($this->queueShown),
             'queueCount' => $queue->count(),
             'queueMore' => min(self::QUEUE_PAGE, max(0, $queue->count() - $this->queueShown)),
             'recentGifts' => $dashboard->recentGifts(),
             'money' => app(MoneyService::class),
             'extensionWidgets' => app(ExtensionParts::class)->homeWidgets(),
-            'unacknowledgedUrl' => GiftResource::canAccess()
-                ? GiftResource::getUrl('index', ['filters' => ['acknowledgment' => ['value' => 'unacknowledged']]])
-                : null,
             'canOpenPeople' => ConstituentResource::canAccess(),
             'canOpenGifts' => GiftResource::canAccess(),
             'gettingStarted' => $this->gettingStarted(),

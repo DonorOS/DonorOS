@@ -13,6 +13,7 @@ use App\Filament\Pages\Reports\UnacknowledgedGifts;
 use App\Filament\Resources\Constituents\Pages\ListConstituents;
 use App\Filament\Resources\Constituents\Pages\ViewConstituent;
 use App\Filament\Resources\GiftBatches\Pages\EnterGiftBatch;
+use App\Livewire\HomeFigures;
 use App\Livewire\QuickGift;
 use App\Models\Affiliation;
 use App\Models\Campaign;
@@ -320,9 +321,13 @@ it('shows a viewer Home without a way into its records or its work', function ()
 
     $page = Livewire::actingAs(staff(UserRole::Viewer))->test(Home::class);
 
+    Livewire::actingAs(staff(UserRole::Viewer))->withoutLazyLoading()->test(HomeFigures::class)
+        ->assertSee('Waiting to be thanked')
+        ->assertDontSee('Review the queue')
+        ->assertDontSee('/gifts');
+
     $page->assertOk()
         ->assertSee('Ada Lovelace')
-        ->assertSee('Waiting to be thanked')
         ->assertDontSee("/people/{$ada->id}")
         ->assertDontSee("/gifts/{$gift->id}")
         ->assertDontSee('All gifts')
@@ -350,8 +355,11 @@ it('shows finance the stewardship queue to read, and development staff to work',
 
     Livewire::actingAs(staff(UserRole::Finance))->test(Home::class)
         ->assertSee("/people/{$ada->id}")
-        ->assertSee('Review the queue')
         ->assertActionHidden('completeTask', ['task' => $task->id]);
+
+    Livewire::actingAs(staff(UserRole::Finance))->withoutLazyLoading()->test(HomeFigures::class)
+        ->assertSee('Review the queue')
+        ->assertSee('/gifts');
 
     Livewire::actingAs(staff(UserRole::Development))->test(Home::class)
         ->assertActionVisible('completeTask', ['task' => $task->id])

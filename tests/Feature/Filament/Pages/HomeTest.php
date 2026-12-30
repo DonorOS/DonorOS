@@ -18,6 +18,7 @@ use App\Filament\Pages\Reports\RecurringAttention;
 use App\Filament\Resources\Gifts\GiftResource;
 use App\Jobs\BuildMatchKeys;
 use App\Livewire\DataHealthSummary;
+use App\Livewire\HomeFigures;
 use App\Livewire\StewardshipCues;
 use App\Models\Campaign;
 use App\Models\Constituent;
@@ -250,23 +251,36 @@ it('shows a gift recorded from Quick Gift without a reload', function () {
     recordGift(Constituent::factory()->create(['first_name' => 'Ada', 'last_name' => 'Lovelace']), 12_300, giftDate: '2026-12-12');
 
     $page->dispatch('gift-recorded')
-        ->assertSeeInOrder(['2026 revenue', '$123', 'Recent gifts', 'Ada Lovelace', '$123.00']);
+        ->assertSeeInOrder(['Recent gifts', 'Ada Lovelace', '$123.00']);
 });
 
-it('draws Home before it counts the cues and the checks, and counts them after', function () {
+it('works out the figures again when a gift is recorded from Quick Gift', function () {
+    $this->travelTo('2026-12-12 10:00:00');
+    $figures = Livewire::actingAs(User::factory()->create())->withoutLazyLoading()->test(HomeFigures::class)
+        ->assertSeeInOrder(['2026 revenue', '$0', 'Unacknowledged gifts', '0']);
+
+    recordGift(Constituent::factory()->create(), 12_300, giftDate: '2026-12-12');
+
+    $figures->dispatch('gift-recorded')->assertSeeInOrder(['2026 revenue', '$123', 'Unacknowledged gifts', '1', 'Review the queue']);
+});
+
+it('draws Home before it works out the figures, the cues, and the checks', function () {
     $this->travelTo('2026-12-12 10:00:00');
 
     $this->actingAs(User::factory()->create())
         ->get('/')
         ->assertOk()
-        ->assertSee('Stewardship queue')
+        ->assertSeeInOrder(['2026 revenue', 'Donor retention', 'Monthly sustainers', 'Unacknowledged gifts', 'Stewardship queue'])
+        ->assertSeeHtml('data-figures-loading')
+        ->assertDontSee('Every gift has been thanked')
         ->assertSeeInOrder(['Worth a look', 'Counting the donors worth a look…', 'Recent gifts', 'Data health', 'Checking the records on file…'])
         ->assertDontSeeHtml('data-cue=')
         ->assertDontSee('Every check is clear.');
 });
 
-it('counts the cues and the checks only for someone who may see them', function () {
+it('works out the figures, the cues, and the checks only for someone who may see them', function () {
     Livewire::withoutLazyLoading()->test(StewardshipCues::class)->assertForbidden();
+    Livewire::withoutLazyLoading()->test(HomeFigures::class)->assertForbidden();
 
     Livewire::actingAs(User::factory()->viewer()->create())->withoutLazyLoading()->test(DataHealthSummary::class)->assertForbidden();
 });
