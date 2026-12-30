@@ -77,6 +77,8 @@ it('has no demo checkout and no demo gateway', function () {
 });
 
 it('sends an invitation and leaves no notice about a demo', function () {
+    emailProviderAccepts();
+
     Livewire::actingAs(User::factory()->create())
         ->test(TeamAndAccess::class)
         ->callAction('invite', data: ['name' => 'Grace Hopper', 'email' => 'grace@example.org', 'role' => UserRole::Development->value])

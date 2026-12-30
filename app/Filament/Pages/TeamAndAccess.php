@@ -19,6 +19,7 @@ use App\Models\OrganizationSetting;
 use App\Models\User;
 use App\Services\Auth\TwoStepSignIn;
 use App\Services\Demo\DemoMode;
+use App\Services\Mail\OutgoingMail;
 use App\Services\Users\InvitationLinkService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Radio;
@@ -48,6 +49,11 @@ final class TeamAndAccess extends Page implements HasTable
     use InteractsWithTable;
     use ReportsInvariantViolations;
     use RequiresAbility;
+
+    /**
+     * What an admin is told when an invitation is made and no email goes out.
+     */
+    private const string NOTHING_EMAILED = 'DonorOS is not set up to send email, so nothing was emailed. Copy the invitation link from the list and send it yourself.';
 
     protected static ?string $title = 'Team & Access';
 
@@ -141,11 +147,17 @@ final class TeamAndAccess extends Page implements HasTable
                         'url' => $links->for($record),
                         'expires' => $links->expiresAt($record),
                     ]))
-                    ->modalSubmitActionLabel('Email it again')
+                    ->modalSubmitActionLabel(fn (): string => self::emailsInvitations() ? 'Email it again' : 'Renew the link')
                     ->action(function (User $record, Action $action, InviteUserAction $invite): void {
                         $user = $this->attempt($action, fn (): User => $invite->resend($record));
 
-                        Notification::make()->success()->title(e("Invitation sent to {$user->email}"))->send();
+                        self::emailsInvitations()
+                            ? Notification::make()->success()->title(e("Invitation sent to {$user->email}"))->send()
+                            : Notification::make()
+                                ->success()
+                                ->title(e("Invitation link renewed for {$user->name}"))
+                                ->body(self::NOTHING_EMAILED)
+                                ->send();
                     }),
                 Action::make('turnOffTwoStep')
                     ->label('Turn off two-step sign-in')
@@ -221,8 +233,10 @@ final class TeamAndAccess extends Page implements HasTable
                 ->icon(Heroicon::Plus)
                 ->modalWidth(Width::Large)
                 ->modalHeading('Invite someone')
-                ->modalDescription('They are emailed a link to choose their password. You can also copy the link from this page.')
-                ->modalSubmitActionLabel('Send invitation')
+                ->modalDescription(fn (): string => self::emailsInvitations()
+                    ? 'They are emailed a link to choose their password. You can also copy the link from this page.'
+                    : 'They choose their password through a link. DonorOS is not set up to send email, so nothing is emailed: copy the link from this page and send it yourself.')
+                ->modalSubmitActionLabel(fn (): string => self::emailsInvitations() ? 'Send invitation' : 'Create invitation')
                 ->schema([
                     TextInput::make('name')
                         ->required()
@@ -240,13 +254,30 @@ final class TeamAndAccess extends Page implements HasTable
                         self::role($data['role']),
                     ));
 
-                    Notification::make()
-                        ->success()
-                        ->title(e("Invitation sent to {$user->email}"))
-                        ->body('If it does not arrive, copy the invitation link from the list and send it yourself.')
-                        ->send();
+                    self::emailsInvitations()
+                        ? Notification::make()
+                            ->success()
+                            ->title(e("Invitation sent to {$user->email}"))
+                            ->body('If it does not arrive, copy the invitation link from the list and send it yourself.')
+                            ->send()
+                        : Notification::make()
+                            ->success()
+                            ->title(e("Invitation ready for {$user->name}"))
+                            ->body(self::NOTHING_EMAILED)
+                            ->send();
                 }),
         ];
+    }
+
+    /**
+     * Whether an invitation reaches the person by email. Until the
+     * installation has a mail provider the message is only written to the
+     * server's log, and the page says that nothing was emailed. A public
+     * demo holds the message back and says so itself.
+     */
+    private static function emailsInvitations(): bool
+    {
+        return app(OutgoingMail::class)->isSetUp() || app(DemoMode::class)->isEnabled();
     }
 
     private static function roleField(): Radio

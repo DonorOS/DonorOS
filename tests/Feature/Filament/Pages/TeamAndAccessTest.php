@@ -47,10 +47,20 @@ it('lists everyone with their role, status, and last sign-in', function () {
 });
 
 it('invites someone and sends them a link', function () {
+    emailIsSetUp();
+
     teamAndAccess()
-        ->callAction('invite', data: ['name' => 'Grace Hopper', 'email' => 'grace@example.org', 'role' => UserRole::Development->value])
+        ->mountAction('invite')
+        ->assertMountedActionModalSee(['They are emailed a link to choose their password.', 'Send invitation'])
+        ->setActionData(['name' => 'Grace Hopper', 'email' => 'grace@example.org', 'role' => UserRole::Development->value])
+        ->callMountedAction()
         ->assertHasNoFormErrors()
-        ->assertNotified('Invitation sent to grace@example.org');
+        ->assertNotified(
+            Notification::make()
+                ->success()
+                ->title('Invitation sent to grace@example.org')
+                ->body('If it does not arrive, copy the invitation link from the list and send it yourself.'),
+        );
 
     $grace = User::query()->where('email', 'grace@example.org')->firstOrFail();
 
@@ -84,13 +94,59 @@ it('says so when the address already has an account, and keeps what was typed', 
     Mail::assertNothingQueued();
 });
 
+it('says that nothing was emailed, and where the link is, until the installation sends email', function (string $mailer) {
+    config(['mail.default' => $mailer]);
+
+    teamAndAccess()
+        ->mountAction('invite')
+        ->assertMountedActionModalSee(['DonorOS is not set up to send email, so nothing is emailed', 'Create invitation'])
+        ->assertMountedActionModalDontSee(['They are emailed a link', 'Send invitation'])
+        ->setActionData(['name' => 'Grace Hopper', 'email' => 'grace@example.org', 'role' => UserRole::Development->value])
+        ->callMountedAction()
+        ->assertHasNoFormErrors()
+        ->assertNotified(
+            Notification::make()
+                ->success()
+                ->title('Invitation ready for Grace Hopper')
+                ->body('DonorOS is not set up to send email, so nothing was emailed. Copy the invitation link from the list and send it yourself.'),
+        )
+        ->assertNotNotified('Invitation sent to grace@example.org');
+
+    $grace = User::query()->where('email', 'grace@example.org')->firstOrFail();
+
+    expect($grace->status())->toBe(UserStatus::Invited);
+
+    teamAndAccess()
+        ->mountTableAction('invitationLink', $grace)
+        ->assertMountedActionModalSee(["/invitation/{$grace->id}?expires=", 'Renew the link'])
+        ->assertMountedActionModalDontSee('Email it again');
+})->with(['log', 'array']);
+
+it('renews an invitation\'s link, and says that nothing was emailed, until the installation sends email', function () {
+    $grace = User::factory()->invited()->viewer()->create(['name' => 'Grace Hopper', 'email' => 'grace@example.org', 'invited_at' => '2026-12-01 10:00:00']);
+
+    teamAndAccess()
+        ->mountTableAction('invitationLink', $grace)
+        ->callMountedTableAction()
+        ->assertNotified(
+            Notification::make()
+                ->success()
+                ->title('Invitation link renewed for Grace Hopper')
+                ->body('DonorOS is not set up to send email, so nothing was emailed. Copy the invitation link from the list and send it yourself.'),
+        )
+        ->assertNotNotified('Invitation sent to grace@example.org');
+
+    expect($grace->refresh()->invited_at->toDateString())->toBe('2026-12-12');
+});
+
 it('shows an invitation\'s link to copy, and sends it again', function () {
+    emailIsSetUp();
     $grace = User::factory()->invited()->viewer()->create(['email' => 'grace@example.org', 'invited_at' => '2026-12-01 10:00:00']);
 
     teamAndAccess()
         ->mountTableAction('invitationLink', $grace)
         ->assertMountedActionModalSee("/invitation/{$grace->id}?expires=")
-        ->assertMountedActionModalSee('Works until December 8, 2026')
+        ->assertMountedActionModalSee(['Works until December 8, 2026', 'Email it again'])
         ->callMountedTableAction()
         ->assertNotified('Invitation sent to grace@example.org');
 

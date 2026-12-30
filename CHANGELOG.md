@@ -11,6 +11,7 @@ All notable changes to DonorOS are recorded here. The format follows [Keep a Cha
 ### Fixed
 
 - **A receipt says it was emailed only once it was.** A receipt was marked as emailed when its message was put on the queue, and stayed so when the mail provider refused the message. A receipt now says that it is waiting to be emailed until the provider has accepted the message, and that it could not be emailed when the provider refuses it or the queue gives up. The Receipts tab says how many are waiting and how many could not be emailed in the last 30 days, and lists those with a link to each donor and each PDF. A run's column is headed **To email**, which is what it counts. Why a message was refused is in the server's log, and is not kept with the receipt.
+- **Team & Access no longer says "Invitation sent" where no email is set up.** Until the installation sends email it says that the invitation is ready and that nothing was emailed, and points to the link to copy. The link's dialog offers to renew the link in place of emailing it again.
 
 ## [1.9.2] - 2026-12-30
 

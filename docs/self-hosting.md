@@ -90,7 +90,7 @@ The stack sets the rest itself: the database connection, and the database as the
 
 ### Email
 
-DonorOS emails receipts, year-end statements, invitations to your team, and password reset links. Until a mailer is set, no receipt or statement is emailed: each goes to print instead, and a donor with no mailing address is held back. An invitation or a password reset link is written to the log instead of being sent. Set these to send:
+DonorOS emails receipts, year-end statements, invitations to your team, and password reset links. Until a mailer is set, no receipt or statement is emailed: each goes to print instead, and a donor with no mailing address is held back. An invitation or a password reset link is written to the log instead of being sent, and Team & Access says that nothing was emailed and offers the invitation's link to copy. Set these to send:
 
 ```ini
 MAIL_MAILER=smtp
