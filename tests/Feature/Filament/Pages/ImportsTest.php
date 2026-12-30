@@ -417,6 +417,19 @@ it('says how many constituents have more email addresses or phone numbers than D
         ->assertDontSeeHtml('data-import-more-contact-details');
 });
 
+it('says how many rows come in beside a record they look like, because the file numbers them apart', function () {
+    $run = checkImport(ImportType::Constituents, "Donor ID,First Name,Last Name,Address,Zip\nC-1,Olga,Fairbanks,12 Fir Lane,97477\nC-2,Olga,Fairbanks,40 Oak Street,97477\nC-3,Olga,Fairbanks,7 Elm Court,97477\n", by: $this->admin);
+
+    importPage($run, $this->admin)
+        ->assertSee('Ready to import')
+        ->assertSeeHtml('data-import-look-alikes')
+        ->assertSeeInOrder(['2 rows look', 'like a record on file or an earlier row', 'each comes', 'in as a record of its own', 'merge the two if they are one.'])
+        ->assertSee('Looks like row 2 of this file, which has another legacy ID.');
+
+    importPage(checkImport(ImportType::Constituents, "First Name,Last Name,Address,Zip\nOlga,Fairbanks,12 Fir Lane,97477\nOlga,Fairbanks,40 Oak Street,97477\n", by: $this->admin), $this->admin)
+        ->assertDontSeeHtml('data-import-look-alikes');
+});
+
 it('says how many people name an organization that cannot be found', function () {
     $run = checkImport(ImportType::Constituents, "First Name,Last Name,Organization,Employer\n,,Harbor Fund,\nAda,Vale,,Harbor Fund\nBen,Hart,,Unknown Works\n", by: $this->admin);
 

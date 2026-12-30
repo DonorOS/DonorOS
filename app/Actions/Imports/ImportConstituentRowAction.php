@@ -24,6 +24,7 @@ use App\Models\Address;
 use App\Models\Constituent;
 use App\Models\ImportRun;
 use App\Models\ImportRunRow;
+use App\Services\Imports\Data\ConstituentMatch;
 use App\Services\Imports\ImportMatcher;
 use App\Services\Imports\ImportValueParser;
 use Illuminate\Database\Eloquent\Builder;
@@ -75,8 +76,9 @@ final class ImportConstituentRowAction
             $source = $run->reference_source;
             $match = $this->matcher->constituent($values, $source);
 
-            if ($match === null) {
-                return $this->create($run, $values);
+            // A record that carries another ID from the row's source is someone else, however alike the two are.
+            if ($match === null || $match->hasAnotherId) {
+                return $this->create($run, $values, $match);
             }
 
             $existing = $match->constituent;
@@ -99,10 +101,11 @@ final class ImportConstituentRowAction
 
     /**
      * @param  array<string, mixed>  $values
+     * @param  ConstituentMatch|null  $lookAlike  The record on file the row resembles and is numbered apart from, which the row's message names.
      *
      * @throws InvariantViolationException
      */
-    private function create(ImportRun $run, array $values): ImportRowOutcome
+    private function create(ImportRun $run, array $values, ?ConstituentMatch $lookAlike = null): ImportRowOutcome
     {
         $source = $run->reference_source;
         $isIndividual = $values['type'] === ConstituentType::Individual->value;
@@ -167,7 +170,9 @@ final class ImportConstituentRowAction
         }
 
         return ImportRowOutcome::created(
-            "Imported as {$constituent->display_name}.".(is_string($organization) ? " {$organization} Nothing is kept of their role there." : ''),
+            "Imported as {$constituent->display_name}."
+                .(is_string($organization) ? " {$organization} Nothing is kept of their role there." : '')
+                .($lookAlike === null ? '' : " Looks like {$lookAlike->constituent->display_name}, who has the same {$lookAlike->by} and another legacy ID. Compare the two, and merge them if they are one."),
             $constituent,
         );
     }

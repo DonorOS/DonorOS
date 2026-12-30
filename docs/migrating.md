@@ -64,7 +64,7 @@ A value that cannot be read with certainty is a problem with its row, never a gu
 
 ### Rows already on file
 
-Without a legacy ID, a constituent row is taken for a record on file when the name and the email address agree, or the name and the postal code, and an organization when its name does. A gift row is taken for a gift on file from the same donor on the same date for the same amount. You choose what happens to such rows:
+A row whose legacy ID is on file is that record. Failing that, a constituent row is taken for a record on file when the name and the email address agree, or the name and the postal code, and an organization when its name does. A gift row is taken for a gift on file from the same donor on the same date for the same amount. You choose what happens to such rows:
 
 | Choice | Constituents | Gifts |
 | --- | --- | --- |
@@ -73,6 +73,12 @@ Without a legacy ID, a constituent row is taken for a record on file when the na
 | Create new records | The row is imported as a new record beside the one on file | The row is recorded as a new gift |
 
 A fund, a campaign, or a note that is on file is used as it is.
+
+**A file numbers its records apart.** A constituent row with a legacy ID of its own is never taken for a record that has another ID from an uploaded file, or for an earlier row that has another. Two people of one name in one postal code, such as a parent and a child, are two people, and so are two organizations of one name. The row comes in as a record of its own. The check says which record it looks like, the page says how many such rows there are, and the row's line in the finished import names the record again. Compare the two afterwards, and merge them if they are one. The same holds for a gift: a row with an ID of its own is never taken for a gift that has another.
+
+A row with an ID is still taken for a record that has none from an uploaded file, such as one you entered by hand, and the record then keeps the row's ID. Only one row is. The next row that looks like the same record has another ID, and comes in as a record of its own.
+
+If a second file comes from a different system, whose IDs mean something else, the people in it who are already on file come in again for the same reason. To have its rows compared by name with an email address or a postal code instead, leave that file's ID column unmatched. Its gifts then find their donors by email address.
 
 ## Migrating from another system
 

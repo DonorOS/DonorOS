@@ -227,6 +227,15 @@
                                 <h2 class="font-display text-ink text-lg font-semibold tracking-tight">Ready to import</h2>
                             @endif
 
+                            @if ($lookAlikes > 0)
+                                <p class="text-ink-soft" data-import-look-alikes>
+                                    {{ number_format($lookAlikes) }} {{ $lookAlikes === 1 ? 'row looks' : 'rows look' }} like a record on file or an earlier row,
+                                    and {{ $lookAlikes === 1 ? 'has' : 'have' }} a legacy ID of {{ $lookAlikes === 1 ? 'its' : 'their' }} own.
+                                    A file numbers its records apart, so {{ $lookAlikes === 1 ? 'it comes' : 'each comes' }} in as a record of its own, and is marked below.
+                                    Compare each pair after the import, and merge the two if they are one.
+                                </p>
+                            @endif
+
                             @if ($acknowledgedCount > 0)
                                 <p class="text-ink-soft" data-import-acknowledged>
                                     {{ number_format($acknowledgedCount) }} {{ $acknowledgedCount === 1 ? 'gift comes' : 'gifts come' }} in as already acknowledged,
