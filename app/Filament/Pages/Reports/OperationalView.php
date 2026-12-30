@@ -15,6 +15,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\Column;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Enums\PaginationMode;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -24,6 +25,10 @@ use Illuminate\Support\Str;
  * A pinned operational view: one query from `OperationalViewService`, shown
  * as a table and exported as CSV in the order and search the table shows.
  * A view adds no rules of its own.
+ *
+ * The table reads a page of rows and does not count the view: a count over
+ * the ledger would hold the rows back. `ViewCount` counts it above the
+ * table once the page has been drawn, as it does on the view's card.
  *
  * The export is a download of its own, served by `ViewExportController`
  * and written as its rows are read, so a view of any length can be
@@ -94,6 +99,7 @@ abstract class OperationalView extends Page implements HasTable
             ->query(fn (): Builder => static::records())
             ->columns($this->columns())
             ->paginated([25, 50, 100])
+            ->paginationMode(PaginationMode::Simple)
             ->emptyStateHeading('No one is in this view right now');
     }
 

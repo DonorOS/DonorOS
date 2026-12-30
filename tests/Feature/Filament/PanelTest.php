@@ -7,6 +7,7 @@ use App\Enums\DemoAccount;
 use App\Enums\DuotoneIcon;
 use App\Enums\GiftEntryType;
 use App\Filament\Auth\Login;
+use App\Filament\Pages\ViewsAndReports;
 use App\Livewire\HomeFigures;
 use App\Livewire\QuickGift;
 use App\Models\Constituent;
@@ -161,12 +162,11 @@ it('renders the workspace against the demo data', function () {
     $this->get('/reports')->assertOk()->assertSeeInOrder([
         'All Active Donors', 'Major Donors', 'LYBUNT', 'Failed &amp; Past-Due Recurring', 'Unacknowledged Gifts', 'Open Pledges',
     ], false);
-    $this->get('/reports/active-donors')->assertOk()->assertSee('of 112 results');
-    $this->get('/reports/major-donors')->assertOk()->assertSee('Showing 1 to 24 of 24 results');
-    $this->get('/reports/lybunt')->assertOk()->assertSee('of 27 results');
-    $this->get('/reports/recurring-attention')->assertOk()->assertSee('Showing 1 to 4 of 4 results');
-    $this->get('/reports/unacknowledged-gifts')->assertOk()->assertSee('of 72 results');
-    $this->get('/reports/open-pledges')->assertOk()->assertSee('Showing 1 to 4 of 4 results');
+    foreach (['active-donors' => 112, 'major-donors' => 24, 'lybunt' => 27, 'recurring-attention' => 4, 'unacknowledged-gifts' => 72, 'open-pledges' => 4] as $view => $count) {
+        $this->get("/reports/{$view}")->assertOk()->assertSee('in this view')->assertDontSee('Showing 1 ');
+
+        expect(collect(ViewsAndReports::VIEWS)->firstOrFail(fn (string $class): bool => $class::getSlug() === "reports/{$view}")::count())->toBe($count);
+    }
     $this->get('/settings')->assertOk()->assertSee('Mill Street Community Center');
     $this->get("/people/{$member->id}")->assertOk()->assertSee($member->display_name)->assertSee('aria-label="View as"', false);
     $this->get("/people/{$member->id}?scope=household")->assertOk()->assertSee($household->name)->assertSee('Household lifetime giving');

@@ -15,6 +15,7 @@ use App\Models\Fund;
 use App\Models\Gift;
 use App\Models\Receipt;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
@@ -107,6 +108,27 @@ it('filters to the gifts waiting to be acknowledged, as the Home page links to',
         ->assertSee('$111.00')
         ->assertDontSee('$222.00')
         ->assertDontSee('$333.00');
+});
+
+it('counts the ledger, and reads a page of the gifts waiting or acknowledged without counting them', function () {
+    $donor = Constituent::factory()->create();
+    foreach (range(1, 27) as $gift) {
+        recordGift($donor, 5_000);
+    }
+    $this->actingAs(User::factory()->create());
+
+    $this->get(GiftResource::getUrl('index'))->assertOk()->assertSee('Showing 1 to 25 of 27 results');
+
+    DB::enableQueryLog();
+    $this->get(GiftResource::getUrl('index', ['filters' => ['acknowledgment' => ['value' => 'unacknowledged']]]))
+        ->assertOk()
+        ->assertSee('Next')
+        ->assertDontSee('Showing 1 to');
+    $counts = collect(DB::getQueryLog())->filter(fn (array $query): bool => str_contains($query['query'], 'count(*) as aggregate from "gifts"'));
+    DB::disableQueryLog();
+    DB::flushQueryLog();
+
+    expect($counts)->toBeEmpty();
 });
 
 it('filters by draft or posted and by payment method', function () {

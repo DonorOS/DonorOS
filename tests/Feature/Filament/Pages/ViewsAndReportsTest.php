@@ -23,6 +23,7 @@ use App\Models\PhoneNumber;
 use App\Models\Pledge;
 use App\Models\RecurringPlan;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
@@ -74,6 +75,33 @@ it('lists the pinned views, and counts the records in each once the page is draw
     expect($counts)->toBe([2, 1, 1, 1, 2, 1, 2, 3]);
 
     Livewire::actingAs($user)->withoutLazyLoading()->test(ViewCount::class, ['view' => Lybunt::class])->assertSeeHtml('>1<');
+});
+
+it('reads a page of a view without counting it, and counts it above the table once the page is drawn', function () {
+    $this->travelTo('2026-12-12 10:00:00');
+    $user = User::factory()->create();
+    foreach (range(1, 27) as $gift) {
+        recordGift(Constituent::factory()->create(), 5_000, giftDate: '2026-06-01');
+    }
+
+    DB::enableQueryLog();
+    $this->actingAs($user)
+        ->get('/reports/unacknowledged-gifts')
+        ->assertOk()
+        ->assertSeeInOrder(['Counting', 'in this view', 'Next'])
+        ->assertDontSee('Showing 1 to');
+    $counts = collect(DB::getQueryLog())->filter(fn (array $query): bool => str_contains($query['query'], 'count(*) as aggregate from "gifts"'));
+    DB::disableQueryLog();
+    DB::flushQueryLog();
+
+    expect($counts)->toBeEmpty();
+
+    Livewire::actingAs($user)->withoutLazyLoading()->test(ViewCount::class, ['view' => UnacknowledgedGifts::class, 'inLine' => true])
+        ->assertSeeHtml('>27<')
+        ->assertDontSeeHtml('dos-figure');
+    Livewire::actingAs($user)->withoutLazyLoading()->test(UnacknowledgedGifts::class)
+        ->assertCountTableRecords(27)
+        ->assertSeeInOrder(['27', 'in this view']);
 });
 
 it('counts only a pinned view, and only for someone signed in', function () {

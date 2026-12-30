@@ -12,6 +12,8 @@ use App\Filament\Resources\Gifts\GiftResource;
 use App\Filament\Tables\MoneyColumn;
 use App\Models\Gift;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Enums\PaginationMode;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -86,9 +88,23 @@ final class GiftsTable
             ])
             ->defaultSort(fn (Builder $query): Builder => $query->orderByDesc('gift_date')->orderByDesc('gifts.id'))
             ->paginated([25, 50, 100])
+            ->paginationMode(fn (HasTable $livewire): PaginationMode => self::paginationMode($livewire))
             ->recordUrl(fn (Gift $record): string => GiftResource::getUrl('view', ['record' => $record]))
             ->emptyStateHeading('No gifts yet')
             ->emptyStateDescription('Record the first one with Quick Gift.');
+    }
+
+    /**
+     * The ledger is counted for its pager, but not while it is filtered to
+     * the gifts acknowledged or still waiting. Which those are is found
+     * from the receipts, so counting them reads the whole ledger, and the
+     * page of rows would wait for it.
+     */
+    private static function paginationMode(HasTable $livewire): PaginationMode
+    {
+        return filled($livewire->getTableFilterState('acknowledgment')['value'] ?? null)
+            ? PaginationMode::Simple
+            : PaginationMode::Default;
     }
 
     /**
